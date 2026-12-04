@@ -1,0 +1,724 @@
+class_name ZoneBuilder
+extends RefCounted
+## Génération procédurale des zones à partir de data/zones.json.
+##
+## La génération est déterministe (graine de la zone) : on retrouve la même
+## carte à chaque visite, puis l'état sauvegardé (ressources récoltées,
+## conteneurs fouillés, sacs, constructions) est réappliqué.
+## Étapes : sol et chemins -> éléments du biome (bâtiments, étang...) ->
+## ressources -> conteneurs -> décor -> bordure -> herbe -> ennemis.
+
+const SPLAT_PER_M := 2
+const BIOMES := {
+	"forest": {"grass_a": "2c3820", "grass_b": "3b4126", "dirt": "4a3b2a", "road": "2a2a28", "gravel": "6a665c",
+		"special": "3a4a1a", "outside": "12160f", "grass": 0.75, "grass_tint": ["3f5a2c", "56602f", "4a5a2a"]},
+	"quarry": {"grass_a": "3a3d2a", "grass_b": "4a4a34", "dirt": "54483a", "road": "2c2c2a", "gravel": "77736a",
+		"special": "3a4a1a", "outside": "1a1a17", "grass": 0.25, "grass_tint": ["5a6034", "6a6a3a"]},
+	"town": {"grass_a": "343a26", "grass_b": "42432c", "dirt": "4a4032", "road": "262728", "gravel": "5e5c56",
+		"special": "3a3a2a", "outside": "141512", "grass": 0.45, "grass_tint": ["4f5a30", "62633a"]},
+	"industrial": {"grass_a": "36382a", "grass_b": "424030", "dirt": "4a4236", "road": "2a2b2c", "gravel": "5a5852",
+		"special": "3c3a24", "outside": "151513", "grass": 0.3, "grass_tint": ["4f5530", "5a5a36"]},
+	"military": {"grass_a": "323a24", "grass_b": "3e4229", "dirt": "4c4232", "road": "2e2f2e", "gravel": "65625a",
+		"special": "3a3a2a", "outside": "12140f", "grass": 0.5, "grass_tint": ["4a5a2c", "5a6234"]},
+	"toxic": {"grass_a": "3a3c26", "grass_b": "45452a", "dirt": "3e3a2c", "road": "2a2a28", "gravel": "5a5a50",
+		"special": "4a5a18", "outside": "10120c", "grass": 0.3, "grass_tint": ["5a6a1a", "6a7024"], "special_glow": 0.25},
+}
+
+var zone: Zone
+var rng: RandomNumberGenerator
+var def: Dictionary
+var biome: Dictionary
+var splat: Image
+var res := 0
+var half := 0.0
+var _counter := 0
+var _water: Array = []   ## [Vector3 centre, rayon]
+
+
+static func build(zone_id: String) -> Zone:
+	var z := Zone.new()
+	z.setup(zone_id)
+	var b := ZoneBuilder.new()
+	b._build(z)
+	return z
+
+
+func _build(z: Zone) -> void:
+	zone = z
+	rng = z.rng
+	def = z.def
+	half = z.half
+	biome = BIOMES.get(str(def.get("biome", "forest")), BIOMES["forest"])
+	res = z.size * SPLAT_PER_M
+	splat = Image.create(res, res, false, Image.FORMAT_RGBA8)
+	splat.fill(Color(0, 0, 0, 0))
+
+	# Point d'arrivée et sortie au sud.
+	zone.spawn_point = Vector3(0, 0, half - 7.0)
+	var exit_pos := Vector3(2.5, 0, half - 3.0)
+	zone.exit_points.append(exit_pos)
+	_place_exit(exit_pos)
+	zone.occupy(zone.spawn_point, 3.5, false)
+
+	match str(def.get("biome", "forest")):
+		"forest": _layout_forest()
+		"quarry": _layout_quarry()
+		"town": _layout_town()
+		"industrial": _layout_industrial()
+		"military": _layout_military()
+		"toxic": _layout_toxic()
+
+	_place_resources()
+	_place_containers()
+	_scatter_decor()
+	_build_border()
+	_build_ground()
+	_build_grass()
+	_plan_enemies()
+	_restore_bags()
+
+
+func _key(prefix: String) -> String:
+	_counter += 1
+	return "%s%d" % [prefix, _counter]
+
+
+# --- Peinture du sol -------------------------------------------------------------
+
+## Tamponne un disque dans un canal de la texture de sol (0=terre, 1=route, 2=gravier, 3=spécial).
+func _stamp(center: Vector2, radius: float, channel: int, strength: float = 1.0) -> void:
+	var cx := (center.x + half) * SPLAT_PER_M
+	var cy := (center.y + half) * SPLAT_PER_M
+	var r := radius * SPLAT_PER_M
+	for y in range(int(cy - r - 1), int(cy + r + 2)):
+		for x in range(int(cx - r - 1), int(cx + r + 2)):
+			if x < 0 or y < 0 or x >= res or y >= res:
+				continue
+			var d := Vector2(x - cx, y - cy).length() / maxf(r, 0.001)
+			if d > 1.0:
+				continue
+			var v := clampf((1.0 - d) * 2.2, 0.0, 1.0) * strength
+			var c := splat.get_pixel(x, y)
+			match channel:
+				0: c.r = maxf(c.r, v)
+				1: c.g = maxf(c.g, v)
+				2: c.b = maxf(c.b, v)
+				3: c.a = maxf(c.a, v)
+			splat.set_pixel(x, y, c)
+
+
+func _paint_rect(center: Vector2, size: Vector2, channel: int, strength: float = 1.0) -> void:
+	var x0 := int((center.x - size.x * 0.5 + half) * SPLAT_PER_M)
+	var y0 := int((center.y - size.y * 0.5 + half) * SPLAT_PER_M)
+	var x1 := int((center.x + size.x * 0.5 + half) * SPLAT_PER_M)
+	var y1 := int((center.y + size.y * 0.5 + half) * SPLAT_PER_M)
+	for y in range(maxi(y0, 0), mini(y1, res)):
+		for x in range(maxi(x0, 0), mini(x1, res)):
+			var c := splat.get_pixel(x, y)
+			match channel:
+				0: c.r = maxf(c.r, strength)
+				1: c.g = maxf(c.g, strength)
+				2: c.b = maxf(c.b, strength)
+				3: c.a = maxf(c.a, strength)
+			splat.set_pixel(x, y, c)
+
+
+## Chemin sinueux entre deux points : peint le sol et réserve l'espace.
+func _paint_path(from: Vector2, to: Vector2, width: float, channel: int = 0, wobble: float = 6.0) -> void:
+	var points: Array[Vector2] = [from]
+	var segs := maxi(2, int(from.distance_to(to) / 12.0))
+	var perp := (to - from).normalized().orthogonal()
+	for i in range(1, segs):
+		var t := float(i) / segs
+		points.append(from.lerp(to, t) + perp * rng.randf_range(-wobble, wobble))
+	points.append(to)
+	for i in points.size() - 1:
+		var a := points[i]
+		var b := points[i + 1]
+		var steps := int(a.distance_to(b) / 0.8) + 1
+		for s in steps + 1:
+			var p := a.lerp(b, float(s) / steps)
+			_stamp(p, width * 0.5 + rng.randf_range(-0.2, 0.3), channel)
+			zone.occupy(Vector3(p.x, 0, p.y), width * 0.5 - 0.3, false)
+
+
+func _is_on_path(p: Vector3, threshold: float = 0.35) -> bool:
+	var x := int((p.x + half) * SPLAT_PER_M)
+	var y := int((p.z + half) * SPLAT_PER_M)
+	if x < 0 or y < 0 or x >= res or y >= res:
+		return true
+	var c := splat.get_pixel(x, y)
+	return c.r > threshold or c.g > threshold
+
+
+# --- Placement d'objets ----------------------------------------------------------
+
+## Décor statique (avec collision optionnelle).
+func _prop(model: String, pos: Vector3, rot_y: float = 0.0, variant: int = 0, collide: bool = true, scale: float = 1.0) -> Node3D:
+	var n := ModelFactory.instantiate(model, variant)
+	n.position = pos
+	n.rotation.y = rot_y
+	n.scale = Vector3.ONE * scale
+	zone.props.add_child(n)
+	if collide:
+		ModelFactory.add_collision(n, model, variant)
+	return n
+
+
+func _resource(id: String, pos: Vector3, variant: int = -1) -> Harvestable:
+	var h := Harvestable.new()
+	if variant < 0:
+		variant = rng.randi_range(0, 3)
+	h.setup(id, _key("r"), zone, variant)
+	h.position = pos
+	h.rotation.y = rng.randf() * TAU
+	var rdef := Database.get_resource_def(id)
+	var s := rng.randf_range(0.85, 1.2) if str(rdef.get("model", "")) in ["pine", "birch", "dead_tree", "rock", "ore"] else 1.0
+	h.scale = Vector3.ONE * s
+	zone.resources_root.add_child(h)
+	var radius := float(rdef.get("radius", 0.4)) * s
+	var solid := str(rdef.get("tool", "")) != "" or str(rdef.get("model", "")) in ["scrap_pile", "electronics_pile"]
+	zone.occupy(pos, radius + 0.4, solid)
+	return h
+
+
+func _container(model: String, table: String, pos: Vector3, rot_y: float = 0.0, variant: int = 0) -> LootContainer:
+	var c := LootContainer.new()
+	c.setup(model, table, _key("c"), zone, variant)
+	c.position = pos
+	c.rotation.y = rot_y
+	zone.containers_root.add_child(c)
+	if model == "car":
+		zone.occupy_rect(pos, Vector2(1.0, 2.2), rot_y)
+	else:
+		zone.occupy(pos, 0.8, true)
+	return c
+
+
+## Mur décoratif de 2 m (segment) entre deux cases ; marque la grille.
+func _wall_segment(model: String, center: Vector3, rot_y: float, variant: int = 0) -> void:
+	_prop(model, center, rot_y, variant, true)
+	zone.occupy_rect(center, Vector2(1.0, 0.25), rot_y)
+
+
+## Bâtiment rectangulaire en ruine : murs avec porte et fenêtres, sans toit.
+func _building(center: Vector3, w: int, d: int, model: String, door_side: int = 2, ruined: float = 0.15) -> void:
+	var hw := w * 1.0
+	var hd := d * 1.0
+	var door_index := rng.randi_range(0, (w if door_side % 2 == 0 else d) - 1)
+	for side in 4:
+		var count := w if side % 2 == 0 else d
+		for i in count:
+			var t := -float(count) + 1.0 + i * 2.0
+			var pos := Vector3.ZERO
+			var rot := 0.0
+			match side:
+				0:
+					pos = Vector3(t, 0, -hd)
+				1:
+					pos = Vector3(hw, 0, t)
+					rot = PI / 2
+				2:
+					pos = Vector3(t, 0, hd)
+				3:
+					pos = Vector3(-hw, 0, t)
+					rot = PI / 2
+			if side == door_side and i == door_index:
+				continue
+			if rng.randf() < ruined:
+				if rng.randf() < 0.5:
+					_prop("rubble", center + pos, rng.randf() * TAU, 0, false)
+				continue
+			var variant := 0
+			if model == "brick_wall":
+				variant = 1 if rng.randf() < 0.3 else (2 if rng.randf() < 0.15 else 0)
+			elif model == "log_wall":
+				variant = 1 if rng.randf() < 0.25 else 0
+			_wall_segment(model, center + pos, rot, variant)
+	zone.occupy_rect(center, Vector2(hw - 0.5, hd - 0.5), 0.0, false)
+	_paint_rect(Vector2(center.x, center.z), Vector2(w * 2.0, d * 2.0), 2, 0.55)
+
+
+func _place_exit(pos: Vector3) -> void:
+	var e := ZoneExit.new()
+	e.position = pos
+	e.rotation.y = PI
+	zone.add_child(e)
+	zone.occupy(pos, 1.5, false)
+
+
+func _pond(center: Vector3, radius: float, toxic: bool = false) -> void:
+	var mi := MeshInstance3D.new()
+	var b := MeshBuilder.new(rng.randi())
+	b.color_jitter = 0.0
+	var pts: Array[Vector3] = []
+	var seg := 20
+	for i in seg:
+		var a := TAU * i / seg
+		var r := radius * rng.randf_range(0.85, 1.1)
+		pts.append(Vector3(cos(a) * r, 0, sin(a) * r))
+	for i in seg:
+		b.tri(Vector3.ZERO, pts[(i + 1) % seg], pts[i], Color.WHITE, false)
+	mi.mesh = b.commit()
+	mi.material_override = Materials.water(toxic)
+	mi.position = center + Vector3(0, 0.04, 0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	zone.props.add_child(mi)
+	_stamp(Vector2(center.x, center.z), radius + 1.6, 3 if toxic else 0, 1.0)
+	zone.occupy(center, radius, true)
+	# Collision : on ne marche pas dans l'eau profonde.
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = radius * 0.78
+	shape.height = 1.0
+	cs.shape = shape
+	cs.position = Vector3(0, 0.5, 0)
+	body.add_child(cs)
+	body.position = center
+	zone.props.add_child(body)
+	# Roseaux et pierres sur les berges
+	for i in int(radius * 3):
+		var a := rng.randf() * TAU
+		var p := center + Vector3(cos(a), 0, sin(a)) * (radius + rng.randf_range(0.2, 1.2))
+		if rng.randf() < 0.6:
+			_prop("fiber_plant", p, rng.randf() * TAU, 0, false, rng.randf_range(0.7, 1.1))
+		else:
+			_prop("pebbles", p, rng.randf() * TAU, 0, false)
+	var ws := WaterSource.new()
+	ws.setup(radius, toxic)
+	ws.position = center
+	zone.add_child(ws)
+	_water.append([center, radius])
+
+
+# --- Biomes ------------------------------------------------------------------------
+
+func _layout_forest() -> void:
+	var features: Array = def.get("features", [])
+	var end := Vector2(rng.randf_range(-half * 0.3, half * 0.3), -half * 0.55)
+	_paint_path(Vector2(0, half), end, 2.6)
+	if features.has("build_area"):
+		zone.build_area = Rect2(-13.0, -12.0, 26.0, 24.0)
+		zone.occupy_rect(Vector3(0, 0, 0), Vector2(13, 12), 0.0, false)
+		_paint_rect(Vector2(0, 0), Vector2(18, 16), 0, 0.25)
+		# Feu de camp éteint et quelques souches : l'ancien campement
+		_prop("rubble", Vector3(4, 0, 3), 0.0, 0, false)
+	if features.has("pond"):
+		var pc := Vector3(-half * 0.5, 0, -half * 0.3) if features.has("build_area") else Vector3(rng.randf_range(-half * 0.5, half * 0.5), 0, rng.randf_range(-half * 0.4, 0))
+		_pond(pc, rng.randf_range(4.0, 5.5))
+	if features.has("cabin_ruin"):
+		var cc := Vector3(half * 0.45, 0, -half * 0.42)
+		_building(cc, 4, 3, "log_wall", 2, 0.25)
+		_container("crate", "camp_crate", cc + Vector3(-2.0, 0, -1.2), rng.randf() * TAU)
+		_prop("rubble", cc + Vector3(1.5, 0, 1.0), 0.0, 0, false)
+		_paint_path(Vector2(end.x * 0.5, end.y * 0.4), Vector2(cc.x, cc.z + 3.5), 1.8, 0, 2.0)
+	if features.has("camp_ruins"):
+		for i in 3:
+			var p := zone.random_free_position(12.0, zone.spawn_point, 20.0, 4.0)
+			if p == Vector3.INF:
+				continue
+			_prop("tent", p + Vector3(0, 0, -2.0), rng.randf_range(-0.4, 0.4))
+			_prop("campfire", p + Vector3(0.5, 0, 1.0), 0.0, 0, false)
+			_prop("branches", p + Vector3(-1.5, 0, 1.2), rng.randf() * TAU, 0, false)
+			_container("crate", "camp_crate", p + Vector3(2.0, 0, -1.0), rng.randf() * TAU)
+			zone.occupy(p, 3.5, false)
+			_stamp(Vector2(p.x, p.z), 3.5, 0, 0.6)
+	if features.has("hunter_stand"):
+		var p := zone.random_free_position(15.0, zone.spawn_point, 30.0, 3.0)
+		if p != Vector3.INF:
+			_prop("hunter_stand", p, rng.randf() * TAU)
+			zone.occupy(p, 2.0, true)
+			_container("hunter_box", "hunter_cache", p + Vector3(2.2, 0, 1.0), rng.randf() * TAU)
+
+
+func _layout_quarry() -> void:
+	# Fond de carrière en gravier, route de terre depuis le sud.
+	_paint_rect(Vector2(0, -half * 0.15), Vector2(half * 1.5, half * 1.3), 2, 0.9)
+	_paint_path(Vector2(0, half), Vector2(0, -half * 0.1), 4.0)
+	_prop("machinery", Vector3(-12, 0, -8), rng.randf_range(-0.5, 0.5))
+	zone.occupy_rect(Vector3(-12, 0, -8), Vector2(1.6, 2.4), 0.0)
+	var office := Vector3(half * 0.55, 0, half * 0.3)
+	_building(office, 3, 3, "log_wall", 3, 0.1)
+	_container("toolbox", "toolbox", office + Vector3(1.5, 0, -1.5), PI)
+	# Falaises : gros rochers en bordure
+	for i in 70:
+		var a := TAU * i / 70.0
+		var r := half - rng.randf_range(2.0, 5.0)
+		var p := Vector3(cos(a) * r, 0, sin(a) * r)
+		if p.z > half - 14.0 and absf(p.x) < 8.0:
+			continue
+		_prop("rock", p, rng.randf() * TAU, rng.randi_range(0, 3), true, rng.randf_range(1.8, 3.2))
+		zone.occupy(p, 2.5, true)
+	for i in 4:
+		var p := zone.random_free_position(10.0, Vector3.INF, 0.0, 2.0)
+		if p != Vector3.INF:
+			_prop("tire_stack" if i % 2 else "barrel", p, rng.randf() * TAU)
+			zone.occupy(p, 0.8, true)
+
+
+func _layout_town() -> void:
+	# Grille de rues
+	var road_w := 7.0
+	_paint_rect(Vector2(0, 0), Vector2(road_w, half * 2.0), 1)
+	var cross_z := [-half * 0.35, half * 0.3]
+	for z in cross_z:
+		_paint_rect(Vector2(0, z), Vector2(half * 2.0, road_w), 1)
+	for x in [-road_w * 0.5 - 1.0, road_w * 0.5 + 1.0]:
+		_paint_rect(Vector2(x, 0), Vector2(2.0, half * 2.0), 2, 0.8)
+	zone.occupy_rect(Vector3.ZERO, Vector2(road_w * 0.5, half), 0.0, false)
+	for z in cross_z:
+		zone.occupy_rect(Vector3(0, 0, z), Vector2(half, road_w * 0.5), 0.0, false)
+	# Maisons dans les îlots
+	var lots := [Vector3(-20, 0, -half * 0.68), Vector3(20, 0, -half * 0.68), Vector3(-22, 0, -4), Vector3(22, 0, -4),
+		Vector3(-40, 0, -4), Vector3(40, 0, -6), Vector3(-20, 0, half * 0.6), Vector3(22, 0, half * 0.62), Vector3(-42, 0, half * 0.6)]
+	for lot in lots:
+		if not zone.in_bounds(lot, 10.0):
+			continue
+		var w := rng.randi_range(3, 5)
+		var d := rng.randi_range(3, 4)
+		var door := 2 if lot.z < 0 else 0
+		_building(lot, w, d, "brick_wall", door, 0.12)
+		var inside := [lot + Vector3(-w + 1.2, 0, -d + 1.0), lot + Vector3(w - 1.2, 0, -d + 1.0), lot + Vector3(w - 1.2, 0, d - 1.2)]
+		var models := ["cabinet", "fridge", "cabinet"]
+		if rng.randf() < 0.35:
+			models[2] = "medical"
+		for i in 3:
+			if rng.randf() < 0.8:
+				var m: String = models[i]
+				var table := {"cabinet": "house_cabinet", "fridge": "fridge", "medical": "medical_cabinet"}[m] as String
+				_container(m, table, inside[i], 0.0 if inside[i].z < lot.z else PI)
+		for i in 2:
+			_prop("rubble", lot + Vector3(rng.randf_range(-w + 1, w - 1), 0, rng.randf_range(-d + 1, d - 1)), 0.0, 0, false)
+	# Voitures abandonnées sur les routes
+	for i in 7:
+		var on_main := i < 4
+		var p := Vector3(rng.randf_range(-2.0, 2.0), 0, rng.randf_range(-half + 8, half - 14)) if on_main else Vector3(rng.randf_range(-half + 8, half - 8), 0, cross_z[i % 2] + rng.randf_range(-1.5, 1.5))
+		if p.distance_to(zone.spawn_point) < 8.0:
+			continue
+		var rot := (0.0 if on_main else PI / 2) + rng.randf_range(-0.4, 0.4)
+		_container("car", "car_trunk", p, rot, rng.randi_range(0, 3))
+	# Poteaux et barrières
+	for z in range(int(-half + 6), int(half - 6), 12):
+		_prop("pole", Vector3(road_w * 0.5 + 2.2, 0, z), 0.0)
+		zone.occupy(Vector3(road_w * 0.5 + 2.2, 0, z), 0.4, true)
+	for i in 3:
+		var p := Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-half * 0.2, half * 0.1))
+		_prop("concrete_block", p, rng.randf_range(-0.3, 0.3) + PI / 2 * rng.randi_range(0, 1))
+		zone.occupy_rect(p, Vector2(1.0, 0.35), 0.0)
+	_container("toolbox", "toolbox", Vector3(half * 0.7, 0, half * 0.1), PI / 2)
+
+
+func _layout_industrial() -> void:
+	_paint_rect(Vector2(0, 0), Vector2(8, half * 2.0), 1)
+	_paint_rect(Vector2(0, -half * 0.1), Vector2(half * 2.0, 8), 1)
+	zone.occupy_rect(Vector3.ZERO, Vector2(4, half), 0.0, false)
+	zone.occupy_rect(Vector3(0, 0, -half * 0.1), Vector2(half, 4), 0.0, false)
+	var sites := [Vector3(-26, 0, -34), Vector3(26, 0, -34), Vector3(-28, 0, 22), Vector3(28, 0, 24)]
+	for s in sites:
+		var w := rng.randi_range(6, 8)
+		var d := rng.randi_range(4, 6)
+		_building(s, w, d, "metal_wall", 2 if s.z < 0 else 0, 0.08)
+		_paint_rect(Vector2(s.x, s.z), Vector2(w * 2.0, d * 2.0), 1, 0.7)
+		for i in 3:
+			_container("locker", "industrial_locker", s + Vector3(-w + 1.5 + i * 2.5, 0, -d + 0.9), 0.0)
+		for i in 3:
+			var p: Vector3 = s + Vector3(rng.randf_range(-w + 2, w - 2), 0, rng.randf_range(-d + 3, d - 2))
+			_prop("barrel", p, 0.0)
+			zone.occupy(p, 0.6, true)
+	for i in 14:
+		var p := zone.random_free_position(8.0, zone.spawn_point, 8.0, 1.5)
+		if p == Vector3.INF:
+			continue
+		var m: String = ["barrel", "tire_stack", "concrete_block", "barrel"][i % 4]
+		_prop(m, p, rng.randf() * TAU)
+		zone.occupy(p, 1.0, true)
+	_prop("machinery", Vector3(10, 0, 8), PI / 2)
+	zone.occupy_rect(Vector3(10, 0, 8), Vector2(2.4, 1.6), 0.0)
+
+
+func _layout_military() -> void:
+	_paint_rect(Vector2(0, -6), Vector2(48, 44), 2, 0.85)
+	_paint_path(Vector2(0, half), Vector2(0, 16), 5.0, 1, 0.0)
+	# Clôture du périmètre avec un portail au sud
+	for side in 4:
+		for i in 24:
+			var t := -23.0 + i * 2.0
+			var pos := Vector3.ZERO
+			var rot := 0.0
+			match side:
+				0: pos = Vector3(t, 0, -28)
+				1:
+					pos = Vector3(24, 0, t - 5)
+					rot = PI / 2
+				2: pos = Vector3(t, 0, 17)
+				3:
+					pos = Vector3(-24, 0, t - 5)
+					rot = PI / 2
+			if side == 2 and absf(t) < 4.0:
+				continue
+			_wall_segment("fence", pos, rot, 1)
+	_building(Vector3(-12, 0, -16), 5, 4, "metal_wall", 0, 0.05)
+	_building(Vector3(12, 0, -16), 5, 4, "metal_wall", 0, 0.05)
+	for p in [Vector3(-12, 0, 6), Vector3(12, 0, 6)]:
+		_prop("tent", p, 0.0, 0, true, 1.6)
+		zone.occupy(p, 2.5, true)
+	for i in 8:
+		var p := Vector3(rng.randf_range(-20, 20), 0, rng.randf_range(-24, 12))
+		if zone.is_occupied(p, 1.5):
+			continue
+		_prop("sandbags", p, rng.randf() * TAU)
+		zone.occupy(p, 1.2, true)
+	_prop("concrete_block", Vector3(-3, 0, 14), 0.0)
+	_prop("concrete_block", Vector3(3, 0, 14), 0.0)
+
+
+func _layout_toxic() -> void:
+	_paint_rect(Vector2(0, 0), Vector2(half * 2.0, half * 2.0), 3, 0.45)
+	_stamp(Vector2(0, -8), 22.0, 3, 1.0)
+	_paint_path(Vector2(0, half), Vector2(0, 0), 3.0)
+	for i in 5:
+		var p := zone.random_free_position(14.0, zone.spawn_point, 20.0, 5.0)
+		if p != Vector3.INF:
+			_pond(p, rng.randf_range(2.5, 4.0), true)
+	# Anneau de rochers autour du point d'impact
+	for i in 26:
+		var a := TAU * i / 26.0
+		var p := Vector3(cos(a) * 16.0, 0, -8 + sin(a) * 16.0)
+		if zone.is_occupied(p, 1.0):
+			continue
+		_prop("rock", p, rng.randf() * TAU, rng.randi_range(0, 3), true, rng.randf_range(1.2, 2.2))
+		zone.occupy(p, 1.6, true)
+
+
+# --- Ressources, conteneurs, décor -----------------------------------------------
+
+func _place_resources() -> void:
+	for entry in def.get("resources", []):
+		var id := str(entry["id"])
+		var rdef := Database.get_resource_def(id)
+		var is_tree := str(rdef.get("model", "")) in ["pine", "birch", "dead_tree"]
+		var spacing := 1.6 if is_tree else (1.4 if str(rdef.get("tool", "")) != "" else 0.6)
+		for i in int(entry.get("count", 1)):
+			var placed := false
+			for attempt in 40:
+				var p := Vector3(rng.randf_range(-half + 5, half - 5), 0, rng.randf_range(-half + 5, half - 5))
+				if p.distance_to(zone.spawn_point) < 6.0:
+					continue
+				if zone.build_area.has_area() and zone.build_area.grow(1.0).has_point(Vector2(p.x, p.z)):
+					continue
+				if (is_tree or str(rdef.get("tool", "")) != "") and _is_on_path(p):
+					continue
+				if zone.is_occupied(p, spacing):
+					continue
+				_resource(id, p)
+				placed = true
+				break
+			if not placed:
+				break
+
+
+func _place_containers() -> void:
+	for entry in def.get("containers", []):
+		var model := str(entry["model"])
+		if model in ["cabinet", "fridge", "medical"] and str(def.get("biome", "")) == "town":
+			continue
+		var count := int(entry.get("count", 1))
+		if str(def.get("biome", "")) == "town" and model == "car":
+			continue
+		for i in count:
+			var p := zone.random_free_position(6.0, zone.spawn_point, 10.0, 1.5)
+			if p == Vector3.INF:
+				continue
+			_container(model, str(entry["table"]), p, rng.randf() * TAU, rng.randi_range(0, 3))
+
+
+func _scatter_decor() -> void:
+	var b := str(def.get("biome", "forest"))
+	var amount := int(zone.size * zone.size / 220.0)
+	for i in amount:
+		var p := Vector3(rng.randf_range(-half + 3, half - 3), 0, rng.randf_range(-half + 3, half - 3))
+		if zone.is_occupied(p, 0.6):
+			continue
+		var roll := rng.randf()
+		match b:
+			"forest":
+				if roll < 0.35:
+					_prop("branches", p, rng.randf() * TAU, 0, false)
+				elif roll < 0.6:
+					_prop("rubble", p, rng.randf() * TAU, 0, false, 0.8)
+				elif roll < 0.75:
+					_prop("stump", p, rng.randf() * TAU, rng.randi_range(0, 3), true)
+					zone.occupy(p, 0.4, true)
+				else:
+					_prop("fiber_plant", p, rng.randf() * TAU, 1, false, rng.randf_range(0.6, 1.0))
+			"town", "industrial", "military":
+				if roll < 0.45:
+					_prop("rubble", p, rng.randf() * TAU, 0, false)
+				elif roll < 0.6:
+					_prop("pebbles", p, rng.randf() * TAU, 0, false)
+				elif roll < 0.7 and b != "military":
+					_prop("barrel", p, rng.randf() * TAU)
+					zone.occupy(p, 0.5, true)
+				else:
+					_prop("fiber_plant", p, rng.randf() * TAU, 1, false, rng.randf_range(0.5, 0.9))
+			_:
+				if roll < 0.5:
+					_prop("rubble", p, rng.randf() * TAU, 0, false)
+				else:
+					_prop("pebbles", p, rng.randf() * TAU, 0, false)
+
+
+## Bordure : arbres (ou rochers / murs) décoratifs hors zone, murs invisibles.
+func _build_border() -> void:
+	var b := str(def.get("biome", "forest"))
+	var ring_models: Array = ["pine", "pine", "birch", "dead_tree"]
+	match b:
+		"quarry", "toxic": ring_models = ["dead_tree", "rock", "pine"]
+		"town", "industrial": ring_models = ["dead_tree", "pine", "brick_wall"]
+		"military": ring_models = ["pine", "dead_tree", "pine"]
+	var count := int(zone.size * 1.6)
+	for i in count:
+		var side := i % 4
+		var t := rng.randf_range(-half - 6, half + 6)
+		var depth := rng.randf_range(0.5, 9.0)
+		var p := Vector3.ZERO
+		match side:
+			0: p = Vector3(t, 0, -half - depth)
+			1: p = Vector3(half + depth, 0, t)
+			2: p = Vector3(t, 0, half + depth)
+			3: p = Vector3(-half - depth, 0, t)
+		if side == 2 and absf(p.x) < 6.0:
+			continue
+		var m: String = ring_models[rng.randi() % ring_models.size()]
+		var variant := rng.randi_range(0, 3)
+		if m == "brick_wall":
+			variant = 2
+		var s := rng.randf_range(0.9, 1.35) if m != "rock" else rng.randf_range(1.5, 2.8)
+		_prop(m, p, rng.randf() * TAU, variant, false, s)
+	# Murs invisibles
+	for side in 4:
+		var body := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(zone.size + 4.0, 6.0, 2.0) if side % 2 == 0 else Vector3(2.0, 6.0, zone.size + 4.0)
+		cs.shape = shape
+		body.add_child(cs)
+		match side:
+			0: body.position = Vector3(0, 3, -half - 1.0)
+			1: body.position = Vector3(half + 1.0, 3, 0)
+			2: body.position = Vector3(0, 3, half + 1.0)
+			3: body.position = Vector3(-half - 1.0, 3, 0)
+		zone.add_child(body)
+
+
+func _build_ground() -> void:
+	var tex := ImageTexture.create_from_image(splat)
+	var mat := ShaderMaterial.new()
+	mat.shader = Materials.GROUND_SHADER
+	mat.set_shader_parameter("splat", tex)
+	mat.set_shader_parameter("noise_tex", Materials.noise_texture())
+	mat.set_shader_parameter("zone_size", float(zone.size))
+	for k in ["grass_a", "grass_b", "dirt", "road", "gravel", "special", "outside"]:
+		mat.set_shader_parameter(k, Color(str(biome[k])))
+	mat.set_shader_parameter("special_glow", float(biome.get("special_glow", 0.0)))
+	var mi := MeshInstance3D.new()
+	mi.name = "Ground"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(zone.size + 60.0, zone.size + 60.0)
+	plane.subdivide_width = 8
+	plane.subdivide_depth = 8
+	mi.mesh = plane
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	zone.add_child(mi)
+	var body := StaticBody3D.new()
+	body.name = "GroundBody"
+	var cs := CollisionShape3D.new()
+	var shape := WorldBoundaryShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	zone.add_child(body)
+
+
+func _build_grass() -> void:
+	var density: float = float(biome.get("grass", 0.5)) * [0.35, 0.7, 1.0, 1.3][clampi(Settings.quality(), 0, 3)]
+	if density <= 0.0:
+		return
+	var tints: Array = biome.get("grass_tint", ["3f5a2c"])
+	var tuft_meshes: Array[Mesh] = []
+	for v in 3:
+		var b := MeshBuilder.new(1000 + v)
+		var base_col := Color(str(tints[v % tints.size()]))
+		for i in 6:
+			var a := b.rng.randf() * TAU
+			var d := b.rng.randf_range(0.0, 0.18)
+			var h := b.rng.randf_range(0.22, 0.48)
+			b.blade(Vector3(cos(a) * d, 0, sin(a) * d), h, 0.06, b.rng.randf() * TAU, Vector2(cos(a), sin(a)) * h * 0.3, base_col.darkened(0.35), base_col)
+		tuft_meshes.append(b.commit())
+	var chunk := 16.0
+	var chunks := int(ceil(zone.size / chunk))
+	for cx in chunks:
+		for cz in chunks:
+			var transforms: Array[Array] = [[], [], []]
+			var per_chunk := int(chunk * chunk * density)
+			for i in per_chunk:
+				var p := Vector3(-half + cx * chunk + rng.randf() * chunk, 0, -half + cz * chunk + rng.randf() * chunk)
+				if not zone.in_bounds(p, 0.5):
+					continue
+				var sx := int((p.x + half) * SPLAT_PER_M)
+				var sy := int((p.z + half) * SPLAT_PER_M)
+				var c := splat.get_pixel(clampi(sx, 0, res - 1), clampi(sy, 0, res - 1))
+				if c.r > 0.45 or c.g > 0.3 or c.b > 0.5 or c.a > 0.6:
+					continue
+				if zone.astar.is_point_solid(zone.world_to_cell(p)):
+					continue
+				var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4)), p)
+				transforms[rng.randi() % 3].append(t)
+			for v in 3:
+				if transforms[v].is_empty():
+					continue
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = tuft_meshes[v]
+				mm.instance_count = transforms[v].size()
+				for i in transforms[v].size():
+					mm.set_instance_transform(i, transforms[v][i])
+				var mmi := MultiMeshInstance3D.new()
+				mmi.multimesh = mm
+				mmi.material_override = Materials.grass()
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				zone.props.add_child(mmi)
+
+
+## Prépare la liste des apparitions d'ennemis (instanciés par GameWorld).
+func _plan_enemies() -> void:
+	var spawns: Array = []
+	for entry in def.get("enemies", []):
+		var id := str(entry["id"])
+		var total := int(entry.get("count", 0)) + int(entry.get("night", 0))
+		var pack_center := Vector3.INF
+		for i in total:
+			var key := _key("e")
+			var night_only := i >= int(entry.get("count", 0))
+			var p := Vector3.INF
+			if entry.get("pack", false):
+				if pack_center == Vector3.INF:
+					pack_center = zone.random_free_position(12.0, zone.spawn_point, 30.0, 1.0)
+				if pack_center != Vector3.INF:
+					p = pack_center + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3))
+			else:
+				p = zone.random_free_position(8.0, zone.spawn_point, 22.0, 0.8)
+			if p == Vector3.INF or not zone.is_walkable(p):
+				continue
+			spawns.append({"id": id, "pos": p, "key": key, "night": night_only})
+	zone.set_meta("enemy_spawns", spawns)
+
+
+func _restore_bags() -> void:
+	for bag in zone.state.get("bags", []):
+		var lb := LootBag.new()
+		lb.setup(bag.get("items", []), zone, bag.get("death", false), float(bag.get("time", 0.0)))
+		var p: Array = bag.get("pos", [0, 0, 0])
+		lb.position = Vector3(float(p[0]), 0.0, float(p[2]))
+		zone.bags_root.add_child(lb)
