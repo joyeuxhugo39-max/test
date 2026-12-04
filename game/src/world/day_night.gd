@@ -183,7 +183,7 @@ func update_lighting() -> void:
 	sun.light_energy = sun_energy
 	sun.shadow_opacity = clampf(sun_energy * 1.1, 0.35, 1.0)
 	# Liseré des personnages : discret le jour, plus marqué quand la lumière baisse.
-	var rim := lerpf(0.55, 0.12, clampf((sun_energy - 0.35) / 0.7, 0.0, 1.0))
+	var rim := lerpf(1.1, 0.12, clampf((sun_energy - 0.35) / 0.7, 0.0, 1.0))
 	if absf(rim - _rim) > 0.005:
 		_rim = rim
 		RenderingServer.global_shader_parameter_set("character_rim", rim)

@@ -49,7 +49,8 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = spec;
 	METALLIC = metal;
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float fres = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	fres *= fres * sqrt(fres);
 	EMISSION = flash_color.rgb * flash * 0.9 + eye_glow.rgb * is_eye * 3.0
-		+ (col * 0.5 + vec3(0.08, 0.1, 0.14)) * fres * character_rim;
+		+ (col * 0.6 + vec3(0.1, 0.13, 0.18)) * fres * character_rim;
 }
