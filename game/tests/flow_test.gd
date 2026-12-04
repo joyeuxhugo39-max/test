@@ -21,7 +21,7 @@ func _ready() -> void:
 	menu._select_mode("survival")
 	menu._select_slot(SLOT)
 	menu._start_new_game()
-	await _wait(2.5)
+	await _wait_for_world()
 	var world := get_tree().current_scene as GameWorld
 	_check("Nouvelle partie : scène de jeu chargée", world != null, str(get_tree().current_scene))
 	if world == null:
@@ -44,7 +44,7 @@ func _ready() -> void:
 	menu = get_tree().current_scene
 	_check("Menu : « Continuer » proposé", menu._continue_button.visible, menu._continue_button.text)
 	menu._on_continue()
-	await _wait(2.5)
+	await _wait_for_world()
 	world = get_tree().current_scene as GameWorld
 	_check("Continuer : partie rechargée", world != null and Game.player.name == "Mara", "")
 	if world:
@@ -61,6 +61,16 @@ func _finish() -> void:
 
 func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds, true, false, true).timeout
+
+
+## Attend la scène de jeu (chargement plus ou moins long selon la machine), 10 s au plus.
+func _wait_for_world() -> void:
+	await _wait(2.5)
+	var t := 2.5
+	while not (get_tree().current_scene is GameWorld) and t < 10.0:
+		await _wait(0.25)
+		t += 0.25
+	await _wait(0.5)
 
 
 func _check(label: String, ok: bool, detail: String) -> void:

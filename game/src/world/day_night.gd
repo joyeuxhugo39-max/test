@@ -7,21 +7,29 @@ extends Node3D
 
 ## Images-clés : heure -> [couleur soleil, énergie soleil, couleur ambiante, énergie ambiante, couleur brouillard]
 const KEYS := [
-	[0.0, Color("5a6f9c"), 0.16, Color("1a2236"), 0.55, Color("0b0f17")],
-	[4.5, Color("5a6f9c"), 0.14, Color("1a2236"), 0.5, Color("0b0f17")],
-	[6.0, Color("c77a4a"), 0.35, Color("3a3440"), 0.6, Color("3a3030")],
-	[7.5, Color("f4c08a"), 1.05, Color("62625e"), 0.75, Color("6e6a62")],
+	[0.0, Color("7088c0"), 0.38, Color("2a3858"), 0.9, Color("101624")],
+	[4.5, Color("7088c0"), 0.34, Color("2a3858"), 0.85, Color("101624")],
+	[6.0, Color("d08a5a"), 0.55, Color("4a4450"), 0.8, Color("4a4040")],
+	[7.5, Color("f4c08a"), 1.05, Color("62625e"), 0.8, Color("6e6a62")],
 	[12.0, Color("fff0d6"), 1.35, Color("6e7468"), 0.8, Color("767a72")],
 	[17.0, Color("ffd9a6"), 1.15, Color("686a60"), 0.75, Color("72706a")],
-	[19.5, Color("e0874a"), 0.6, Color("4a4044"), 0.65, Color("4a3a36")],
-	[21.0, Color("8a5a6a"), 0.22, Color("262838"), 0.55, Color("161822")],
-	[22.5, Color("5a6f9c"), 0.16, Color("1a2236"), 0.55, Color("0b0f17")],
-	[24.0, Color("5a6f9c"), 0.16, Color("1a2236"), 0.55, Color("0b0f17")],
+	[19.5, Color("e8955a"), 0.8, Color("54484c"), 0.8, Color("5a4842")],
+	[21.0, Color("8a6a88"), 0.42, Color("34364e"), 0.85, Color("1c2030")],
+	[22.5, Color("7088c0"), 0.38, Color("2a3858"), 0.9, Color("101624")],
+	[24.0, Color("7088c0"), 0.38, Color("2a3858"), 0.9, Color("101624")],
 ]
+const SKY_SHADER := preload("res://assets/shaders/ambient_sky.gdshader")
 
 var sun: DirectionalLight3D
 var world_env: WorldEnvironment
 var env: Environment
+## Ciel d'ambiance (non affiché : la caméra regarde le sol) qui fournit la lumière
+## ambiante et les reflets : plus claire d'en haut, renvoyée par le sol d'en bas.
+var sky_mat: ShaderMaterial
+var _sky_colors: Array = []
+var _sky: Sky
+## Lumière ambiante tirée du ciel (effets « Élevés » et « Ultra ») ou couleur unie.
+var _sky_ambient := false
 ## Teinte supplémentaire propre à la zone (ex. vert toxique).
 var zone_fog_tint := Color(1, 1, 1)
 var zone_fog_density := 0.0
@@ -41,9 +49,15 @@ func _ready() -> void:
 	add_child(sun)
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = SKY_SHADER
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	_sky = sky
+	env.ambient_light_sky_contribution = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.1
 	env.tonemap_white = 6.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.6
@@ -68,6 +82,27 @@ func _ready() -> void:
 	update_lighting()
 
 
+## Couleurs du ciel d'ambiance. Le recalcul de la lumière ambiante a un coût : on ne
+## met à jour le ciel que lorsque ses couleurs ont sensiblement changé.
+func _update_sky(amb: Color, fog: Color, sun_col: Color, sun_energy: float) -> void:
+	var top := amb.lerp(Color(0.55, 0.62, 0.75), 0.25) * 1.25
+	var horizon := amb.lerp(fog, 0.4).lerp(sun_col, clampf(sun_energy * 0.12, 0.0, 0.15))
+	var ground := amb.lerp(Color(0.24, 0.22, 0.16), 0.55) * 0.55
+	var colors := [top, horizon, ground]
+	if not _sky_colors.is_empty():
+		var diff := 0.0
+		for i in 3:
+			var c: Color = _sky_colors[i]
+			diff = maxf(diff, absf(c.r - colors[i].r) + absf(c.g - colors[i].g) + absf(c.b - colors[i].b))
+		if diff < 0.03:
+			return
+	_sky_colors = colors
+	sky_mat.set_shader_parameter("top_color", top)
+	sky_mat.set_shader_parameter("horizon_color", horizon)
+	sky_mat.set_shader_parameter("ground_horizon_color", horizon.darkened(0.2))
+	sky_mat.set_shader_parameter("ground_color", ground)
+
+
 ## Applique les réglages graphiques (ombres, effets, anticrénelage, textures).
 ## Rendu « Compatibilité » (WebGL 2 dans le navigateur) : pas d'occlusion ambiante
 ## en espace écran, l'ambiance repose sur le brouillard, l'éclairage et le post-traitement.
@@ -83,6 +118,15 @@ func apply_quality() -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality([
 		RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
 		RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(shadows, 0, 3)])
+	# Ambiance du ciel (lumière venant d'en haut, reflets des métaux) à partir de « Élevés ».
+	# Mesuré en rendu logiciel (640x360) : 8 à 10 ms par image, pour un gain discret avec
+	# une caméra plongeante ; en dessous, couleur unie compensée (voir update_lighting).
+	_sky_ambient = effects >= 2
+	# Un ciel attaché suffit pour que le rendu Compatibilité utilise sa carte de lumière
+	# (variantes de shaders USE_RADIANCE_MAP) : on ne l'attache que s'il sert.
+	env.sky = _sky if _sky_ambient else null
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if _sky_ambient else Environment.AMBIENT_SOURCE_COLOR
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if _sky_ambient else Environment.REFLECTION_SOURCE_DISABLED
 	env.glow_enabled = effects >= 1
 	env.glow_intensity = 0.5 if effects == 1 else 0.6
 	var aa := Settings.graphics("antialiasing")
@@ -90,10 +134,10 @@ func apply_quality() -> void:
 	# Le rendu Compatibilité (WebGL 2) ne propose que le MSAA.
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(aa, 0, 2)]
 	var tex := Settings.graphics("textures")
-	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_8X][clampi(tex, 0, 2)]
-	vp.texture_mipmap_bias = [0.6, 0.0, 0.0][clampi(tex, 0, 2)]
-	# Textures des sols et des objets : relief (normales, rugosité) à partir de « Moyenne ».
+	# Textures des sols et des objets : relief (normales, rugosité) à partir de « Moyenne »,
+	# filtrage anisotrope en « Haute ».
 	RenderingServer.global_shader_parameter_set("surface_detail", 1.0 if tex == 0 else 2.0)
+	Materials.set_anisotropic(tex >= 2)
 	env.adjustment_brightness = float(Settings.get_value("graphics", "brightness"))
 
 
@@ -133,7 +177,12 @@ func update_lighting() -> void:
 	sun.light_color = sun_col
 	sun.light_energy = sun_energy
 	sun.shadow_opacity = clampf(sun_energy * 1.1, 0.35, 1.0)
-	env.ambient_light_color = amb_col
+	if _sky_ambient:
+		env.ambient_light_color = amb_col
+		_update_sky(amb_col, fog_col, sun_col, sun_energy)
+	else:
+		# Équivalent uni du ciel d'ambiance vu par une surface horizontale.
+		env.ambient_light_color = amb_col.lerp(Color(0.55, 0.62, 0.75), 0.25) * 1.4
 	env.ambient_light_energy = amb_energy
 	env.background_color = fog_col.darkened(0.3)
 	env.fog_light_color = fog_col * zone_fog_tint

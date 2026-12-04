@@ -77,10 +77,10 @@ réglage peut aussi être changé séparément (le préréglage affiche alors «
 | Ombres | Désactivées à hautes : portée, finesse et nombre de cascades des ombres du soleil ; ombres des lampes au niveau « Hautes ». |
 | Distance d'affichage | Portée des ombres, et distance à laquelle l'herbe et les petits débris s'effacent quand la caméra est éloignée (appliquée au prochain chargement de zone). |
 | Densité de la végétation | Quantité d'herbe et de petites plantes (appliquée au prochain chargement de zone). |
-| Effets visuels | Halo lumineux (glow). |
+| Effets visuels | Halo lumineux (glow) ; à partir de « Élevés », lumière ambiante venue du ciel (plus claire d'en haut, renvoyée par le sol d'en bas) et reflets des métaux. |
 | Particules | Nombre de particules des impacts, du sang, de la fumée et des étincelles. |
 | Anticrénelage | Désactivé, MSAA 2x ou 4x. |
-| Qualité des textures | Filtrage anisotrope et netteté des textures. |
+| Qualité des textures | Matériaux photographiques des sols et des objets (herbe, terre, route, bois, écorce, roche, béton, brique, métal, tissu…) : couleurs seules en « Basse », relief et rugosité à partir de « Moyenne », filtrage anisotrope (sol net vu de biais) en « Haute ». |
 | Échelle de rendu | Résolution 3D (50 à 100 %) : le levier le plus efficace sur une petite carte graphique. |
 
 - **F3** affiche les performances : images par seconde, temps d'image, temps des scripts, de la

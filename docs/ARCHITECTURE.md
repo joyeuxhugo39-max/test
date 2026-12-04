@@ -124,6 +124,26 @@ anciennes sauvegardes.
   luminosité.
 - Les couleurs par sommet sont écrites en sRGB : les shaders les convertissent en espace linéaire, et
   les `StandardMaterial3D` utilisent `vertex_color_is_srgb`.
+- **Matériaux photographiques** (CC0, ambientCG, liste dans `assets/textures/CREDITS.md`) :
+  `tools/build_textures.py` télécharge les matériaux, les réduit et les range en deux tableaux de
+  textures par groupe (`ground_*`, `props_*`) : couleur + hauteur, normale (format OpenGL) +
+  rugosité. Il écrit aussi `assets/shaders/*_layers.gdshaderinc` : indice de chaque couche, couleur
+  moyenne, part de teinte, échelle (mètres par motif) et grain.
+  - Objets : le matériau d'une face est la couche `MeshBuilder.layer` (BOIS, ÉCORCE, ROCHE…),
+    codée dans l'alpha de la couleur de sommet (`1 - couche / 16`) ; `prop.gdshader` projette la
+    texture selon l'axe dominant de la face, dans le repère de l'objet, et la teinte par la couleur
+    de sommet (le grain du matériau est gardé).
+  - Sol : `ground.gdshader` mélange deux herbes (échelles et orientations différentes, contre la
+    répétition) puis terre, gravier, route et sol contaminé selon la texture de « splat » ; les
+    transitions suivent la hauteur de chaque matériau.
+  - Le rendu Compatibilité ne décode pas le sRGB des tableaux de textures : les shaders le font.
+  - Paramètre global `surface_detail` (1 = couleurs, 2 = relief et rugosité) et filtrage
+    anisotrope (`Materials.set_anisotropic()`, qui réécrit les shaders) selon « Qualité des
+    textures ».
+- **Ciel d'ambiance** (`assets/shaders/ambient_sky.gdshader`, effets « Élevés » et plus) : jamais
+  affiché, il fournit la lumière ambiante et les reflets. Il n'utilise pas la direction du soleil,
+  pour que la lumière ambiante ne soit recalculée que lorsque ses couleurs changent
+  (`DayNight._update_sky`). En dessous, couleur ambiante unie compensée.
 - `Effects` produit les gerbes de particules (éclats de bois et de pierre, sang, étincelles…), le
   feu, les traçantes, les éclairs de bouche, les taches de sang et les textes flottants.
 
@@ -229,6 +249,7 @@ navigateur, `Net` expose l'état de la session (rôle, joueurs, derniers message
 | Une zone | Une entrée dans `zones.json` (biome, niveau, conditions d'accès, position sur la carte, ressources, conteneurs, ennemis). |
 | Une structure | Une entrée dans `structures.json`, plus son modèle dans `ModelFactory`. |
 | Un son | Un générateur dans `tools/gen_sounds.py`, ou directement un `.wav` dans `assets/sounds/`. Il se joue avec `Audio.play("nom")` ou `Audio.play_3d("nom", position)`. |
+| Un matériau de surface | Une ligne dans `GROUPS` de `tools/build_textures.py` (matériau ambientCG CC0, teinte, mètres par motif, grain), puis `python3 tools/build_textures.py <cache>` ; pour les objets, la constante de couche correspondante dans `MeshBuilder` (même ordre). |
 
 Après tout ajout d'un `class_name`, lancez `godot --headless --path game --import` pour que Godot
 l'enregistre, puis `tools/run_tests.sh`.
@@ -241,7 +262,8 @@ Ryzen 5 3600), dans le navigateur.
 - **Réglages graphiques** (`Settings.GRAPHICS_OPTIONS`, `Settings.PRESETS`) : préréglages Faible,
   Moyen, Élevé, Ultra et réglages indépendants. `Settings.apply_preset()` et
   `Settings.set_graphics()` tiennent le préréglage à jour (« Personnalisé » si aucun ne correspond).
-  `DayNight.apply_quality()` applique ombres, halo, anticrénelage et filtrage ;
+  `DayNight.apply_quality()` applique ombres, halo, ciel d'ambiance, anticrénelage et détail des
+  textures ;
   `Settings.vegetation_factor()`, `view_distance_factor()` et `particle_factor()` servent aux
   générateurs de zone et aux effets.
 - **Mesure** (`Perf`) : un nœud de début (priorité minimale) et un nœud de fin (priorité maximale)

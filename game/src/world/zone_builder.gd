@@ -10,17 +10,17 @@ extends RefCounted
 
 const SPLAT_PER_M := 2
 const BIOMES := {
-	"forest": {"grass_a": "2c3820", "grass_b": "3b4126", "dirt": "4a3b2a", "road": "2a2a28", "gravel": "6a665c",
+	"forest": {"grass_a": "2c3820", "grass_b": "3b4126", "dirt": "4a3b2a", "road": "4a4a46", "gravel": "6a665c",
 		"special": "3a4a1a", "outside": "12160f", "grass": 0.75, "grass_tint": ["3f5a2c", "56602f", "4a5a2a"]},
-	"quarry": {"grass_a": "3a3d2a", "grass_b": "4a4a34", "dirt": "54483a", "road": "2c2c2a", "gravel": "77736a",
+	"quarry": {"grass_a": "3a3d2a", "grass_b": "4a4a34", "dirt": "54483a", "road": "4c4c48", "gravel": "77736a",
 		"special": "3a4a1a", "outside": "1a1a17", "grass": 0.25, "grass_tint": ["5a6034", "6a6a3a"]},
-	"town": {"grass_a": "343a26", "grass_b": "42432c", "dirt": "4a4032", "road": "262728", "gravel": "5e5c56",
+	"town": {"grass_a": "343a26", "grass_b": "42432c", "dirt": "4a4032", "road": "47484a", "gravel": "5e5c56",
 		"special": "3a3a2a", "outside": "141512", "grass": 0.45, "grass_tint": ["4f5a30", "62633a"]},
-	"industrial": {"grass_a": "36382a", "grass_b": "424030", "dirt": "4a4236", "road": "2a2b2c", "gravel": "5a5852",
+	"industrial": {"grass_a": "36382a", "grass_b": "424030", "dirt": "4a4236", "road": "4a4b4c", "gravel": "5a5852",
 		"special": "3c3a24", "outside": "151513", "grass": 0.3, "grass_tint": ["4f5530", "5a5a36"]},
-	"military": {"grass_a": "323a24", "grass_b": "3e4229", "dirt": "4c4232", "road": "2e2f2e", "gravel": "65625a",
+	"military": {"grass_a": "323a24", "grass_b": "3e4229", "dirt": "4c4232", "road": "4e4f4c", "gravel": "65625a",
 		"special": "3a3a2a", "outside": "12140f", "grass": 0.5, "grass_tint": ["4a5a2c", "5a6234"]},
-	"toxic": {"grass_a": "3a3c26", "grass_b": "45452a", "dirt": "3e3a2c", "road": "2a2a28", "gravel": "5a5a50",
+	"toxic": {"grass_a": "3a3c26", "grass_b": "45452a", "dirt": "3e3a2c", "road": "4a4a46", "gravel": "5a5a50",
 		"special": "4a5a18", "outside": "10120c", "grass": 0.3, "grass_tint": ["5a6a1a", "6a7024"], "special_glow": 0.25},
 }
 
@@ -238,6 +238,57 @@ func _building(center: Vector3, w: int, d: int, model: String, door_side: int = 
 			_wall_segment(model, center + pos, rot, variant)
 	zone.occupy_rect(center, Vector2(hw - 0.5, hd - 0.5), 0.0, false)
 	_paint_rect(Vector2(center.x, center.z), Vector2(w * 2.0, d * 2.0), 2, 0.55)
+	_building_shell(center, w, d, model)
+
+
+const WALL_HEIGHTS := {"brick_wall": 2.6, "metal_wall": 3.2, "log_wall": 2.16}
+
+
+## Plancher, piliers d'angle et poutres du toit effondré d'un bâtiment (un seul maillage).
+## Les poutres sont ajourées quand elles passent entre la caméra et le joueur.
+func _building_shell(center: Vector3, w: int, d: int, model: String) -> void:
+	# Générateur propre (graine = position) : la suite aléatoire de la zone, et donc
+	# l'emplacement des ressources et conteneurs des parties existantes, ne change pas.
+	var b := MeshBuilder.new(hash(center))
+	var r := b.rng
+	var hw := w * 1.0
+	var hd := d * 1.0
+	var h: float = WALL_HEIGHTS.get(model, 2.6)
+	var wooden := model != "metal_wall"
+	b.layer = MeshBuilder.WOOD if wooden else MeshBuilder.CONCRETE
+	var floor_col := Color("5a4330") if wooden else Color("625f57")
+	b.box(Vector3(0, 0.03, 0), Vector3(hw * 2.0 - 0.15, 0.06, hd * 2.0 - 0.15), floor_col)
+	# Lames ou dalles abîmées : quelques pièces plus sombres.
+	for i in r.randi_range(2, 4):
+		var size := Vector3(r.randf_range(0.5, 1.4), 0.02, r.randf_range(0.4, 1.0))
+		b.box(Vector3(r.randf_range(-hw + 1, hw - 1), 0.065, r.randf_range(-hd + 1, hd - 1)), size, floor_col.darkened(0.35), Vector3(0, r.randf() * TAU, 0))
+	b.layer = MeshBuilder.CONCRETE if model != "log_wall" else MeshBuilder.BARK
+	var pillar_col := Color("6e675b") if model == "brick_wall" else (Color("4a4e4e") if model == "metal_wall" else ModelFactory.BARK)
+	for sx in [-1, 1]:
+		for sz in [-1, 1]:
+			b.box(Vector3(sx * hw, h * 0.5, sz * hd), Vector3(0.42, h + 0.08, 0.42), pillar_col)
+	# Poutres de toit : certaines manquent, d'autres sont tombées en biais.
+	b.layer = MeshBuilder.WOOD if wooden else MeshBuilder.RUST
+	var beam_col := Color("4a3828") if wooden else Color("5a3a26")
+	var along_x := hw < hd
+	var span := (hw if along_x else hd) * 2.0
+	var count := int((hd if along_x else hw) * 2.0 / 1.2)
+	for i in count:
+		if r.randf() < 0.45:
+			continue
+		var t := -(count - 1) * 0.6 + i * 1.2
+		var fallen := r.randf() < 0.25
+		var y := h - 0.1 if not fallen else h * 0.5
+		var tilt := r.randf_range(0.35, 0.6) * (1 if r.randf() < 0.5 else -1) if fallen else 0.0
+		if along_x:
+			b.box(Vector3(0, y, t), Vector3(span, 0.18, 0.16), beam_col, Vector3(0, 0, tilt))
+		else:
+			b.box(Vector3(t, y, 0), Vector3(0.16, 0.18, span), beam_col, Vector3(tilt, 0, 0))
+	var mi := MeshInstance3D.new()
+	mi.mesh = b.commit()
+	mi.material_override = Materials.prop(true)
+	mi.position = center
+	zone.props.add_child(mi)
 
 
 func _place_exit(pos: Vector3) -> void:
@@ -664,6 +715,10 @@ func _build_grass() -> void:
 	if density <= 0.0:
 		return
 	var tints: Array = biome.get("grass_tint", ["3f5a2c"])
+	# Tirage propre à l'herbe : sa densité (réglage graphique) ne décale pas les tirages
+	# suivants (ennemis), identiques chez tous les joueurs quels que soient leurs réglages.
+	var grng := RandomNumberGenerator.new()
+	grng.seed = hash("grass_%s" % zone.zone_id) ^ zone.rng.seed
 	var tuft_meshes: Array[Mesh] = []
 	for v in 3:
 		var b := MeshBuilder.new(1000 + v)
@@ -684,7 +739,7 @@ func _build_grass() -> void:
 			var transforms: Array[Array] = [[], [], []]
 			var per_chunk := int(chunk * chunk * density)
 			for i in per_chunk:
-				var p := Vector3(-half + cx * chunk + rng.randf() * chunk, 0, -half + cz * chunk + rng.randf() * chunk)
+				var p := Vector3(-half + cx * chunk + grng.randf() * chunk, 0, -half + cz * chunk + grng.randf() * chunk)
 				if not zone.in_bounds(p, 0.5):
 					continue
 				var sx := int((p.x + half) * SPLAT_PER_M)
@@ -694,8 +749,8 @@ func _build_grass() -> void:
 					continue
 				if zone.astar.is_point_solid(zone.world_to_cell(p)):
 					continue
-				var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4)), p)
-				transforms[rng.randi() % 3].append(t)
+				var t := Transform3D(Basis(Vector3.UP, grng.randf() * TAU).scaled(Vector3.ONE * grng.randf_range(0.7, 1.4)), p)
+				transforms[grng.randi() % 3].append(t)
 			for v in 3:
 				if transforms[v].is_empty():
 					continue

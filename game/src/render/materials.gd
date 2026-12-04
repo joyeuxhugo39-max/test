@@ -15,6 +15,25 @@ const GROUND_NORMAL := preload("res://assets/textures/ground_normal.webp")
 
 static var _cache: Dictionary = {}
 static var _noise: Texture2D = null
+static var _anisotropic := false
+
+
+## Filtrage anisotrope des matériaux photographiques (textures « Haute ») : sol plus net vu
+## de biais. Le rendu Compatibilité ne le règle que dans le shader (le réglage de la fenêtre
+## n'a pas d'effet) : on réécrit le code des shaders, ce qui recompile leurs matériaux.
+## Coût mesuré en rendu logiciel (640x360) : 5 à 7 ms par image.
+static func set_anisotropic(enabled: bool) -> void:
+	if enabled == _anisotropic:
+		return
+	_anisotropic = enabled
+	var from := "filter_linear_mipmap," if enabled else "filter_linear_mipmap_anisotropic,"
+	var to := "filter_linear_mipmap_anisotropic," if enabled else "filter_linear_mipmap,"
+	for shader: Shader in [PROP_SHADER, GROUND_SHADER]:
+		var lines := shader.code.split("\n")
+		for i in lines.size():
+			if lines[i].begins_with("uniform sampler2DArray"):
+				lines[i] = lines[i].replace(from, to)
+		shader.code = "\n".join(lines)
 
 
 static func noise_texture() -> Texture2D:

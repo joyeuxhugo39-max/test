@@ -13,8 +13,8 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 
 // Couleurs stockées en sRGB, décodées dans le shader (le rendu Compatibilité ne décode
 // pas les textures en couches marquées source_color).
-uniform sampler2DArray albedo_arr : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2DArray normal_arr : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray albedo_arr : filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray normal_arr : filter_linear_mipmap, repeat_enable;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.88;
 uniform float metallic_value : hint_range(0.0, 1.0) = 0.0;
 uniform float sway = 0.0;

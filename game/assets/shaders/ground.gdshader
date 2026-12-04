@@ -14,8 +14,8 @@ uniform sampler2D splat : filter_linear, repeat_disable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 // Couleurs stockées en sRGB, décodées dans le shader (le rendu Compatibilité ne décode
 // pas les textures en couches marquées source_color).
-uniform sampler2DArray albedo_arr : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2DArray normal_arr : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray albedo_arr : filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray normal_arr : filter_linear_mipmap, repeat_enable;
 uniform float zone_size = 100.0;
 uniform vec4 grass_a : source_color = vec4(0.23, 0.27, 0.16, 1.0);
 uniform vec4 grass_b : source_color = vec4(0.31, 0.31, 0.19, 1.0);
