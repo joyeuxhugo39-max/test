@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="60%">
+      <stop offset="0" stop-color="#3a2a18"/><stop offset="1" stop-color="#0e0d0b"/>
+    </radialGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#b8461e"/><stop offset="0.6" stop-color="#e0902e"/><stop offset="1" stop-color="#f5d27a"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="18" fill="url(#bg)" stroke="#5e573f" stroke-width="3"/>
+  <path d="M64 22 C78 44 92 52 86 76 C82 92 72 100 64 100 C56 100 44 93 41 78 C37 60 52 52 56 38 C60 50 66 54 68 60 C72 48 70 36 64 22 Z" fill="url(#flame)" stroke="#1a120a" stroke-width="3"/>
+  <path d="M30 104 L98 104" stroke="#8f8a76" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="40" cy="34" r="2" fill="#b5ad95" opacity="0.7"/><circle cx="92" cy="30" r="1.6" fill="#b5ad95" opacity="0.6"/>
+  <circle cx="98" cy="52" r="1.4" fill="#b5ad95" opacity="0.5"/><circle cx="28" cy="60" r="1.5" fill="#b5ad95" opacity="0.5"/>
+</svg>

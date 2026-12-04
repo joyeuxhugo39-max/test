@@ -1,0 +1,134 @@
+# Vérifie le projet, exporte les versions Web, Windows et Linux, et met la version
+# Web en ligne sur GitHub Pages (branche main uniquement).
+#
+# Pour activer la mise en ligne : Settings → Pages → Build and deployment →
+# Source : « GitHub Actions ». Le jeu est ensuite servi à
+# https://<propriétaire>.github.io/<dépôt>/
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.2
+  GODOT_TAG: 4.7.2-stable
+
+jobs:
+  build:
+    name: Tests et exports
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot et modèles d'export
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-cache
+          key: godot-${{ env.GODOT_TAG }}-web-win-linux-v1
+
+      - name: Téléchargement de Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot-cache/templates
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_TAG}"
+          curl -fsSL --retry 4 -o /tmp/godot.zip "$base/Godot_v${GODOT_TAG}_linux.x86_64.zip"
+          unzip -q -o /tmp/godot.zip -d /tmp/godot
+          mv "/tmp/godot/Godot_v${GODOT_TAG}_linux.x86_64" ~/godot-cache/godot
+          curl -fsSL --retry 4 -o /tmp/templates.tpz "$base/Godot_v${GODOT_TAG}_export_templates.tpz"
+          # Seuls les modèles utilisés par les préréglages d'export sont conservés.
+          unzip -q -o -j /tmp/templates.tpz -d ~/godot-cache/templates \
+            templates/version.txt \
+            templates/web_nothreads_release.zip \
+            templates/web_nothreads_debug.zip \
+            templates/windows_release_x86_64.exe \
+            templates/windows_release_x86_64_console.exe \
+            templates/linux_release.x86_64
+          rm -rf /tmp/godot /tmp/godot.zip /tmp/templates.tpz
+
+      - name: Installation de Godot
+        run: |
+          set -euo pipefail
+          chmod +x ~/godot-cache/godot
+          sudo ln -sf ~/godot-cache/godot /usr/local/bin/godot
+          dest="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$dest"
+          cp ~/godot-cache/templates/* "$dest/"
+          godot --version
+
+      - name: Import des ressources
+        working-directory: game
+        run: godot --headless --path . --import
+
+      - name: Analyse des scripts
+        working-directory: game
+        run: godot --headless --path . res://tests/parse_check.tscn
+
+      - name: Chargement des données
+        working-directory: game
+        run: godot --headless --path . res://tests/smoke_test.tscn
+
+      - name: Exports Web, Windows et Linux
+        working-directory: game
+        run: |
+          set -euo pipefail
+          mkdir -p ../build/web ../build/windows ../build/linux
+          godot --headless --path . --export-release "Web" ../build/web/index.html
+          godot --headless --path . --export-release "Windows" ../build/windows/Cendres.exe
+          godot --headless --path . --export-release "Linux" ../build/linux/Cendres.x86_64
+          test -s ../build/web/index.html && test -s ../build/web/index.pck && test -s ../build/web/index.wasm
+          test -s ../build/windows/Cendres.exe && test -s ../build/linux/Cendres.x86_64
+          ls -la ../build/web ../build/windows ../build/linux
+
+      - name: Version Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cendres-windows-x64
+          path: build/windows/
+          if-no-files-found: error
+
+      - name: Version Linux
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cendres-linux-x64
+          path: build/linux/
+          if-no-files-found: error
+
+      - name: Version Web (artefact téléchargeable)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cendres-web
+          path: build/web/
+          if-no-files-found: error
+
+      - name: Version Web (GitHub Pages)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web/
+
+  deploy:
+    name: Mise en ligne (GitHub Pages)
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Déploiement
+        id: deployment
+        uses: actions/deploy-pages@v4
