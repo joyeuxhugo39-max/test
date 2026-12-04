@@ -203,7 +203,7 @@ func _physics_process(delta: float) -> void:
 		face = velocity
 	face.y = 0.0
 	if face.length() > 0.05:
-		_facing = _facing.slerp(face.normalized(), 1.0 - exp(-(20.0 if state == State.ATTACK or aiming else 11.0) * delta))
+		_facing = MathUtil.turn_towards(_facing, face.normalized(), 1.0 - exp(-(20.0 if state == State.ATTACK or aiming else 11.0) * delta))
 		model.rotation.y = atan2(-_facing.x, -_facing.z)
 
 	# Animation de locomotion

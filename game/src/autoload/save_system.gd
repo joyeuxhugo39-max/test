@@ -9,6 +9,8 @@ extends Node
 signal saved(slot: int)
 
 const SAVE_DIR := "user://saves/"
+## Les tests automatisés utilisent un dossier séparé (ne touchent jamais aux vraies parties).
+const TEST_SAVE_DIR := "user://saves_test/"
 const VERSION := 1
 const SLOT_COUNT := 3
 const AUTOSAVE_INTERVAL := 180.0   ## secondes réelles
@@ -16,11 +18,17 @@ const AUTOSAVE_INTERVAL := 180.0   ## secondes réelles
 var _autosave_timer := 0.0
 ## Suspend la sauvegarde automatique (écran de mort...).
 var cancel_autosave := false
+var save_dir := SAVE_DIR
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
-	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	# Scène de test lancée en ligne de commande : sauvegardes isolées.
+	for arg in OS.get_cmdline_args():
+		if arg.begins_with("res://tests/"):
+			save_dir = TEST_SAVE_DIR
+			break
+	DirAccess.make_dir_recursive_absolute(save_dir)
 
 
 func _process(delta: float) -> void:
@@ -34,7 +42,7 @@ func _process(delta: float) -> void:
 
 
 func slot_path(slot: int) -> String:
-	return SAVE_DIR + "slot_%d.json" % slot
+	return save_dir + "slot_%d.json" % slot
 
 
 func has_save(slot: int) -> bool:

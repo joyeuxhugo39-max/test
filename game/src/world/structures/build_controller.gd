@@ -171,7 +171,8 @@ func _check(t: Transform3D, world: GameWorld) -> String:
 	var shape := BoxShape3D.new()
 	var def := Database.get_structure(struct_id)
 	if kind in ["wall", "door"]:
-		shape.size = Vector3(1.9, 2.0, 0.3)
+		# Plus court que le mur réel : deux murs qui se rejoignent en angle ne se gênent pas.
+		shape.size = Vector3(1.5, 2.0, 0.24)
 	else:
 		var fp: Array = def.get("footprint", [1, 1])
 		shape.size = Vector3(float(fp[0]) - 0.1, 1.0, float(fp[1]) - 0.1)

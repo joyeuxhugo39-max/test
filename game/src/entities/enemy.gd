@@ -207,7 +207,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	global_position.y = 0.0
 	if desired.length() > 0.2 and state != State.ATTACK:
-		_facing = _facing.slerp(desired.normalized(), 1.0 - exp(-8.0 * delta)).normalized()
+		_facing = MathUtil.turn_towards(_facing, desired.normalized(), 1.0 - exp(-8.0 * delta))
 	model.rotation.y = lerp_angle(model.rotation.y, atan2(-_facing.x, -_facing.z), 1.0 - exp(-14.0 * delta))
 	model.move_velocity = Vector3(velocity.x, 0, velocity.z)
 	model.sprinting = horiz.length() > _walk_speed() * 1.8
@@ -419,7 +419,7 @@ func _update_state(delta: float, player: Player) -> Vector3:
 			to.y = 0.0
 			var dir := to.normalized()
 			var side := dir.cross(Vector3.UP) * _strafe
-			_facing = _facing.slerp(dir, 0.2).normalized()
+			_facing = MathUtil.turn_towards(_facing, dir, 0.2)
 			var back := -dir * (0.9 if to.length() < 4.5 else 0.0)
 			return (side + back).normalized() * _run_speed() * (0.55 if is_wolf else 0.45)
 		State.RELOAD:
@@ -478,7 +478,7 @@ func _chase(delta: float, player: Player) -> Vector3:
 			_begin_attack(s)
 			return Vector3.ZERO
 	if dist <= reach * 0.85 and _can_see:
-		_facing = _facing.slerp(to.normalized(), 0.3).normalized()
+		_facing = MathUtil.turn_towards(_facing, to.normalized(), 0.3)
 		return Vector3.ZERO
 	var goal := player.global_position if _can_see else _last_seen
 	if not _can_see and _flat_dist(_last_seen) < 1.0:
@@ -493,7 +493,7 @@ func _chase_gunner(delta: float, player: Player, dist: float) -> Vector3:
 	var max_range := float(def.get("attack_range", 15.0))
 	var to := (player.global_position - global_position).normalized()
 	if _can_see and dist <= max_range:
-		_facing = _facing.slerp(to, 0.35).normalized()
+		_facing = MathUtil.turn_towards(_facing, to, 0.35)
 		if _ammo <= 0:
 			_enter(State.RELOAD)
 			return Vector3.ZERO
@@ -680,7 +680,7 @@ func _attack_motion(player: Player) -> Vector3:
 	# Il s'oriente vers sa cible pendant la préparation, puis le coup part tout droit :
 	# un pas de côté ou une esquive au bon moment permet de l'éviter.
 	if _state_t < windup * 0.65 and to.length() > 0.05:
-		_facing = _facing.slerp(to.normalized(), 0.25).normalized()
+		_facing = MathUtil.turn_towards(_facing, to.normalized(), 0.25)
 	if behavior == "gunner":
 		if _state_t >= windup and _attack_target != null:
 			_fire(player)

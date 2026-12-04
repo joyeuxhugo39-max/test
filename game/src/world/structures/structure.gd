@@ -75,6 +75,9 @@ func _ready() -> void:
 		_light.shadow_enabled = Settings.quality() >= 2
 		_light.position = Vector3(0, 0.9, 0)
 		add_child(_light)
+		var fire := Effects.make_fire(1.0 if struct_id == "campfire" else 0.6)
+		fire.position = Vector3(0, 0.25, 0) if struct_id == "campfire" else Vector3(0, 0.55, 0.25)
+		add_child(fire)
 
 
 func _exit_tree() -> void:

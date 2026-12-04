@@ -393,7 +393,14 @@ func _on_action_progress(ratio: float, text: String) -> void:
 	_action_label.text = text
 
 
-func _on_notify(text: String, kind: String = "info", icon: Texture2D = null) -> void:
+func _on_notify(text: String, kind: String = "info", icon: Texture2D = null, merge_key: String = "") -> void:
+	# Un message identique (ou du même objet reçu) déjà affiché est remplacé :
+	# pas de doublons empilés.
+	var key := merge_key if merge_key != "" else text
+	for old in _notes.get_children():
+		if old.get_meta("key", "") == key and not old.is_queued_for_deletion():
+			_notes.remove_child(old)
+			old.queue_free()
 	var col := UITheme.TEXT
 	match kind:
 		"good": col = UITheme.GOOD
@@ -416,6 +423,7 @@ func _on_notify(text: String, kind: String = "info", icon: Texture2D = null) -> 
 	var l := UITheme.label(text)
 	l.add_theme_color_override("font_color", col)
 	hb.add_child(l)
+	row.set_meta("key", key)
 	_notes.add_child(row)
 	while _notes.get_child_count() > MAX_NOTES:
 		var old := _notes.get_child(0)
@@ -431,8 +439,15 @@ func _on_notify(text: String, kind: String = "info", icon: Texture2D = null) -> 
 
 func _on_item_received(item_id: String, count: int) -> void:
 	var def := Database.get_item(item_id)
-	if def:
-		_on_notify("+%d  %s" % [count, def.name], "info", def.get_icon())
+	if def == null:
+		return
+	# Les gains successifs d'un même objet s'additionnent dans une seule ligne.
+	var key := "item:" + item_id
+	for old in _notes.get_children():
+		if old.get_meta("key", "") == key and not old.is_queued_for_deletion():
+			count += int(old.get_meta("count", 0))
+	_on_notify("+%d  %s" % [count, def.name], "info", def.get_icon(), key)
+	_notes.get_child(_notes.get_child_count() - 1).set_meta("count", count)
 
 
 func _on_xp(amount: int, reason: String) -> void:

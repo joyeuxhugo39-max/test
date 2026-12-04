@@ -163,3 +163,64 @@ static func blood_splat(parent: Node, pos: Vector3, color: Color = Color("3a0606
 	var tw := mi.create_tween()
 	tw.tween_property(m, "albedo_color:a", 0.0, 6.0).set_delay(25.0)
 	tw.tween_callback(mi.queue_free)
+
+
+## Flammes animées (particules) pour feux de camp et fourneaux.
+static func make_fire(size: float = 1.0) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = 26
+	p.lifetime = 0.75
+	p.preprocess = 1.0
+	p.local_coords = true
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.16 * size
+	p.direction = Vector3.UP
+	p.spread = 12.0
+	p.gravity = Vector3(0, 1.2 * size, 0)
+	p.initial_velocity_min = 0.35 * size
+	p.initial_velocity_max = 0.8 * size
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.2
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 0.55))
+	curve.add_point(Vector2(0.25, 1.0))
+	curve.add_point(Vector2(1.0, 0.0))
+	p.scale_amount_curve = curve
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.92, 0.55, 1.0))
+	ramp.set_color(1, Color(0.7, 0.12, 0.02, 0.0))
+	ramp.add_point(0.35, Color(1.0, 0.55, 0.12, 0.9))
+	p.color_ramp = ramp
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.32, 0.42) * size
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _flame_texture()
+	quad.material = m
+	p.mesh = quad
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+static var _flame_tex: Texture2D
+
+
+static func _flame_texture() -> Texture2D:
+	if _flame_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.6)
+		t.fill_to = Vector2(0.5, 0.0)
+		t.width = 64
+		t.height = 64
+		_flame_tex = t
+	return _flame_tex
+
