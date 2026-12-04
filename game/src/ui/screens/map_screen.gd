@@ -170,7 +170,7 @@ func _show_info() -> void:
 	var z := Database.get_zone(_selected)
 	var discovered := Game.is_zone_discovered(_selected) or _selected == Game.HOME_ZONE
 	_info.add_child(UITheme.label(str(z.get("name", _selected)) if discovered else "Zone inconnue", "HeaderLabel"))
-	var sub := "%s  ·  Danger %s" % [BIOME_ICON.get(str(z.get("biome", "")), ""), "●".repeat(int(z.get("difficulty", 0))) + "○".repeat(5 - int(z.get("difficulty", 0)))]
+	var sub := "%s  ·  Danger %s" % [BIOME_ICON.get(str(z.get("biome", "")), ""), "%d / 5" % int(z.get("difficulty", 0))]
 	var sl := UITheme.label(sub, "AccentLabel")
 	_info.add_child(sl)
 	var desc := UITheme.label(str(z.get("description", "")), "NoteLabel")

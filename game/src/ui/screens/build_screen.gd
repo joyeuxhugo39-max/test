@@ -195,7 +195,7 @@ func _build_manage_panel() -> void:
 			return
 		for r in refund:
 			Game.world.player.receive_items(str(r["id"]), int(r["count"]))
-		t.queue_free()
+		t.dismantle()
 		_target = null
 		Audio.play_3d("struct_break", t.global_position, -2.0)
 		_refresh())

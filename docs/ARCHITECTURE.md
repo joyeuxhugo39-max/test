@@ -14,7 +14,7 @@ Le code est en GDScript typé (Godot 4.7.2), commenté en français.
    (joueur, ennemis, interface) lisent et modifient cet état, mais on peut toujours détruire puis
    reconstruire une scène à partir de lui. C'est ce qui rend fiables la sauvegarde et les voyages
    entre zones.
-3. **Les systèmes communiquent par événements.** L'autoload `Events` expose 19 signaux globaux
+3. **Les systèmes communiquent par événements.** L'autoload `Events` expose 20 signaux globaux
    (`item_received`, `noise_emitted`, `enemy_killed`, `player_died`…). L'interface écoute ces
    signaux plutôt que d'interroger le joueur, et les ennemis entendent les bruits sans connaître
    leur source.
@@ -35,7 +35,8 @@ Ils sont chargés dans cet ordre (voir `project.godot`) :
 | `Audio` | Bus de mixage (musique, effets, ambiance), sons 2D et 3D mutualisés, variantes aléatoires (`nom_1.wav`, `nom_2.wav`…), fondus de musique et d'ambiance. |
 | `UITheme` | Construit par code le thème Godot de toute l'interface : polices, couleurs, styles. |
 | `Game` | État de la partie en cours : `PlayerData`, horloge, zone courante, état de chaque zone, file de fabrication, voyages, mort. C'est la source de vérité. |
-| `SaveSystem` | Sauvegarde JSON en 3 emplacements. L'écriture est atomique (fichier `.tmp`, puis renommage) et une copie `.bak` est conservée. Sauvegarde automatique toutes les 3 minutes et en quittant. |
+| `SaveSystem` | Sauvegarde JSON en 3 emplacements. L'écriture est atomique (fichier `.tmp`, puis renommage) et une copie `.bak` est conservée. Sauvegarde automatique toutes les 3 minutes et en quittant. Un invité enregistre seulement son survivant, dans `coop_character.json`. |
+| `Net` | Session multijoueur : héberger, inviter, rejoindre, quitter, liste des joueurs, poignée de main. Son nœud enfant `Sync` (`NetSync`) porte toute la synchronisation du monde. |
 
 ## Modèle de données (`src/core/`)
 
@@ -94,10 +95,11 @@ anciennes sauvegardes.
 ## Interface (`src/ui/`)
 
 - `MainMenu` est une scène 3D vivante. On y trouve : Continuer, Nouvelle partie (nom, mode,
-  emplacement), Charger ou supprimer une partie, Paramètres et Quitter.
+  emplacement), Charger ou supprimer une partie, Rejoindre une partie, Paramètres et Quitter.
 - `GameUI` contient le HUD permanent et un seul écran ouvert à la fois. Tant qu'un écran est ouvert,
   les commandes de jeu sont bloquées. Les écrans héritent de `UIScreen` : inventaire, fabrication,
-  construction, carte, personnage, pause, sommeil et mort.
+  construction, carte, personnage, multijoueur, pause, sommeil et mort. `CoopHud` affiche le
+  groupe et la discussion en multijoueur.
 - `SettingsPanel` est partagé par le menu principal et le menu pause. Chaque changement s'applique et
   s'enregistre immédiatement.
 - La fenêtre de référence fait 1920x1080, avec un étirement `canvas_items` et `expand` :
@@ -117,12 +119,89 @@ anciennes sauvegardes.
 - `Effects` produit les gerbes de particules (éclats de bois et de pierre, sang, étincelles…), le
   feu, les traçantes, les éclairs de bouche, les taches de sang et les textes flottants.
 
+## Multijoueur (`src/autoload/net.gd`, `src/net/`)
+
+Coopération pair-à-pair jusqu'à 4 joueurs, sans serveur dédié, avec l'API multijoueur haut niveau
+de Godot (`MultiplayerPeer` et RPC).
+
+### Transports
+
+| Transport | Plateforme | Connexion |
+|---|---|---|
+| WebRTC (`WebRTCMultiplayerPeer`) | Navigateur (et PC avec l'extension webrtc-native) | Signalisation manuelle : l'offre de l'hôte et la réponse de l'invité (SDP + candidats ICE) sont compressées dans des codes `CENDRES-<taille>.<base64>` (`NetCode`) que les joueurs s'échangent. Serveurs STUN publics, pas de TURN. Un code par invité. |
+| ENet (`ENetMultiplayerPeer`) | PC | Adresse IP, port 24565 en UDP. |
+
+La topologie est en étoile : l'hôte a l'id 1 et relaie les messages entre invités. Tous les RPC
+sont déclarés sur `/root/Net` et `/root/Net/Sync`, deux nœuds présents dans toutes les scènes : les
+changements de scène ne cassent jamais les chemins RPC.
+
+### Qui fait foi
+
+- **L'hôte** fait foi pour le monde : génération des zones (graine), apparition et IA des ennemis,
+  horloge, voyages, dégâts subis par les constructions. Les invités affichent des ennemis
+  « marionnettes » (`Enemy.puppet`) qui suivent des instantanés de position et rejouent les actions
+  (attaques, cris, morts) annoncées par l'hôte.
+- **Chaque joueur** fait foi pour son survivant (position, santé, inventaire, progression) et pour
+  ses propres actions sur le monde : récolter, fouiller, construire, déplacer des objets dans un
+  coffre. Il les applique tout de suite chez lui et les diffuse.
+- Les coups portés par un invité à un ennemi sont prédits localement (effet d'impact, barre de vie),
+  puis envoyés à l'hôte, qui les applique (dégâts plafonnés) et attribue l'expérience au tireur.
+- Les ennemis visent le joueur le plus proche (`GameWorld.players()` : le joueur local et les
+  `RemotePlayer`, tous dans le groupe `players`). Les dégâts infligés à un avatar distant sont
+  envoyés à son propriétaire.
+
+### Arrivée d'un invité et voyages
+
+1. L'invité se connecte et envoie `_hello` (version du protocole, nom souhaité).
+2. L'hôte répond `_welcome` avec la liste des joueurs et un paquet compressé : zone, état de la zone
+   (graine, ressources, caisses, constructions, sacs), heure, ennemis vivants et position de l'hôte.
+3. L'invité charge son survivant (`coop_character.json`, ou un équipement de départ) et reconstruit
+   la même zone grâce à la génération déterministe.
+
+Quand l'hôte voyage, il prévient le groupe (`_travel_begin`), charge la nouvelle zone, puis envoie
+le même paquet à chacun (`_zone_init`). Tous les messages portent l'identifiant de la zone. Un invité
+met en attente ceux qui arrivent pendant un chargement et ignore ceux d'une autre zone.
+
+### Objets partagés
+
+Chaque objet modifiable a un identifiant stable :
+
+- ressources et caisses : leur clé de génération ;
+- constructions et sacs au sol : un `uid` créé à leur apparition et enregistré dans la sauvegarde.
+
+Les inventaires partagés (coffres `s:<uid>`, sacs `b:<uid>`, caisses `c:<clé>`) sont enregistrés
+auprès de `NetSync`. Une modification marque l'inventaire, qui est renvoyé en entier à la fin de
+l'image : plusieurs changements dans la même image partent en un seul message.
+
+### Fréquences d'envoi
+
+| Message | Fréquence | Mode |
+|---|---|---|
+| Avatar (position, visée, course, lampe…) | 15 par seconde | non fiable, ordonné |
+| Instantané des ennemis | 10 par seconde | non fiable, ordonné |
+| Heure | toutes les 2 s | non fiable |
+| Apparence d'un avatar (vêtements, objet en main) | à chaque changement, et toutes les 3 s | fiable |
+| Actions, dégâts, constructions, inventaires, discussion | à l'événement | fiable |
+
+### Version Web
+
+- Rendu `gl_compatibility` (WebGL 2) pour le Web, Forward+ ailleurs (`rendering_method.web`).
+- Export sans threads : aucun en-tête COOP/COEP n'est requis, le jeu fonctionne sur GitHub Pages.
+- Dans le navigateur, les réglages de fenêtre sont masqués et les polices ne contiennent que les
+  caractères des polices fournies : pas de symboles hors de ces polices dans l'interface.
+
+### Tests
+
+`tests/net_test.gd` lance deux instances (`tools/run_net_test.sh`) reliées par ENet. L'hôte envoie
+des commandes de test à l'invité (`Net.send_test`) et vérifie le résultat des deux côtés.
+`tools/web_coop_test.js` vérifie la connexion par codes entre deux onglets Chromium.
+
 ## Couches physiques
 
 | Couche | Usage |
 |---|---|
 | 1 `world` | Décor, sol, obstacles |
-| 2 `player` | Joueur |
+| 2 `player` | Joueur (et avatars des autres joueurs) |
 | 3 `enemies` | Ennemis |
 | 4 `interactables` | Ressources, caisses, sacs, sorties |
 | 5 `structures` | Constructions du joueur |

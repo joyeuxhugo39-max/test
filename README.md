@@ -1,23 +1,38 @@
 # Cendres : Chroniques de Morneval
 
 Jeu de survie post-apocalyptique pour PC (Windows 10/11), en 3D vue plongeante, jouable au
-clavier et à la souris. Univers, graphismes, sons et code originaux.
+clavier et à la souris, en solo ou en **coopération jusqu'à 4 joueurs**, en pair-à-pair (sans
+serveur). Il se joue aussi **directement dans le navigateur**, depuis GitHub Pages. Univers,
+graphismes, sons et code originaux.
 
 > Trois ans après la Chute, la vallée de Morneval n'est plus que forêts noires, villes pillées
 > et usines éventrées. Vous bâtissez un abri au bord d'un étang, puis vous vous aventurez
 > toujours plus loin : la carrière, la ville de Vasseur, la zone industrielle Kessel, le
 > cratère toxique et, pour les mieux équipés, le bunker militaire K-7.
 
-- Moteur : **Godot 4.7.2** (GDScript typé, rendu Forward+ avec repli OpenGL, physique Jolt)
+- Moteur : **Godot 4.7.2** (GDScript typé, rendu Forward+ avec repli OpenGL, physique Jolt ;
+  rendu Compatibilité WebGL 2 dans le navigateur)
 - Version du jeu : 0.1.0
 - Langue : français
 
 ## Lancer le jeu
 
+### Dans le navigateur (GitHub Pages)
+
+Ouvrez **https://joyeuxhugo39-max.github.io/test/** dans Chrome, Edge ou Firefox récent, sur un
+ordinateur (clavier et souris). Le premier chargement télécharge environ 45 Mo. Cliquez une fois
+dans la page pour activer le son.
+
+Cette adresse fonctionne une fois GitHub Pages activé pour le dépôt (voir
+[Publication automatique](#publication-automatique-github-actions)). Les sauvegardes de la version
+navigateur restent dans le stockage du site : effacer les données du site les supprime.
+
 ### Sous Windows, avec la build exportée
 
-1. Décompressez `Cendres-0.1.0-windows-x64.zip`. Il contient `Cendres.exe`, le jeu complet en un
-   seul fichier.
+1. Récupérez la version Windows : dans l'onglet *Actions* du dépôt GitHub, ouvrez la dernière
+   exécution réussie du workflow *Build* et téléchargez l'artefact `Cendres-windows-x64` (il faut
+   être connecté à GitHub). Décompressez-le : il contient `Cendres.exe`, le jeu complet en un seul
+   fichier.
 2. Double-cliquez sur `Cendres.exe`. Comme l'exécutable n'est pas signé, Windows SmartScreen peut
    afficher « Windows a protégé votre ordinateur » : cliquez sur « Informations complémentaires »,
    puis sur « Exécuter quand même ».
@@ -44,13 +59,34 @@ En ligne de commande :
 cd game && godot --headless --export-release "Windows" ../build/windows/Cendres.exe
 ```
 
-Un préréglage **Linux** est aussi fourni.
+Des préréglages **Linux** et **Web** sont aussi fournis :
+
+```bash
+cd game && godot --headless --export-release "Web" ../build/web/index.html
+python3 tools/serve_web.py ../build/web 8765   # puis ouvrir http://127.0.0.1:8765/
+```
+
+La version Web est exportée sans threads : elle n'a besoin d'aucun en-tête HTTP particulier et
+fonctionne sur n'importe quel hébergement statique, dont GitHub Pages.
+
+### Publication automatique (GitHub Actions)
+
+Le workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) s'exécute à chaque push.
+Il installe Godot 4.7.2, vérifie les scripts et les données, puis exporte les trois versions :
+
+- **Windows, Linux et Web** sont téléchargeables dans l'onglet *Actions* du dépôt, en bas de la page
+  de chaque exécution (artefacts `Cendres-windows-x64`, `Cendres-linux-x64`, `Cendres-web`) ;
+- sur la branche **main**, la version Web est en plus mise en ligne sur GitHub Pages.
+
+Pour activer la mise en ligne, une seule fois : *Settings > Pages > Build and deployment >
+Source : GitHub Actions*. Le jeu est ensuite à jour à chaque push sur `main`.
 
 ### Fichiers du joueur
 
 | Contenu | Emplacement sous Windows |
 |---|---|
 | Sauvegardes (3 emplacements, plus une copie `.bak` de secours) | `%APPDATA%\Cendres\saves\` |
+| Survivant utilisé quand on rejoint la partie d'un autre joueur | `%APPDATA%\Cendres\saves\coop_character.json` |
 | Paramètres et touches | `%APPDATA%\Cendres\settings.cfg` |
 | Captures d'écran (F12) | `%APPDATA%\Cendres\screenshots\` |
 
@@ -75,6 +111,8 @@ Toutes les touches principales se réassignent dans *Paramètres > Commandes*.
 | Inventaire | Tab ou I |
 | Fabrication / construction / carte / personnage | C / B / M / P |
 | Zoom de la caméra | Molette |
+| Multijoueur (ouvrir la partie, inviter) | F2 |
+| Discussion (en multijoueur) | T ou Entrée |
 | Pause | Échap |
 | Sauvegarde rapide | F5 |
 | Plein écran | F11 |
@@ -151,25 +189,70 @@ la lampe torche et le feu deviennent précieux.
     attendent dans un sac à l'endroit de votre mort.
   - Extrême : une seule vie, la sauvegarde est effacée à la mort.
 
+## Jouer à plusieurs
+
+La coopération se joue à 2, 3 ou 4 joueurs, **sans serveur** : un joueur ouvre sa partie (l'hôte),
+les autres la rejoignent. Le monde de l'hôte fait foi (sa sauvegarde, ses zones, ses constructions,
+les ennemis). Chaque invité vient avec **son propre survivant** : inventaire, niveau et compétences,
+enregistrés chez lui et réutilisés à chaque partie rejointe.
+
+### Dans le navigateur : par codes d'invitation
+
+Les codes s'échangent par n'importe quel moyen (messagerie, Discord, e-mail…).
+
+1. **L'hôte** lance ou charge une partie (mode Survie), appuie sur **F2**, choisit *Ouvrir la partie
+   par codes d'invitation*, puis *Créer un code d'invitation*. Le code (il commence par
+   `CENDRES-`) est copié automatiquement : il l'envoie à un ami.
+2. **L'invité** ouvre le jeu, clique sur *Rejoindre une partie*, choisit le nom de son survivant,
+   colle le code d'invitation (Ctrl+V) et clique sur *Préparer mon code de réponse*. Le code de
+   réponse est copié automatiquement : il le renvoie à l'hôte.
+3. **L'hôte** colle ce code de réponse dans l'écran Multijoueur et clique sur *Valider la
+   réponse* : l'invité arrive à côté de lui.
+
+Un code d'invitation sert pour un seul invité : l'hôte en crée un par ami. La connexion passe
+directement d'un navigateur à l'autre (WebRTC) ; un serveur STUN public sert seulement à traverser
+les box Internet.
+
+### Sur PC : par adresse IP
+
+1. **L'hôte** appuie sur **F2** et choisit *Ouvrir la partie sur le réseau (adresse IP)*.
+   L'écran affiche ses adresses sur le réseau local.
+2. **L'invité** clique sur *Rejoindre une partie*, saisit l'adresse de l'hôte et clique sur
+   *Se connecter*.
+
+En réseau local, cela fonctionne directement. Par Internet, l'hôte doit rediriger le **port 24565
+en UDP** de sa box vers son PC, et donner son adresse IP publique.
+
+### En partie
+
+- **T** ou **Entrée** ouvre la discussion. L'encadré à gauche affiche le groupe et la santé de chacun.
+- Seul l'hôte choisit les voyages : quand il change de zone, tout le groupe le suit.
+- Coffres, portes, constructions, ressources, sacs au sol, ennemis et heure sont partagés.
+  L'expérience d'un ennemi tué va à celui qui l'a abattu.
+- Le jeu ne se met pas en pause en multijoueur (Échap ouvre le menu sans arrêter le monde).
+- Quand l'hôte quitte, les invités reviennent au menu principal ; leur survivant est enregistré.
+
 ## Organisation du projet
 
 ```
 game/
   project.godot          configuration (écran 1920x1080 adaptable, touches, physique, rendu)
-  export_presets.cfg     exports Windows et Linux
+  export_presets.cfg     exports Windows, Linux et Web
   data/                  tout le contenu du jeu, en JSON : objets, recettes, ennemis, zones…
   src/
-    autoload/            services globaux : événements, données, paramètres, audio, thème, partie, sauvegarde
+    autoload/            services globaux : événements, données, paramètres, audio, thème, partie, sauvegarde, réseau
+    net/                 synchronisation multijoueur, avatars des autres joueurs, codes d'invitation
     core/                modèle de données sans rendu : inventaire, piles, joueur, jauges, progression
     entities/            joueur, ennemis (IA), modèles articulés humanoïde et loup
     world/               zones et leur génération, jour/nuit, caméra, objets interactifs, constructions
     render/              maillages low-poly procéduraux, matériaux, effets visuels
-    ui/                  menu principal, HUD, écrans (inventaire, fabrication, carte…), paramètres
+    ui/                  menu principal, HUD, écrans (inventaire, fabrication, carte, multijoueur…), paramètres
     game/                scène de jeu (assemblage, voyages, mort, apparition des ennemis)
   assets/                icônes, sons, shaders, polices
   tests/                 tests automatisés et scènes de capture
-  tools/                 générateurs d'icônes et de sons, lanceur de tests
+  tools/                 générateurs d'icônes et de sons, lanceurs de tests, serveur de la version Web
 docs/ARCHITECTURE.md     architecture détaillée et règles pour faire évoluer le jeu
+.github/workflows/       vérification, exports et mise en ligne automatiques
 ```
 
 La documentation technique est dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -184,7 +267,7 @@ Le script lance successivement :
 
 | Série | Ce qui est vérifié |
 |---|---|
-| Analyse des scripts | Les 62 scripts se compilent sans erreur. |
+| Analyse des scripts | Les 69 scripts se compilent sans erreur. |
 | Chargement des données | Les 8 fichiers JSON se chargent et les références entre eux (objets, tables de butin, ennemis, ressources) sont valides. |
 | Parcours menu/sauvegarde (9) | Nouvelle partie, pause, sauvegarde en quittant, « Continuer », position restaurée. |
 | Boucle de jeu (45) | Déplacements, récolte, inventaire, poids, fabrication, construction et amélioration, coffres, jauges et effets, sommeil, voyage entre zones, niveaux et compétences, sauvegarde et rechargement. |
@@ -194,6 +277,28 @@ Les tests pilotent le personnage comme un joueur : ils simulent les touches, dé
 cliquent. Ils écrivent dans leurs propres emplacements de sauvegarde (`saves_test/`) et ne touchent
 jamais aux parties du joueur. Sous Linux sans écran, ils passent par `xvfb-run`. Pour obtenir aussi
 des captures d'écran, passez un dossier en argument : `tools/run_tests.sh /tmp/captures`.
+
+### Multijoueur
+
+```bash
+cd game && tools/run_net_test.sh
+```
+
+Deux instances du jeu tournent en même temps et se connectent en local (adresse IP). L'hôte pilote
+l'invité et vérifie 32 points : connexion et nom unique, zone identique chez les deux, déplacements
+visibles, constructions, coffre partagé, porte, dégâts aux murs, récolte, ennemis qui poursuivent et
+blessent l'invité, ennemi tué par l'invité (expérience), discussion, heure, voyage de groupe,
+sauvegarde de l'hôte et du survivant de l'invité, départ de l'invité.
+
+La connexion par codes dans le navigateur se teste avec deux onglets Chromium pilotés par Playwright,
+après l'export Web :
+
+```bash
+cd game && python3 tools/serve_web.py ../build/web 8765 &
+node tools/web_coop_test.js /tmp/captures
+```
+
+GitHub Actions relance l'analyse des scripts et le chargement des données à chaque push.
 
 ## Ressources graphiques et sonores
 
@@ -210,6 +315,20 @@ Tout est original et produit par le code du dépôt :
 Aucune ressource de *Last Day on Earth* n'est utilisée.
 
 ## Limites connues
+
+Multijoueur :
+
+- Pas de jeu croisé navigateur ↔ PC : dans le navigateur, on se connecte par codes ; sur PC, par
+  adresse IP. Les codes fonctionnent aussi sur PC si l'extension officielle
+  [webrtc-native](https://github.com/godotengine/webrtc-native) de Godot est ajoutée au projet
+  (elle n'est pas fournie).
+- Sans serveur relais (TURN), certaines connexions par codes échouent derrière des réseaux très
+  fermés (réseaux d'entreprise, certains partages de connexion 4G). Réessayer sur un autre réseau.
+- Le mode Extrême se joue en solo.
+- Dans le navigateur, les noms de touches affichés sont ceux d'un clavier QWERTY (les touches
+  physiques restent au bon endroit : ZQSD sur un clavier AZERTY).
+
+Général :
 
 - Une seule langue (français) et pas de manette : le jeu est conçu pour le clavier et la souris.
 - Pas de PNJ amicaux, de commerce ni de quêtes scénarisées dans cette version.

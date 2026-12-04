@@ -13,6 +13,8 @@ extends Node3D
 
 signal action_impact(action: String)
 signal action_finished(action: String)
+## Une action commence (rejouée chez les autres joueurs en multijoueur).
+signal action_started(action: String, duration: float)
 
 enum Style { HUMAN, ZOMBIE }
 
@@ -162,9 +164,11 @@ func _ready() -> void:
 
 
 ## (Re)construit le maillage du personnage selon ses couleurs et proportions.
+## Les nœuds ajoutés de l'extérieur et marqués « attachment » (lampe torche) sont conservés.
 func build() -> void:
 	for c in get_children():
-		c.queue_free()
+		if not c.has_meta("attachment"):
+			c.queue_free()
 	joints.clear()
 	_parts.clear()
 	_accessories.clear()
@@ -352,6 +356,7 @@ func play_action(action: String, duration: float) -> void:
 	_action_impact = float(ACTIONS[action]["impact"])
 	_action_loop = ACTIONS[action].get("loop", false)
 	_impact_sent = false
+	action_started.emit(action, _action_dur)
 
 
 ## Instant (0-1) où une action porte son coup.

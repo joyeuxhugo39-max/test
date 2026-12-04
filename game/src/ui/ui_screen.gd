@@ -46,7 +46,7 @@ func _ready() -> void:
 	_title_label = UITheme.label(title.to_upper(), "ScreenTitleLabel")
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
-	var close := UITheme.button("✕  Fermer")
+	var close := UITheme.button("×  Fermer")
 	close.tooltip_text = "Échap"
 	close.pressed.connect(request_close)
 	header.add_child(close)

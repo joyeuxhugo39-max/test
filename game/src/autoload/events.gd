@@ -52,3 +52,6 @@ signal camera_shake(strength: float)
 
 ## Le joueur a subi des dégâts (pour les effets d'écran).
 signal player_damaged(amount: float)
+
+## Multijoueur : message de discussion reçu ou envoyé.
+signal chat_message(author: String, text: String)

@@ -61,15 +61,68 @@ func new_game(save_slot: int, game_mode: String, player_name: String = "Survivan
 	zone_states = {}
 	crafting_queue = []
 	_last_day = 1
-	# Équipement de départ : quelques provisions, rien de plus.
-	player.inventory.add_item("dirty_water", 1)
-	player.inventory.add_item("berries", 4)
-	player.inventory.add_item("bandage", 1)
-	player.equipment.set_slot(PlayerData.EQUIP_SLOTS.find("legs"), ItemStack.create("jeans"))
-	player.apply_skill_modifiers()
+	_give_starting_kit(player)
 	discover_zone(HOME_ZONE)
 	active = true
 	session_started.emit()
+
+
+## Équipement de départ : quelques provisions, rien de plus.
+static func _give_starting_kit(p: PlayerData) -> void:
+	p.inventory.add_item("dirty_water", 1)
+	p.inventory.add_item("berries", 4)
+	p.inventory.add_item("bandage", 1)
+	p.equipment.set_slot(PlayerData.EQUIP_SLOTS.find("legs"), ItemStack.create("jeans"))
+	p.apply_skill_modifiers()
+
+
+# --- Coopération (invité) ------------------------------------------------------------
+
+## Invité accepté par un hôte : son survivant coop (sauvegardé sur sa machine)
+## entre dans le monde de l'hôte, dont la zone courante est fournie par payload.
+func start_guest(payload: Dictionary, player_name: String) -> void:
+	slot = -1
+	mode = "survival"
+	player = PlayerData.new()
+	var saved := SaveSystem.load_coop_character()
+	if saved.get("player", {}) is Dictionary and not (saved.get("player", {}) as Dictionary).is_empty():
+		player.load_dict(saved["player"])
+	else:
+		_give_starting_kit(player)
+	player.name = player_name
+	if player.stats.health <= 0.0:
+		player.stats.health = player.stats.max_health * 0.6
+	world_seed = 0
+	rng.seed = randi()
+	play_time = float(saved.get("play_time", 0.0))
+	respawn_point = {}
+	zone_states = {}
+	crafting_queue = []
+	apply_guest_zone(payload)
+	active = true
+	session_started.emit()
+
+
+## Invité : adopte la zone (et l'heure) envoyées par l'hôte.
+func apply_guest_zone(payload: Dictionary) -> void:
+	current_zone = str(payload.get("zone", HOME_ZONE))
+	zone_states = {current_zone: payload.get("state", {})}
+	world_minutes = float(payload.get("minutes", world_minutes))
+	_last_day = day()
+	discover_zone(current_zone)
+	respawn_point = {}
+	var hp: Array = payload.get("host_pos", [0.0, 0.0])
+	var a := randf() * TAU
+	player_position = Vector3(float(hp[0]) + cos(a) * 1.6, 0.0, float(hp[1]) + sin(a) * 1.6)
+
+
+## Invité emmené par l'hôte dans une autre zone : il paie la marche comme lui.
+func apply_travel_fatigue(zone_id: String) -> void:
+	var cost := travel_cost(zone_id)
+	var st := player.stats
+	st.hunger = maxf(0.0, st.hunger - cost["hunger"])
+	st.thirst = maxf(0.0, st.thirst - cost["thirst"])
+	st.energy = maxf(0.0, st.energy - cost["energy"])
 
 
 func end_session() -> void:
@@ -163,6 +216,8 @@ func discover_zone(zone_id: String) -> void:
 ## Réinitialise une zone d'expédition dont le délai est écoulé (ressources,
 ## conteneurs, ennemis). Les sacs récents et les constructions sont conservés.
 func refresh_zone_if_needed(zone_id: String) -> void:
+	if Net.is_guest():
+		return   # l'état des zones est celui de l'hôte
 	var st := zone_state(zone_id)
 	var zdef := Database.get_zone(zone_id)
 	var reset_hours := float(zdef.get("reset_hours", 0))
@@ -261,6 +316,7 @@ func handle_player_death(death_position: Vector3) -> void:
 
 
 ## Réapparition après la mort (mode Survie) : au lit ou au refuge.
+## En multijoueur, on réapparaît dans la zone où se trouve le groupe.
 func respawn_player() -> void:
 	var st := player.stats
 	st.effects.clear()
@@ -269,6 +325,14 @@ func respawn_player() -> void:
 	st.thirst = maxf(st.thirst, 45.0)
 	st.energy = maxf(st.energy, 60.0)
 	st.stamina = st.max_stamina()
+	if Net.is_active():
+		if not respawn_point.is_empty() and str(respawn_point["zone"]) == current_zone:
+			var rp: Array = respawn_point["pos"]
+			player_position = Vector3(float(rp[0]), 0.0, float(rp[2]))
+		else:
+			player_position = null
+		Events.player_respawned.emit()
+		return
 	advance_time(120.0)
 	if not respawn_point.is_empty():
 		current_zone = str(respawn_point["zone"])

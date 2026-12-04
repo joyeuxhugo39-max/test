@@ -44,6 +44,8 @@ const BINDINGS := {
 	"character": [KEY_P],
 	"pause": [KEY_ESCAPE],
 	"quick_save": [KEY_F5],
+	"chat": [KEY_T, KEY_ENTER],
+	"multiplayer": [KEY_F2],
 	"toggle_fullscreen": [KEY_F11],
 	"screenshot": [KEY_F12],
 	"hotbar_1": [KEY_1],
@@ -61,12 +63,13 @@ var data: Dictionary = {}
 var bindings: Dictionary = {}
 ## Actions que le joueur peut réassigner dans les paramètres.
 const REBINDABLE := ["move_forward", "move_back", "move_left", "move_right", "sprint", "sneak", "dodge", "interact",
-	"reload", "flashlight", "inventory", "crafting", "build", "map", "character", "quick_save"]
+	"reload", "flashlight", "inventory", "crafting", "build", "map", "character", "quick_save", "chat", "multiplayer"]
 const ACTION_NAMES := {
 	"move_forward": "Avancer", "move_back": "Reculer", "move_left": "Gauche", "move_right": "Droite",
 	"sprint": "Courir", "sneak": "Se faufiler", "dodge": "Esquiver", "interact": "Interagir / récolter",
 	"reload": "Recharger / pivoter", "flashlight": "Lampe torche", "inventory": "Inventaire", "crafting": "Fabrication",
 	"build": "Construction", "map": "Carte", "character": "Personnage", "quick_save": "Sauvegarde rapide",
+	"chat": "Discussion (multijoueur)", "multiplayer": "Multijoueur",
 }
 
 
@@ -139,8 +142,13 @@ func reset_to_defaults() -> void:
 func apply_display() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var mode := int(get_value("display", "window_mode"))
 	var window := get_window()
+	if OS.has_feature("web"):
+		# Navigateur : la page fixe la taille du jeu (plein écran : touche F11 du navigateur).
+		Engine.max_fps = FPS_LIMITS[clampi(int(get_value("display", "max_fps")), 0, FPS_LIMITS.size() - 1)]
+		window.scaling_3d_scale = float(get_value("graphics", "render_scale"))
+		return
+	var mode := int(get_value("display", "window_mode"))
 	match mode:
 		1:
 			window.mode = Window.MODE_FULLSCREEN
@@ -229,7 +237,8 @@ func key_label(code: int) -> String:
 		KEY_SPACE: return "Espace"
 		KEY_TAB: return "Tab"
 		KEY_ESCAPE: return "Échap"
-	if DisplayServer.get_name() != "headless":
+	# (le navigateur ne donne pas la disposition du clavier : touche QWERTY affichée)
+	if DisplayServer.get_name() != "headless" and not OS.has_feature("web"):
 		var local := DisplayServer.keyboard_get_keycode_from_physical(code)
 		return OS.get_keycode_string(local)
 	return OS.get_keycode_string(code)

@@ -121,7 +121,7 @@ func _skill_card(id: String, sdef: Dictionary) -> Control:
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	n.add_theme_color_override("font_color", UITheme.ACCENT if rank > 0 else UITheme.TEXT)
 	head.add_child(n)
-	head.add_child(UITheme.label("●".repeat(rank) + "○".repeat(max_rank - rank), "AccentLabel"))
+	head.add_child(UITheme.label("%d / %d" % [rank, max_rank], "AccentLabel"))
 	v.add_child(head)
 	var d := UITheme.label(str(sdef.get("description", "")), "SmallLabel")
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

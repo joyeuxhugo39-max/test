@@ -225,7 +225,7 @@ func _show_detail() -> void:
 	var info := PackedStringArray()
 	if station != "":
 		var sname := str(Database.get_structure(station).get("name", station))
-		info.append(("✓ " if _stations.has(station) else "✗ ") + sname)
+		info.append(("+ " if _stations.has(station) else "– ") + sname)
 	info.append("Durée : %.0f s" % (float(r.get("time", 2.0)) / (1.0 + Game.player.progression.bonus("craft_speed"))))
 	info.append("+%d XP" % int(r.get("xp", 5)))
 	var il := UITheme.label("   ·   ".join(info), "SmallLabel")
@@ -289,7 +289,7 @@ func _update_queue() -> void:
 			bar.max_value = 1.0
 			v.add_child(bar)
 			row.add_child(v)
-			var x := UITheme.button("✕")
+			var x := UITheme.button("×")
 			x.tooltip_text = "Annuler (rend les ressources)"
 			x.pressed.connect(func() -> void: Game.cancel_craft(i))
 			row.add_child(x)

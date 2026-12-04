@@ -192,8 +192,27 @@ func on_harvest_hit(player: Node, tool: ItemStack) -> bool:
 				player.receive_items(str(y["id"]), count)
 		zone.state["harvested"][key] = Game.world_minutes + float(res_def.get("respawn_hours", 24)) * 60.0
 		_set_depleted(true)
+		Net.sync.res_hit(self)
 		return false
+	Net.sync.res_hit(self)
 	return true
+
+
+## Coup porté par un autre joueur : même effet visuel, sans butin.
+func apply_remote_hit(left: float, respawn_at: float) -> void:
+	if depleted:
+		return
+	var model := str(res_def.get("model", ""))
+	var kind := "wood" if model in ["pine", "birch", "dead_tree"] else ("stone" if model in ["rock", "ore"] else ("sparks" if model in ["scrap_pile", "electronics_pile"] else "leaves"))
+	Effects.burst(zone.effects_root, interaction_point() + Vector3.UP * 0.9, kind, 8)
+	Audio.play_3d(str(res_def.get("sound", "gather_leaves")), global_position + Vector3.UP, -5.0)
+	if respawn_at >= 0.0:
+		zone.state["harvested"][key] = respawn_at
+		hits_left = 0.0
+		_set_depleted(true)
+	else:
+		hits_left = left
+		shake_visual(0.8)
 
 
 func _roll(entry: Dictionary, rng: RandomNumberGenerator) -> int:

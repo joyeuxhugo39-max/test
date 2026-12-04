@@ -2,7 +2,7 @@ extends Node3D
 ## Menu principal : décor 3D vivant (lisière de forêt au crépuscule, feu de
 ## camp, survivant, silhouettes d'infectés dans la brume) et interface :
 ## continuer, nouvelle partie (nom, mode, emplacement), charger / supprimer
-## une sauvegarde, paramètres, quitter.
+## une sauvegarde, rejoindre la partie d'un ami, paramètres, quitter.
 
 const GAME_SCENE := "res://scenes/game.tscn"
 const MODES := {
@@ -32,6 +32,14 @@ var _name_edit: LineEdit
 var _mode_cards: Dictionary = {}
 var _slot_buttons: Array = []
 var _new_warning: Label
+
+# Rejoindre
+var _join_name: LineEdit
+var _join_invite: TextEdit
+var _join_answer: TextEdit
+var _join_ip: LineEdit
+var _join_status: Label
+var _join_busy := false
 
 # Décor
 var _camera: Camera3D
@@ -200,8 +208,10 @@ func _build_ui() -> void:
 	_continue_button = _menu_button("Continuer", _on_continue)
 	_menu_button("Nouvelle partie", _show_new_game)
 	_menu_button("Charger une partie", _show_load)
+	_menu_button("Rejoindre une partie", _show_join)
 	_menu_button("Paramètres", _show_settings)
-	_menu_button("Quitter", _on_quit)
+	if not OS.has_feature("web"):
+		_menu_button("Quitter", _on_quit)
 	var filler := Control.new()
 	filler.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(filler)
@@ -219,6 +229,8 @@ func _build_ui() -> void:
 	_side.anchor_bottom = 0.5
 	_side.offset_left = -860
 	_side.offset_right = -110
+	# Contenu plus large que prévu (paramètres) : le panneau s'élargit vers la gauche.
+	_side.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_side.offset_top = -400
 	_side.offset_bottom = 400
 	var margin := MarginContainer.new()
@@ -233,7 +245,7 @@ func _build_ui() -> void:
 	_side_title = UITheme.label("", "ScreenTitleLabel")
 	_side_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_side_title)
-	var close := UITheme.button("✕  Fermer")
+	var close := UITheme.button("×  Fermer")
 	close.pressed.connect(_close_side)
 	head.add_child(close)
 	v.add_child(UITheme.separator())
@@ -251,6 +263,12 @@ func _build_ui() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_fade)
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	Net.join_result.connect(_on_join_result)
+	# Retour au menu après une session interrompue (hôte parti, connexion perdue).
+	if Net.last_message != "":
+		_show_join()
+		_set_join_status(Net.last_message, "bad")
+		Net.last_message = ""
 
 
 func _menu_button(text: String, cb: Callable) -> Button:
@@ -280,6 +298,9 @@ func _open_side(title_text: String) -> void:
 
 
 func _close_side() -> void:
+	# Fermer « Rejoindre » abandonne une connexion en préparation.
+	if Net.is_guest() and not Game.active:
+		Net.leave()
 	if _side.visible:
 		_side.visible = false
 		Audio.ui("ui_close")
@@ -451,6 +472,135 @@ func _on_continue() -> void:
 	var s := SaveSystem.latest_slot()
 	if s > 0:
 		_load_slot(s)
+
+
+# --- Rejoindre une partie (multijoueur) ------------------------------------------------------------
+
+func _join_text(t: String, variation: String = "") -> Label:
+	var l := UITheme.label(t, variation)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_side_body.add_child(l)
+	return l
+
+
+func _show_join() -> void:
+	if Net.is_active():
+		Net.leave()
+	_join_busy = false
+	_open_side("Rejoindre une partie")
+	_join_text("Rejoignez la partie d'un ami avec votre survivant coop. Votre ami ouvre sa partie depuis le menu Pause > Multijoueur (touche %s) et vous envoie un code d'invitation." % Settings.action_label("multiplayer"), "SmallLabel")
+	_side_body.add_child(UITheme.label("VOTRE SURVIVANT COOP", "SubHeaderLabel"))
+	var saved := SaveSystem.load_coop_character()
+	_join_name = LineEdit.new()
+	_join_name.max_length = 16
+	_join_name.custom_minimum_size = Vector2(0, 46)
+	_join_name.text = str(saved.get("name", "Survivant"))
+	_side_body.add_child(_join_name)
+	if saved.is_empty():
+		_join_text("Nouveau survivant : il commence avec l'équipement de départ et sera enregistré sur cet appareil.", "SmallLabel")
+	else:
+		_join_text("Niveau %d  ·  enregistré le %s. Il garde son inventaire et sa progression d'une partie à l'autre." % [int(saved.get("level", 1)), str(saved.get("saved_at", "")).replace("T", " à ")], "SmallLabel")
+
+	_side_body.add_child(UITheme.label("PAR CODE D'INVITATION", "SubHeaderLabel"))
+	if Net.webrtc_available():
+		_join_text("1. Collez le code d'invitation reçu de l'hôte :", "SmallLabel")
+		_join_invite = TextEdit.new()
+		_join_invite.custom_minimum_size = Vector2(0, 90)
+		_join_invite.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+		_join_invite.placeholder_text = "CENDRES-…"
+		_side_body.add_child(_join_invite)
+		var prep := UITheme.button("Préparer mon code de réponse", "AccentButton")
+		prep.custom_minimum_size = Vector2(0, 50)
+		prep.pressed.connect(_prepare_answer.bind(prep))
+		_side_body.add_child(prep)
+		_join_text("2. Renvoyez ce code de réponse à l'hôte ; la partie se lance dès qu'il l'a validé :", "SmallLabel")
+		_join_answer = TextEdit.new()
+		_join_answer.custom_minimum_size = Vector2(0, 90)
+		_join_answer.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+		_join_answer.editable = false
+		_join_answer.placeholder_text = "Le code de réponse apparaîtra ici."
+		_side_body.add_child(_join_answer)
+		var copy := UITheme.button("Copier le code de réponse")
+		copy.pressed.connect(func() -> void:
+			if _join_answer.text != "":
+				DisplayServer.clipboard_set(_join_answer.text)
+				_set_join_status("Code de réponse copié. Envoyez-le à l'hôte, puis patientez ici.", "good"))
+		_side_body.add_child(copy)
+	else:
+		_join_text("Les codes d'invitation fonctionnent dans la version navigateur du jeu (lien sur la page GitHub du projet). Sur PC, rejoignez par adresse IP.", "NoteLabel")
+
+	if Net.enet_available():
+		_side_body.add_child(UITheme.label("PAR ADRESSE IP", "SubHeaderLabel"))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		_side_body.add_child(row)
+		_join_ip = LineEdit.new()
+		_join_ip.placeholder_text = "ex. 192.168.1.20  (port %d par défaut)" % Net.PORT
+		_join_ip.custom_minimum_size = Vector2(0, 46)
+		_join_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_join_ip.text_submitted.connect(func(_t: String) -> void: _join_by_ip())
+		row.add_child(_join_ip)
+		var go := UITheme.button("Se connecter", "AccentButton")
+		go.pressed.connect(_join_by_ip)
+		row.add_child(go)
+	_join_status = UITheme.label("", "SmallLabel")
+	_join_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_side_body.add_child(_join_status)
+
+
+func _set_join_status(t: String, kind: String) -> void:
+	if not is_instance_valid(_join_status):
+		return
+	_join_status.text = t
+	match kind:
+		"good":
+			_join_status.add_theme_color_override("font_color", UITheme.GOOD)
+		"bad":
+			_join_status.add_theme_color_override("font_color", UITheme.BAD)
+		_:
+			_join_status.remove_theme_color_override("font_color")
+
+
+func _prepare_answer(button: Button) -> void:
+	if _join_busy:
+		return
+	_join_busy = true
+	button.disabled = true
+	_set_join_status("Lecture de l'invitation et recherche des adresses réseau…", "")
+	var res: Dictionary = await Net.join_webrtc(_join_invite.text, _join_name.text)
+	_join_busy = false
+	if not is_instance_valid(button):
+		return
+	button.disabled = false
+	if res.has("error"):
+		_set_join_status(str(res["error"]), "bad")
+		Audio.ui("ui_error")
+		return
+	_join_answer.text = str(res["code"])
+	DisplayServer.clipboard_set(_join_answer.text)
+	var host_name := str(res.get("host", ""))
+	_set_join_status("Code de réponse copié dans le presse-papiers. Envoyez-le à %s, puis patientez : la partie se lancera automatiquement." % (host_name if host_name != "" else "l'hôte"), "good")
+
+
+func _join_by_ip() -> void:
+	if _join_ip == null or _join_busy:
+		return
+	var err := Net.join_enet(_join_ip.text, _join_name.text)
+	if err != "":
+		_set_join_status(err, "bad")
+		Audio.ui("ui_error")
+		return
+	_set_join_status("Connexion à %s…" % _join_ip.text.strip_edges(), "")
+
+
+func _on_join_result(ok: bool, message: String) -> void:
+	if ok:
+		_set_join_status("Connecté ! Chargement de la partie…", "good")
+		_busy = true
+		Audio.stop_music(0.6)
+	else:
+		_set_join_status(message, "bad")
+		Audio.ui("ui_error")
 
 
 # --- Paramètres / quitter ----------------------------------------------------------------------

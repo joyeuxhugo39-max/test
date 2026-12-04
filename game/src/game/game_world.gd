@@ -6,6 +6,8 @@ extends Node3D
 ##
 ## Le joueur, la caméra et l'interface persistent ; seule la zone (Zone) est
 ## reconstruite à chaque voyage.
+## En multijoueur, l'hôte décide des voyages et fait apparaître les ennemis ;
+## les invités suivent (voir NetSync).
 
 var zone: Zone
 var player: Player
@@ -19,6 +21,7 @@ var _damage_flash := 0.0
 var _transitioning := false
 var _spawn_check := 0.0
 var _respawn_enemy_timer := 0.0
+var _fade_tween: Tween
 
 
 func _ready() -> void:
@@ -91,6 +94,10 @@ func load_zone(zone_id: String, at: Variant = null) -> void:
 	if build_controller:
 		build_controller.stop()
 	if zone:
+		Net.sync.on_zone_unloading()
+		# L'objet visé appartient à l'ancienne zone.
+		if player:
+			player.focus = null
 		remove_child(zone)
 		zone.queue_free()
 		zone = null
@@ -107,14 +114,42 @@ func load_zone(zone_id: String, at: Variant = null) -> void:
 	day_night.zone_fog_tint = Color(0.75, 1.0, 0.45) if zone.toxic else Color(1, 1, 1)
 	day_night.zone_fog_density = 0.012 if zone.toxic else 0.0
 	Audio.play_ambience(str(zone.def.get("ambience", "amb_forest")))
-	_spawn_enemies()
+	if not Net.is_guest():
+		_spawn_enemies()
 	Game.player_position = player.global_position
+	Net.sync.on_zone_loaded(self)
 	Events.zone_entered.emit(zone_id)
+
+
+func is_transitioning() -> bool:
+	return _transitioning
+
+
+## Joueurs que les ennemis peuvent viser dans cette zone : le joueur local et,
+## en multijoueur, les survivants des autres joueurs présents ici.
+func players() -> Array:
+	var out: Array = []
+	if player and player.is_targetable():
+		out.append(player)
+	for a in Net.sync.avatars.values():
+		if is_instance_valid(a) and a.is_targetable():
+			out.append(a)
+	return out
+
+
+func _near_any_player(pos: Vector3, dist: float) -> bool:
+	for p in [player] + Net.sync.avatars.values():
+		if is_instance_valid(p) and p.visible and p.global_position.distance_to(pos) <= dist:
+			return true
+	return false
 
 
 ## Voyage vers une autre zone (appelé depuis la carte du monde).
 func travel(zone_id: String) -> void:
 	if _transitioning:
+		return
+	if Net.is_guest():
+		Events.notify.emit("En coopération, c'est l'hôte qui choisit la destination.", "warn")
 		return
 	var reason := Game.zone_block_reason(zone_id)
 	if reason != "":
@@ -122,15 +157,38 @@ func travel(zone_id: String) -> void:
 		return
 	_transitioning = true
 	player.input_blocked = true
+	Net.sync.host_travel_begin(zone_id)
 	await fade_to(1.0, 0.6)
 	var cost := Game.travel_cost(zone_id)
 	if Game.travel_to(zone_id):
 		load_zone(zone_id)
+		Net.sync.broadcast_zone()
 		Events.notify.emit("Voyage : %d h %02d de marche" % [int(cost["minutes"]) / 60, int(cost["minutes"]) % 60], "info")
 	player.input_blocked = false
 	await fade_to(0.0, 0.8)
 	_transitioning = false
 	SaveSystem.save_game(Game.slot)
+
+
+## Invité : l'hôte part en voyage, le groupe le suit.
+func guest_travel_begin(zone_id: String) -> void:
+	_transitioning = true
+	player.input_blocked = true
+	if ui and ui.current and ui.current.screen_id != "death":
+		ui.close_screen()
+	Game.apply_travel_fatigue(zone_id)
+	Events.notify.emit("Le groupe part pour : %s" % str(Database.get_zone(zone_id).get("name", zone_id)), "info")
+	await fade_to(1.0, 0.6)
+
+
+## Invité : la zone de destination est arrivée de l'hôte.
+func guest_load_zone(zone_id: String, at: Vector3) -> void:
+	_transitioning = true
+	_set_fade(1.0)
+	load_zone(zone_id, at)
+	player.input_blocked = false
+	await fade_to(0.0, 0.8)
+	_transitioning = false
 
 
 func store_state() -> void:
@@ -157,6 +215,7 @@ func _enemies_alerted() -> bool:
 
 
 ## Dépose des objets au sol dans un sac près du joueur (inventaire plein, objets jetés).
+## Un sac existant tout proche est complété (synchronisé comme inventaire partagé).
 func drop_bag_at_player(stacks: Array) -> void:
 	if zone == null or stacks.is_empty():
 		return
@@ -171,19 +230,19 @@ func drop_bag_at_player(stacks: Array) -> void:
 			stacks = rest
 			if stacks.is_empty():
 				return
-	var bag := LootBag.new()
-	bag.setup(stacks, zone)
 	var offset := Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))
-	bag.position = Vector3(player.global_position.x, 0, player.global_position.z) + player._facing * 0.8 + offset
-	zone.bags_root.add_child(bag)
+	spawn_bag(Vector3(player.global_position.x, 0, player.global_position.z) + player._facing * 0.8 + offset, stacks)
 
 
 ## Pose un sac au sol (objets en ItemStack ou dictionnaires sauvegardés).
-func spawn_bag(pos: Vector3, items: Array, death_bag: bool = false) -> LootBag:
+## broadcast : le sac apparaît aussi chez les autres joueurs.
+func spawn_bag(pos: Vector3, items: Array, death_bag: bool = false, uid: String = "", broadcast: bool = true, time: float = -1.0) -> LootBag:
 	var bag := LootBag.new()
-	bag.setup(items, zone, death_bag)
+	bag.setup(items, zone, death_bag, time, uid)
 	bag.position = Vector3(pos.x, 0.0, pos.z)
 	zone.bags_root.add_child(bag)
+	if broadcast:
+		Net.sync.bag_added(bag)
 	return bag
 
 
@@ -221,7 +280,7 @@ func _spawn_enemy(sp: Dictionary) -> Node:
 
 ## Les ennemis de nuit apparaissent au crépuscule ; les morts reviennent quand la zone se renouvelle.
 func _update_enemy_spawns(delta: float) -> void:
-	if zone == null or player.is_dead():
+	if zone == null or Net.is_guest() or players().is_empty():
 		return
 	_spawn_check -= delta
 	if _spawn_check > 0.0:
@@ -236,12 +295,12 @@ func _update_enemy_spawns(delta: float) -> void:
 	for sp in zone.get_meta("enemy_spawns", []):
 		if present.has(sp["key"]) or killed.has(sp["key"]):
 			continue
-		if sp["night"] and night and (sp["pos"] as Vector3).distance_to(player.global_position) > 18.0:
+		if sp["night"] and night and not _near_any_player(sp["pos"], 18.0):
 			_spawn_enemy(sp)
 	# Le jour venu, les rôdeurs nocturnes éloignés se dispersent.
 	if not night:
 		for e in zone.enemies_root.get_children():
-			if e.get("night_only") and e.global_position.distance_to(player.global_position) > 25.0 and not (e.has_method("is_alerted") and e.is_alerted()):
+			if e.get("night_only") and not _near_any_player(e.global_position, 25.0) and not (e.has_method("is_alerted") and e.is_alerted()):
 				e.queue_free()
 
 
@@ -253,6 +312,9 @@ func _on_player_damaged(amount: float) -> void:
 
 func _on_player_died(_cause: String) -> void:
 	SaveSystem.cancel_autosave = true
+	if Net.is_guest():
+		SaveSystem.save_coop_character()
+		return
 	if Game.mode == "hardcore":
 		SaveSystem.delete_save(Game.slot)
 	else:
@@ -268,6 +330,18 @@ func respawn() -> void:
 		return
 	_transitioning = true
 	await fade_to(1.0, 0.5)
+	if Net.is_active():
+		# Multijoueur : on se relève dans la zone du groupe, sans la recharger.
+		Game.respawn_player()
+		var at: Variant = Game.player_position
+		var p: Vector3 = at if at is Vector3 and zone.in_bounds(at, 2.0) else zone.spawn_point
+		player.revive_at(Vector3(p.x, 0.0, p.z))
+		camera_rig.snap_to_target()
+		SaveSystem.cancel_autosave = false
+		SaveSystem.save_game(Game.slot)
+		await fade_to(0.0, 0.8)
+		_transitioning = false
+		return
 	var from_zone := Game.current_zone
 	Game.respawn_player()
 	var pos: Variant = Game.player_position
@@ -292,6 +366,12 @@ func _set_fade(v: float) -> void:
 
 func fade_to(v: float, duration: float) -> void:
 	var mat := screen_fx.material as ShaderMaterial
+	# Un nouveau fondu remplace le précédent (celui qui l'attendait reprend aussitôt).
+	if _fade_tween and _fade_tween.is_valid() and _fade_tween.is_running():
+		var old := _fade_tween
+		old.kill()
+		old.finished.emit()
 	var tw := create_tween()
+	_fade_tween = tw
 	tw.tween_method(func(x: float) -> void: mat.set_shader_parameter("fade", x), float(mat.get_shader_parameter("fade")), v, duration)
 	await tw.finished

@@ -248,6 +248,7 @@ func _place() -> void:
 	s.position = _ghost.position
 	s.basis = _ghost.basis
 	world.zone.structures_root.add_child(s)
+	Net.sync.struct_added(s)
 	Effects.burst(world.zone.effects_root, s.position + Vector3.UP * 0.4, "dust", 10)
 	Audio.play_3d("build_place", s.position, 0.0)
 	Game.add_xp(4, "Construction")

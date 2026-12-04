@@ -13,6 +13,8 @@ const SAVE_DIR := "user://saves/"
 const TEST_SAVE_DIR := "user://saves_test/"
 const VERSION := 1
 const SLOT_COUNT := 3
+## Survivant utilisé pour rejoindre les parties des autres (multijoueur).
+const COOP_FILE := "coop_character.json"
 const AUTOSAVE_INTERVAL := 180.0   ## secondes réelles
 
 var _autosave_timer := 0.0
@@ -50,10 +52,13 @@ func has_save(slot: int) -> bool:
 
 
 func save_game(slot: int = -1) -> bool:
-	if slot < 0:
-		slot = Game.slot
 	if not Game.active:
 		return false
+	# Invité : le monde appartient à l'hôte ; seul son survivant est enregistré ici.
+	if Net.is_guest() or Game.slot < 0:
+		return save_coop_character()
+	if slot < 0:
+		slot = Game.slot
 	# Mode Extrême : une fois mort, la partie est perdue et ne peut plus être enregistrée.
 	if Game.mode == "hardcore" and Game.player.stats.health <= 0.0:
 		return false
@@ -71,7 +76,15 @@ func save_game(slot: int = -1) -> bool:
 		},
 		"game": Game.to_dict(),
 	}
-	var path := slot_path(slot)
+	if not _write_atomic(slot_path(slot), data):
+		return false
+	_autosave_timer = 0.0
+	saved.emit(slot)
+	return true
+
+
+## Écriture sûre : fichier temporaire, copie .bak de l'ancien, puis renommage.
+func _write_atomic(path: String, data: Dictionary) -> bool:
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
@@ -86,9 +99,41 @@ func save_game(slot: int = -1) -> bool:
 	if err != OK:
 		push_error("Renommage de la sauvegarde impossible : %s" % error_string(err))
 		return false
-	_autosave_timer = 0.0
-	saved.emit(slot)
 	return true
+
+
+# --- Survivant coop ---------------------------------------------------------------------
+
+func coop_path() -> String:
+	return save_dir + COOP_FILE
+
+
+func save_coop_character() -> bool:
+	if not Game.active or Game.slot >= 0:
+		return false
+	var data := {
+		"version": VERSION,
+		"name": Game.player.name,
+		"level": Game.player.progression.level,
+		"play_time": Game.play_time,
+		"saved_at": Time.get_datetime_string_from_system(false, true),
+		"player": Game.player.to_dict(),
+	}
+	if not _write_atomic(coop_path(), data):
+		return false
+	_autosave_timer = 0.0
+	saved.emit(0)
+	return true
+
+
+func load_coop_character() -> Dictionary:
+	for path in [coop_path(), coop_path() + ".bak"]:
+		if not FileAccess.file_exists(path):
+			continue
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if data is Dictionary and data.has("player"):
+			return data
+	return {}
 
 
 func read_save(slot: int) -> Dictionary:

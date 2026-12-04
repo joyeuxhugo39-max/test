@@ -6,6 +6,7 @@ extends CanvasLayer
 ## personnage sont suspendues.
 
 var hud: Hud
+var coop_hud: CoopHud
 var screens: Dictionary = {}
 var current: UIScreen = null
 var _root: Control
@@ -18,6 +19,7 @@ const TOGGLES := {
 	"build": "build",
 	"map": "map",
 	"character": "character",
+	"multiplayer": "multiplayer",
 }
 
 
@@ -33,6 +35,8 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_root.add_child(hud)
+	coop_hud = CoopHud.new()
+	_root.add_child(coop_hud)
 	_register(InventoryScreen.new())
 	_register(CraftingScreen.new())
 	_register(BuildScreen.new())
@@ -41,6 +45,7 @@ func _ready() -> void:
 	_register(PauseScreen.new())
 	_register(DeathScreen.new())
 	_register(SleepScreen.new())
+	_register(MultiplayerScreen.new())
 	Events.ui_request.connect(open_screen)
 	Events.container_opened.connect(_on_container_opened)
 	Events.player_died.connect(_on_player_died)
@@ -96,7 +101,8 @@ func open_screen(id: String) -> void:
 		_close_current(false)
 	current = screens[id]
 	current.open()
-	if current.pauses:
+	# En multijoueur, le monde continue de tourner pendant les menus.
+	if current.pauses and not Net.is_active():
 		get_tree().paused = true
 	if player:
 		player.input_blocked = true

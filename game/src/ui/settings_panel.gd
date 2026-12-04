@@ -63,12 +63,17 @@ func _build_page(id: String) -> Control:
 	scroll.add_child(v)
 	match id:
 		"display":
-			_option(v, "Mode d'affichage", Settings.WINDOW_MODES, "display", "window_mode", true)
-			var res_names: Array = []
-			for r in Settings.RESOLUTIONS:
-				res_names.append("%d × %d" % [r.x, r.y])
-			_option(v, "Résolution (fenêtré)", res_names, "display", "resolution", true)
-			_check(v, "Synchronisation verticale", "display", "vsync", true)
+			if OS.has_feature("web"):
+				var note := UITheme.label("Version navigateur : la taille de l'image suit celle de la page. Plein écran avec la touche F11 du navigateur.", "SmallLabel")
+				note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				v.add_child(note)
+			else:
+				_option(v, "Mode d'affichage", Settings.WINDOW_MODES, "display", "window_mode", true)
+				var res_names: Array = []
+				for r in Settings.RESOLUTIONS:
+					res_names.append("%d × %d" % [r.x, r.y])
+				_option(v, "Résolution (fenêtré)", res_names, "display", "resolution", true)
+				_check(v, "Synchronisation verticale", "display", "vsync", true)
 			var fps_names: Array = []
 			for f in Settings.FPS_LIMITS:
 				fps_names.append("Illimitée" if f == 0 else "%d i/s" % f)

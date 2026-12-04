@@ -68,6 +68,7 @@ var _last_pos := Vector3.ZERO
 
 
 func _ready() -> void:
+	add_to_group("players")
 	data = Game.player
 	collision_layer = 2
 	collision_mask = 1 | 4 | 16
@@ -96,6 +97,7 @@ func _ready() -> void:
 	flashlight.spot_angle = 32.0
 	flashlight.shadow_enabled = true
 	flashlight.position = Vector3(0.15, 1.35, -0.3)
+	flashlight.set_meta("attachment", true)
 	model.add_child(flashlight)
 	data.equipment.changed.connect(_on_equipment_changed)
 	data.inventory.changed.connect(_refresh_held)
@@ -559,6 +561,7 @@ func _shoot() -> void:
 	var space := get_world_3d().direct_space_state
 	var pellets := int(weapon.get("pellets", 1))
 	var hit_any := false
+	var ends := PackedVector3Array()
 	for i in pellets:
 		var dir := base_dir.rotated(Vector3.UP, deg_to_rad(randf_range(-spread, spread) * 0.5))
 		var to := muzzle + dir * float(weapon.get("range", 20))
@@ -579,8 +582,10 @@ func _shoot() -> void:
 			else:
 				Effects.burst(zone.effects_root if zone else get_parent(), end, "dust", 4, (muzzle - end).normalized())
 		Effects.tracer(zone.effects_root if zone else get_parent(), muzzle, end)
+		ends.append(end)
 	Effects.muzzle_flash(zone.effects_root if zone else get_parent(), muzzle)
 	Audio.play_3d("gunshot_" + str(weapon.get("anim", "pistol")), muzzle, 2.0, 0.05)
+	Net.sync.fx_shot(muzzle, ends, "gunshot_" + str(weapon.get("anim", "pistol")))
 	emit_noise(float(weapon.get("noise", 30)))
 	Events.camera_shake.emit(0.22 if pellets == 1 else 0.4)
 	wear_item(held, 1.0)
@@ -670,6 +675,8 @@ func take_damage(amount: float, source_pos: Vector3, info: Dictionary = {}) -> v
 		if not data.stats.effects.has("infection"):
 			Events.notify.emit("La blessure s'est infectée.", "bad")
 		data.stats.add_effect("infection")
+	if info.has("toxic_seconds") and not data.protects_from("toxic"):
+		data.stats.add_effect("toxic", float(info["toxic_seconds"]))
 	if state == State.TIMED:
 		_cancel_timed("Interrompu !")
 	elif state == State.USE:
@@ -706,6 +713,15 @@ func is_dead() -> bool:
 	return state == State.DEAD
 
 
+## Cible valable pour les ennemis.
+func is_targetable() -> bool:
+	return state != State.DEAD and is_inside_tree()
+
+
+func is_attacking() -> bool:
+	return state == State.ATTACK
+
+
 func body_radius() -> float:
 	return 0.35
 
@@ -713,6 +729,8 @@ func body_radius() -> float:
 func emit_noise(radius: float) -> void:
 	radius *= maxf(0.2, 1.0 - data.progression.bonus("noise_reduction"))
 	Events.noise_emitted.emit(global_position, radius, self)
+	# Invité : l'IA des ennemis tourne chez l'hôte.
+	Net.sync.send_noise(global_position, radius)
 
 
 func toggle_flashlight() -> void:

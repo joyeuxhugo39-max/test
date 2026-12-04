@@ -38,7 +38,12 @@ func _ready() -> void:
 	if not saved.is_empty():
 		searched = saved.get("searched", false)
 		inventory.load_array(saved.get("items", []))
+	Net.sync.register_inventory("c:" + key, inventory, self)
 	_build_visual()
+
+
+func _exit_tree() -> void:
+	Net.sync.unregister_inventory("c:" + key)
 
 
 func _build_visual() -> void:
@@ -97,6 +102,8 @@ func _generate_loot() -> void:
 	Game.add_xp(3, "Fouille")
 	Game.player.counters["looted"] = int(Game.player.counters.get("looted", 0)) + 1
 	_build_visual()
+	# Signale la fouille même si la caisse était vide.
+	Net.sync.mark_inventory_dirty("c:" + key)
 
 
 func store_state(zone_state: Dictionary) -> void:

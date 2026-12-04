@@ -22,20 +22,28 @@ func build() -> void:
 	_add("Reprendre", request_close)
 	_add("Sauvegarder", func() -> void:
 		var ok := SaveSystem.save_game(Game.slot)
-		_status.text = "Partie sauvegardée (emplacement %d)." % Game.slot if ok else "Sauvegarde impossible pour le moment."
+		if Game.slot < 0:
+			_status.text = "Votre survivant coop est enregistré." if ok else "Sauvegarde impossible pour le moment."
+		else:
+			_status.text = "Partie sauvegardée (emplacement %d)." % Game.slot if ok else "Sauvegarde impossible pour le moment."
 		_status.add_theme_color_override("font_color", UITheme.GOOD if ok else UITheme.BAD))
+	_add("Multijoueur  [%s]" % Settings.action_label("multiplayer"), func() -> void:
+		Events.ui_request.emit("multiplayer"))
 	_add("Paramètres", func() -> void:
 		_menu.visible = false
 		_settings.visible = true
 		set_title("Paramètres"))
 	_add("Sauvegarder et quitter vers le menu", func() -> void:
 		_save_if_possible()
+		Net.leave()
 		get_tree().paused = false
 		Game.end_session()
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn"))
-	_add("Sauvegarder et quitter le jeu", func() -> void:
-		_save_if_possible()
-		get_tree().quit())
+	if not OS.has_feature("web"):
+		_add("Sauvegarder et quitter le jeu", func() -> void:
+			_save_if_possible()
+			Net.leave()
+			get_tree().quit())
 	_status = UITheme.label("", "SmallLabel")
 	_menu.add_child(_status)
 	_settings = SettingsPanel.new()

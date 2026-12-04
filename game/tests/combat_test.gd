@@ -67,9 +67,9 @@ func _run() -> void:
 	for i in 3:
 		wolves.append(_spawn("wolf", Vector3(-3 + i * 3, 0, -13)))
 	await _wait(0.4)
-	wolves[0].alert_from_ally(player)
+	# Le premier loup repère le joueur : il hurle et toute la meute se lance.
 	wolves[0]._alert(player, true)
-	await _wait(1.8)
+	await _wait(2.4)
 	var alerted := wolves.filter(func(w: Enemy) -> bool: return w.is_alerted()).size()
 	_check("Loups : alerte de toute la meute", alerted == 3, "%d/3 en chasse" % alerted)
 	await _shot("wolves")

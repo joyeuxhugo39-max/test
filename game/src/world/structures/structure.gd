@@ -12,6 +12,8 @@ signal destroyed
 const LAYER := 16   ## couche physique 5 : constructions
 
 var struct_id := ""
+## Identifiant unique (synchronisation multijoueur, conservé dans la sauvegarde).
+var uid := ""
 var def: Dictionary = {}
 var tier := 0
 var hp := 100.0
@@ -32,6 +34,9 @@ func setup(id: String, struct_tier: int, owner_zone: Zone, state: Dictionary = {
 	def = Database.get_structure(id)
 	tier = clampi(struct_tier, 0, def.get("tiers", [{}]).size() - 1)
 	zone = owner_zone
+	uid = str(state.get("uid", ""))
+	if uid == "":
+		uid = NetSync.new_uid()
 	hp = float(state.get("hp", max_hp()))
 	if def.has("storage"):
 		storage = Inventory.new(int(def["storage"]), str(def.get("name", "Coffre")))
@@ -65,6 +70,8 @@ func display_name() -> String:
 
 func _ready() -> void:
 	add_to_group("structures")
+	if storage:
+		Net.sync.register_inventory("s:" + uid, storage, self)
 	_build_visual()
 	_occupy(true)
 	if def.get("light", false):
@@ -82,6 +89,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_occupy(false)
+	if storage:
+		Net.sync.unregister_inventory("s:" + uid)
 
 
 func _process(delta: float) -> void:
@@ -236,6 +245,7 @@ func interact(player: Node) -> void:
 			door_open = not door_open
 			_apply_door(true)
 			Audio.play_3d("door_open" if door_open else "door_close", global_position + Vector3.UP, -3.0)
+			Net.sync.struct_changed(self)
 			return
 		"wall":
 			Events.ui_request.emit("build")
@@ -251,6 +261,7 @@ func interact(player: Node) -> void:
 		player.receive_items("clean_water", water)
 		water = 0
 		Audio.play("water_fill", -3.0)
+		Net.sync.struct_changed(self)
 
 
 func station_id() -> String:
@@ -270,6 +281,8 @@ func take_damage(amount: float, _source: Node = null) -> void:
 	Audio.play_3d("struct_hit_%d" % tier, global_position, -2.0)
 	if hp <= 0.0:
 		_destroy()
+	else:
+		Net.sync.struct_changed(self)
 
 
 func _destroy() -> void:
@@ -280,13 +293,55 @@ func _destroy() -> void:
 		for s in storage.slots:
 			if s != null:
 				items.append(s)
-		var bag := LootBag.new()
-		bag.setup(items, zone)
-		bag.position = global_position
-		zone.bags_root.add_child(bag)
+		if Game.world is GameWorld and Game.world.zone == zone:
+			Game.world.spawn_bag(global_position, items)
+	Net.sync.struct_removed(self, true)
 	destroyed.emit()
 	Events.notify.emit("%s a été détruit !" % display_name(), "bad")
 	queue_free()
+
+
+## Démontage par le joueur (les ressources rendues sont gérées par l'écran de construction).
+func dismantle() -> void:
+	Net.sync.struct_removed(self, false)
+	queue_free()
+
+
+## Retrait décidé par un autre joueur (destruction par les infectés ou démontage).
+func remove_by_network(was_destroyed: bool) -> void:
+	if was_destroyed:
+		Audio.play_3d("struct_break", global_position, 0.0)
+		Effects.burst(zone.effects_root if zone else get_parent(), global_position + Vector3.UP, "dust", 18)
+		Events.notify.emit("%s a été détruit !" % display_name(), "bad")
+		destroyed.emit()
+	queue_free()
+
+
+## État reçu d'un autre joueur (niveau, PV, porte, eau). Le contenu des coffres
+## est synchronisé à part (inventaire partagé).
+func apply_net_state(d: Dictionary) -> void:
+	var new_tier := clampi(int(d.get("tier", tier)), 0, def.get("tiers", [{}]).size() - 1)
+	var new_hp := float(d.get("hp", hp))
+	if new_hp < hp - 0.5:
+		shake_visual(0.6)
+	if new_tier != tier:
+		tier = new_tier
+		_occupy(false)
+		_build_visual()
+		_occupy(true)
+		if _highlighted:
+			_highlighted = false
+			set_highlight(true)
+	hp = new_hp
+	if kind() == "door":
+		var open := bool(d.get("open", door_open))
+		if open != door_open:
+			door_open = open
+			_apply_door(true)
+			Audio.play_3d("door_open" if door_open else "door_close", global_position + Vector3.UP, -3.0)
+	if def.get("water", false):
+		water = int(d.get("water", water))
+		water_timer = float(d.get("water_timer", water_timer))
 
 
 func upgrade_cost() -> Array:
@@ -310,6 +365,7 @@ func upgrade() -> void:
 	if _highlighted:
 		_highlighted = false
 		set_highlight(true)
+	Net.sync.struct_changed(self)
 
 
 ## Coût de réparation : un tiers du coût du niveau actuel, proportionnel aux dégâts.
@@ -326,6 +382,7 @@ func repair_cost() -> Array:
 
 func repair() -> void:
 	hp = max_hp()
+	Net.sync.struct_changed(self)
 
 
 ## Ressources rendues au démontage (la moitié du coût total investi).
@@ -358,6 +415,7 @@ func _kit_item() -> String:
 func to_state() -> Dictionary:
 	var d := {
 		"id": struct_id,
+		"uid": uid,
 		"tier": tier,
 		"pos": [snappedf(position.x, 0.01), snappedf(position.z, 0.01)],
 		"rot": snappedf(rotation.y, 0.001),

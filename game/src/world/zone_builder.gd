@@ -719,7 +719,7 @@ func _plan_enemies() -> void:
 func _restore_bags() -> void:
 	for bag in zone.state.get("bags", []):
 		var lb := LootBag.new()
-		lb.setup(bag.get("items", []), zone, bag.get("death", false), float(bag.get("time", 0.0)))
+		lb.setup(bag.get("items", []), zone, bag.get("death", false), float(bag.get("time", 0.0)), str(bag.get("uid", "")))
 		var p: Array = bag.get("pos", [0, 0, 0])
 		lb.position = Vector3(float(p[0]), 0.0, float(p[2]))
 		zone.bags_root.add_child(lb)

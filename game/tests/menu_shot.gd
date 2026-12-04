@@ -15,6 +15,9 @@ func _ready() -> void:
 	menu._show_load()
 	await get_tree().create_timer(0.5).timeout
 	await _shot(out, "menu_load")
+	menu._show_join()
+	await get_tree().create_timer(0.5).timeout
+	await _shot(out, "menu_join")
 	menu._show_settings()
 	await get_tree().create_timer(0.5).timeout
 	await _shot(out, "menu_settings")

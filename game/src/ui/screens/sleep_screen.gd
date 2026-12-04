@@ -60,7 +60,7 @@ func _update() -> void:
 	var st := Game.player.stats
 	var wake := fmod(Game.hour() + _hours, 24.0)
 	_label.text = "Dormir %d heure%s  ·  réveil à %02d:%02d" % [_hours, "s" if _hours > 1 else "", int(wake), int(fmod(wake, 1.0) * 60.0)]
-	_preview.text = "Énergie %d → %d   ·   Faim %d → %d   ·   Soif %d → %d" % [
+	_preview.text = "Énergie %d » %d   ·   Faim %d » %d   ·   Soif %d » %d" % [
 		int(st.energy), int(minf(100.0, st.energy + _hours * ENERGY_PER_HOUR)),
 		int(st.hunger), int(maxf(0.0, st.hunger - _hours * HUNGER_PER_HOUR)),
 		int(st.thirst), int(maxf(0.0, st.thirst - _hours * THIRST_PER_HOUR))]
@@ -95,7 +95,10 @@ func _sleep() -> void:
 	st.thirst = maxf(0.0, st.thirst - _hours * THIRST_PER_HOUR)
 	if st.hunger > 10.0 and st.thirst > 10.0:
 		st.heal(_hours * HEALTH_PER_HOUR)
-	Game.advance_time(_hours * 60.0)
+	# En coopération, seul l'hôte fait avancer l'heure (partagée par tous).
+	if not Net.is_guest():
+		Game.advance_time(_hours * 60.0)
+		Net.sync.send_time_now()
 	if focus is Structure:
 		Game.respawn_point = {"zone": Game.current_zone, "pos": [focus.global_position.x, 0.0, focus.global_position.z + 1.2]}
 	Events.player_slept.emit(_hours)

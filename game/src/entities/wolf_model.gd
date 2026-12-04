@@ -8,6 +8,8 @@ extends Node3D
 
 signal action_impact(action: String)
 signal action_finished(action: String)
+## Une action commence (rejouée chez les autres joueurs en multijoueur).
+signal action_started(action: String, duration: float)
 
 const JOINTS := ["body", "neck", "jaw", "tail", "hip_fl", "knee_fl", "hip_fr", "knee_fr", "hip_bl", "knee_bl", "hip_br", "knee_br"]
 const BODY_HEIGHT := 0.58
@@ -139,6 +141,7 @@ func play_action(action: String, duration: float) -> void:
 	_action_dur = maxf(duration, 0.05)
 	_action_impact = float(ACTIONS[action]["impact"])
 	_impact_sent = false
+	action_started.emit(action, _action_dur)
 
 
 func impact_fraction(action: String) -> float:

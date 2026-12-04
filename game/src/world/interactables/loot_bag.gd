@@ -4,14 +4,17 @@ extends Interactable
 ## laissé à la mort du joueur. Disparaît une fois vidé.
 
 var inventory := Inventory.new(24, "Sac")
+## Identifiant unique (synchronisation multijoueur).
+var uid := ""
 var created_at := 0.0
 var is_death_bag := false
 var zone: Zone
 var _light: OmniLight3D
 
 
-func setup(items: Array, owner_zone: Zone, death_bag: bool = false, time: float = -1.0) -> void:
+func setup(items: Array, owner_zone: Zone, death_bag: bool = false, time: float = -1.0, bag_uid: String = "") -> void:
 	zone = owner_zone
+	uid = bag_uid if bag_uid != "" else NetSync.new_uid()
 	is_death_bag = death_bag
 	created_at = Game.world_minutes if time < 0.0 else time
 	inventory.title = "Vos affaires" if death_bag else "Sac"
@@ -27,6 +30,7 @@ func setup(items: Array, owner_zone: Zone, death_bag: bool = false, time: float 
 
 
 func _ready() -> void:
+	Net.sync.register_inventory("b:" + uid, inventory, self)
 	_visual = ModelFactory.instantiate("bag")
 	add_child(_visual)
 	_visual.rotation.y = randf() * TAU
@@ -47,8 +51,13 @@ func _on_changed() -> void:
 
 
 func _on_container_closed() -> void:
-	if inventory.is_empty():
+	if inventory.is_empty() and not is_queued_for_deletion():
+		Net.sync.bag_removed(self)
 		queue_free()
+
+
+func _exit_tree() -> void:
+	Net.sync.unregister_inventory("b:" + uid)
 
 
 func get_title() -> String:
@@ -71,4 +80,5 @@ func to_state() -> Dictionary:
 		"items": inventory.to_array().filter(func(e: Dictionary) -> bool: return not e.is_empty()),
 		"time": created_at,
 		"death": is_death_bag,
+		"uid": uid,
 	}
