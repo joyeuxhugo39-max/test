@@ -64,6 +64,13 @@ anciennes sauvegardes.
 - `ZoneBuilder` génère une zone à partir de sa définition (biome, taille, ressources, conteneurs,
   ennemis, décors). La génération est **déterministe** : une même graine redonne toujours la même
   carte. Chaque élément porte une clé stable, ce qui permet de mémoriser son état.
+  - Les ajouts purement visuels (charpentes des bâtiments, herbe, habillage de la ville et de la
+    zone industrielle : cours, allées, trottoirs, bennes, clôtures, conteneurs maritimes,
+    palettes, tuyaux, déchets) utilisent **leur propre tirage aléatoire** : la suite de la zone
+    n'est pas décalée, donc ressources, caisses et ennemis des parties existantes restent en place,
+    et la densité de végétation choisie par un joueur ne change rien pour les autres.
+  - L'habillage avec collision est posé en dernier, seulement sur des cases libres, loin de
+    l'arrivée, des sorties, des ennemis prévus, des constructions et des sacs (`_dress_free`).
 - `Zone` contient le décor, les objets interactifs, les constructions, les ennemis et une grille A*
   (une case par mètre) pour la navigation. Son état modifiable (ressources récoltées, caisses
   fouillées, ennemis tués, sacs au sol, constructions) est recopié dans `Game.zone_state()` par

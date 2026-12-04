@@ -33,6 +33,9 @@ var res := 0
 var half := 0.0
 var _counter := 0
 var _water: Array = []   ## [Vector3 centre, rayon]
+## Bâtiments posés par la mise en page : centre, demi-dimensions, modèle, porte.
+var _buildings: Array = []
+var _cross_streets: Array = []
 
 
 static func build(zone_id: String) -> Zone:
@@ -72,11 +75,13 @@ func _build(z: Zone) -> void:
 	_place_containers()
 	_scatter_decor()
 	_build_border()
+	_dress_ground()
 	_build_ground()
 	_build_grass()
 	_plan_enemies()
 	_restore_bags()
 	_restore_structures()
+	_dress_props()
 
 
 func _key(prefix: String) -> String:
@@ -239,6 +244,9 @@ func _building(center: Vector3, w: int, d: int, model: String, door_side: int = 
 	zone.occupy_rect(center, Vector2(hw - 0.5, hd - 0.5), 0.0, false)
 	_paint_rect(Vector2(center.x, center.z), Vector2(w * 2.0, d * 2.0), 2, 0.55)
 	_building_shell(center, w, d, model)
+	var dt := -float(w if door_side % 2 == 0 else d) + 1.0 + door_index * 2.0
+	var door: Vector3 = [Vector3(dt, 0, -hd), Vector3(hw, 0, dt), Vector3(dt, 0, hd), Vector3(-hw, 0, dt)][door_side]
+	_buildings.append({"center": center, "hw": hw, "hd": hd, "model": model, "door": center + door, "door_side": door_side})
 
 
 const WALL_HEIGHTS := {"brick_wall": 2.6, "metal_wall": 3.2, "log_wall": 2.16}
@@ -414,6 +422,7 @@ func _layout_town() -> void:
 	var road_w := 7.0
 	_paint_rect(Vector2(0, 0), Vector2(road_w, half * 2.0), 1)
 	var cross_z := [-half * 0.35, half * 0.3]
+	_cross_streets = cross_z
 	for z in cross_z:
 		_paint_rect(Vector2(0, z), Vector2(half * 2.0, road_w), 1)
 	for x in [-road_w * 0.5 - 1.0, road_w * 0.5 + 1.0]:
@@ -619,6 +628,191 @@ func _scatter_decor() -> void:
 					_decor("rubble", p, rng.randf() * TAU)
 				else:
 					_decor("pebbles", p, rng.randf() * TAU)
+
+
+# --- Habillage (ville, zone industrielle) ---------------------------------------
+# Tirages propres : la suite aléatoire de la zone n'est pas touchée, donc ressources,
+# conteneurs, ennemis et constructions des parties existantes restent à leur place.
+# L'habillage est posé en dernier, uniquement sur des cases libres.
+
+func _dress_rng(tag: String) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash("%s_%s" % [tag, zone.zone_id]) ^ zone.rng.seed
+	return r
+
+
+## Point au hasard sur le contour d'un rectangle (demi-dimensions ex, ez).
+func _edge_point(r: RandomNumberGenerator, c: Vector3, ex: float, ez: float) -> Vector3:
+	var t := r.randf_range(-1.0, 1.0)
+	match r.randi() % 4:
+		0: return c + Vector3(t * ex, 0, -ez)
+		1: return c + Vector3(ex, 0, t * ez)
+		2: return c + Vector3(t * ex, 0, ez)
+		_: return c + Vector3(-ex, 0, t * ez)
+
+
+## Sol : cours de terre autour des maisons, allées jusqu'à la rue, trottoirs, cours
+## bétonnées et graviers autour des entrepôts.
+func _dress_ground() -> void:
+	var b := str(def.get("biome", "forest"))
+	if b != "town" and b != "industrial":
+		return
+	var r := _dress_rng("ground")
+	for bd in _buildings:
+		var c: Vector3 = bd["center"]
+		var hw: float = bd["hw"]
+		var hd: float = bd["hd"]
+		if b == "industrial":
+			_paint_rect(Vector2(c.x, c.z), Vector2(hw * 2.0 + 7.0, hd * 2.0 + 7.0), 1, 0.62)
+			for i in 14:
+				var e := _edge_point(r, c, hw + 3.5, hd + 3.5)
+				_stamp(Vector2(e.x, e.z), r.randf_range(1.2, 2.8), 1, 0.62)
+			for i in 4:
+				var e := _edge_point(r, c, hw + r.randf_range(4.0, 7.0), hd + r.randf_range(4.0, 7.0))
+				_stamp(Vector2(e.x, e.z), r.randf_range(2.0, 3.5), 2, 0.85)
+		else:
+			for i in 14:
+				var e := _edge_point(r, c, hw + r.randf_range(0.3, 2.2), hd + r.randf_range(0.3, 2.2))
+				_stamp(Vector2(e.x, e.z), r.randf_range(0.9, 2.2), 0, r.randf_range(0.55, 0.9))
+		# Allée de la porte jusqu'à la route la plus proche dans l'axe de la porte.
+		var door: Vector3 = bd["door"]
+		var dir: Vector3 = [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)][int(bd["door_side"])]
+		var p := door
+		for step in 40:
+			p += dir * 0.6
+			if not zone.in_bounds(p, 2.0) or _is_road(p):
+				break
+			_stamp(Vector2(p.x, p.z) + Vector2(r.randf_range(-0.15, 0.15), r.randf_range(-0.15, 0.15)), r.randf_range(0.7, 0.9), 0 if b == "town" else 2, 0.8)
+	if b == "town":
+		# Trottoirs des rues transversales (la rue principale a déjà les siens).
+		for z in _cross_streets:
+			for sz in [-1, 1]:
+				_paint_rect(Vector2(0, z + sz * 4.5), Vector2(half * 2.0, 2.0), 2, 0.8)
+	else:
+		for i in 6:
+			var p := Vector3(r.randf_range(-half + 8, half - 8), 0, r.randf_range(-half + 8, half - 8))
+			_stamp(Vector2(p.x, p.z), r.randf_range(3.0, 6.0), 2 if i % 2 == 0 else 0, 0.7)
+
+
+func _is_road(p: Vector3) -> bool:
+	var x := int((p.x + half) * SPLAT_PER_M)
+	var y := int((p.z + half) * SPLAT_PER_M)
+	if x < 0 or y < 0 or x >= res or y >= res:
+		return true
+	return splat.get_pixel(x, y).g > 0.5
+
+
+## Vrai si un objet de rayon `radius` peut être posé en `p` sans gêner : case libre, loin
+## de l'arrivée, des sorties, de la zone de construction, des ennemis prévus, des
+## constructions et des sacs des parties existantes.
+func _dress_free(p: Vector3, radius: float) -> bool:
+	if not zone.in_bounds(p, radius + 2.0) or zone.is_occupied(p, radius):
+		return false
+	if p.distance_to(zone.spawn_point) < radius + 6.0:
+		return false
+	for e in zone.exit_points:
+		if p.distance_to(e) < radius + 5.0:
+			return false
+	if zone.build_area.has_area() and zone.build_area.grow(3.0).has_point(Vector2(p.x, p.z)):
+		return false
+	for sp in zone.get_meta("enemy_spawns", []):
+		if p.distance_to(sp["pos"]) < radius + 1.5:
+			return false
+	for root: Node3D in [zone.structures_root, zone.bags_root]:
+		for n in root.get_children():
+			if n is Node3D and p.distance_to((n as Node3D).position) < radius + 2.5:
+				return false
+	return true
+
+
+## Objet d'habillage avec collision (case réservée pour les déplacements des ennemis).
+func _dress_solid(model: String, p: Vector3, rot: float, extents: Vector2, variant: int = 0) -> Node3D:
+	if not _dress_free(p, 0.0):
+		return null
+	# Toutes les cases couvertes par l'objet doivent être libres.
+	var basis := Basis(Vector3.UP, rot)
+	for i in int(ceil(extents.x * 2.0)) + 1:
+		for j in int(ceil(extents.y * 2.0)) + 1:
+			var q := p + basis * Vector3(-extents.x + minf(i, extents.x * 2.0), 0, -extents.y + minf(j, extents.y * 2.0))
+			if zone.is_occupied(q, 0.0) or not _dress_free(q, 0.0):
+				return null
+	var n := _prop(model, p, rot, variant, true)
+	zone.occupy_rect(p, extents, rot, true)
+	return n
+
+
+## Petit objet d'habillage sans collision ni ombre, effacé avec les détails.
+func _dress_decor(model: String, p: Vector3, rot: float, variant: int = 0) -> bool:
+	if not zone.in_bounds(p, 1.5) or zone.is_occupied(p, 0.4):
+		return false
+	var n := _prop(model, p, rot, variant, false)
+	for c in n.get_children():
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_limit_range(c)
+	return true
+
+
+func _dress_props() -> void:
+	var b := str(def.get("biome", "forest"))
+	if b != "town" and b != "industrial":
+		return
+	var r := _dress_rng("props")
+	for bd in _buildings:
+		var c: Vector3 = bd["center"]
+		var hw: float = bd["hw"]
+		var hd: float = bd["hd"]
+		var side := int(bd["door_side"])
+		var back := -1.0 if side == 2 else 1.0   # côté opposé à la porte (portes au nord ou au sud)
+		if b == "town":
+			# Benne contre un pignon, déchets et planches au pied des murs.
+			if r.randf() < 0.6:
+				var sx := -1.0 if r.randf() < 0.5 else 1.0
+				_dress_solid("dumpster", c + Vector3(sx * (hw + 1.4), 0, r.randf_range(-hd + 1.0, hd - 1.0)), PI / 2, Vector2(1.0, 0.65), r.randi() % 2)
+			for i in r.randi_range(1, 3):
+				_dress_decor("trash", _edge_point(r, c, hw + 0.9, hd + 0.9), r.randf() * TAU)
+			if r.randf() < 0.6:
+				_dress_decor("planks", _edge_point(r, c, hw + 1.5, hd + 1.5), r.randf() * TAU)
+			# Clôture de jardin à l'arrière, en partie effondrée.
+			var fz := c.z + back * (hd + 3.0)
+			var x := c.x - hw - 2.0
+			while x <= c.x + hw + 2.0:
+				if r.randf() < 0.7:
+					var p := Vector3(x, 0, fz + r.randf_range(-0.15, 0.15))
+					var fence := _dress_solid("fence", p, r.randf_range(-0.06, 0.06), Vector2(1.0, 0.15))
+					if fence and r.randf() < 0.2:
+						fence.rotation.z = r.randf_range(-0.35, 0.35)
+				x += 2.0
+		else:
+			# Conteneurs maritimes dans la cour, parfois empilés.
+			for i in r.randi_range(1, 2):
+				var sx := -1.0 if r.randf() < 0.5 else 1.0
+				var p := c + Vector3(sx * (hw + 3.2), 0, r.randf_range(-hd + 1.5, hd - 1.5))
+				var rot := PI / 2 + r.randf_range(-0.08, 0.08)
+				if _dress_solid("shipping_container", p, rot, Vector2(3.0, 1.25), r.randi() % 4) and r.randf() < 0.35:
+					_prop("shipping_container", p + Vector3(0, 2.6, 0), rot + r.randf_range(-0.12, 0.12), r.randi() % 4, false)
+			for i in r.randi_range(2, 3):
+				var p := _edge_point(r, c, hw + 1.2, hd + 1.2)
+				_dress_solid("pallets", p, r.randf() * TAU, Vector2(0.65, 0.45), r.randi() % 4)
+			if r.randf() < 0.7:
+				var p := c + Vector3(0, 0, back * (hd + 3.5))
+				_dress_solid("pipes", p + Vector3(r.randf_range(-hw + 2.0, hw - 2.0), 0, 0), r.randf_range(-0.1, 0.1), Vector2(2.0, 1.0))
+			for i in r.randi_range(2, 4):
+				_dress_decor("trash" if i % 2 == 0 else "planks", _edge_point(r, c, hw + r.randf_range(1.0, 4.0), hd + r.randf_range(1.0, 4.0)), r.randf() * TAU)
+			# Grillage autour de la cour, avec des trous.
+			for k in 2:
+				var fz := c.z + (hd + 6.0) * (-1.0 if k == 0 else 1.0)
+				var x := c.x - hw - 5.0
+				while x <= c.x + hw + 5.0:
+					if r.randf() < 0.55:
+						_dress_solid("fence", Vector3(x, 0, fz), 0.0, Vector2(1.0, 0.1), 1)
+					x += 2.0
+	# Déchets le long des rues.
+	for i in (14 if b == "town" else 8):
+		var p := Vector3(r.randf_range(-half + 6, half - 6), 0, r.randf_range(-half + 6, half - 6))
+		if b == "town" and r.randf() < 0.6:
+			p.x = (4.6 if r.randf() < 0.5 else -4.6) + r.randf_range(-0.4, 0.4)
+		_dress_decor("trash", p, r.randf() * TAU)
 
 
 ## Petits éléments de décor : effacés au-delà de la distance d'affichage des détails.
