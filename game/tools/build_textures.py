@@ -39,7 +39,7 @@ GROUPS = {
         ("grass", "Grass004", 0.85, 3.5, 1.0),
         ("grass_alt", "Ground037", 0.85, 6.0, 0.6),
         ("dirt", "Ground071", 0.7, 3.0, 1.0),
-        ("gravel", "Ground081", 0.6, 3.0, 1.0),
+        ("gravel", "Ground081", 0.85, 3.0, 0.7),
         ("road", "Road012B", 0.55, 4.0, 1.0),
         ("special", "Ground103", 0.85, 4.0, 1.0),
     ],

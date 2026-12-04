@@ -10,18 +10,18 @@ extends RefCounted
 
 const SPLAT_PER_M := 2
 const BIOMES := {
-	"forest": {"grass_a": "2c3820", "grass_b": "3b4126", "dirt": "4a3b2a", "road": "4a4a46", "gravel": "6a665c",
+	"forest": {"grass_a": "2c3820", "grass_b": "3b4126", "dirt": "4a3b2a", "road": "4a4a46", "gravel": "5a574f",
 		"special": "3a4a1a", "outside": "12160f", "grass": 0.75, "grass_tint": ["3f5a2c", "56602f", "4a5a2a"]},
-	"quarry": {"grass_a": "3a3d2a", "grass_b": "4a4a34", "dirt": "54483a", "road": "4c4c48", "gravel": "77736a",
+	"quarry": {"grass_a": "3a3d2a", "grass_b": "4a4a34", "dirt": "54483a", "road": "4c4c48", "gravel": "56534c",
 		"special": "3a4a1a", "outside": "1a1a17", "grass": 0.25, "grass_tint": ["5a6034", "6a6a3a"]},
-	"town": {"grass_a": "343a26", "grass_b": "42432c", "dirt": "4a4032", "road": "47484a", "gravel": "5e5c56",
+	"town": {"grass_a": "343a26", "grass_b": "42432c", "dirt": "4a4032", "road": "47484a", "gravel": "524f4a",
 		"special": "3a3a2a", "outside": "141512", "grass": 0.45, "grass_tint": ["4f5a30", "62633a"]},
-	"industrial": {"grass_a": "36382a", "grass_b": "424030", "dirt": "4a4236", "road": "4a4b4c", "gravel": "5a5852",
+	"industrial": {"grass_a": "36382a", "grass_b": "424030", "dirt": "4a4236", "road": "4a4b4c", "gravel": "4c4a45",
 		"special": "3c3a24", "outside": "151513", "grass": 0.3, "grass_tint": ["4f5530", "5a5a36"]},
-	"military": {"grass_a": "323a24", "grass_b": "3e4229", "dirt": "4c4232", "road": "4e4f4c", "gravel": "65625a",
+	"military": {"grass_a": "323a24", "grass_b": "3e4229", "dirt": "4c4232", "road": "4e4f4c", "gravel": "4e4c46",
 		"special": "3a3a2a", "outside": "12140f", "grass": 0.5, "grass_tint": ["4a5a2c", "5a6234"]},
-	"toxic": {"grass_a": "3a3c26", "grass_b": "45452a", "dirt": "3e3a2c", "road": "4a4a46", "gravel": "5a5a50",
-		"special": "4a5a18", "outside": "10120c", "grass": 0.3, "grass_tint": ["5a6a1a", "6a7024"], "special_glow": 0.25},
+	"toxic": {"grass_a": "3a3c26", "grass_b": "45452a", "dirt": "3e3a2c", "road": "4a4a46", "gravel": "4a4a42",
+		"special": "4c5030", "outside": "10120c", "grass": 0.3, "grass_tint": ["4e5826", "5a6030"], "special_glow": 0.12},
 }
 
 var zone: Zone

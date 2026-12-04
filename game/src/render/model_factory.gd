@@ -843,10 +843,17 @@ static func _tent(r: Dictionary, s: int) -> void:
 	var w := 1.2
 	var h := 1.3
 	var d := 1.2
-	b.quad(Vector3(-w, 0, -d), Vector3(0, h, -d), Vector3(0, h, d), Vector3(-w, 0, d), col)
-	b.quad(Vector3(w, 0, d), Vector3(0, h, d), Vector3(0, h, -d), Vector3(w, 0, -d), col.darkened(0.08))
-	b.tri(Vector3(-w, 0, d), Vector3(0, h, d), Vector3(w, 0, d), col.darkened(0.15))
-	b.tri(Vector3(w, 0, -d), Vector3(0, h, -d), Vector3(-w * 0.3, 0, -d), Color("1a1c16"))
+	# Faces orientées vers l'extérieur (elles étaient retournées : toit invisible d'en haut).
+	b.quad(Vector3(-w, 0, d), Vector3(0, h, d), Vector3(0, h, -d), Vector3(-w, 0, -d), col)
+	b.quad(Vector3(w, 0, -d), Vector3(0, h, -d), Vector3(0, h, d), Vector3(w, 0, d), col.darkened(0.08))
+	b.tri(Vector3(w, 0, d), Vector3(0, h, d), Vector3(-w, 0, d), col.darkened(0.15))
+	b.tri(Vector3(-w, 0, -d), Vector3(0, h, -d), Vector3(w, 0, -d), col.darkened(0.12))
+	b.layer = MeshBuilder.PLAIN
+	b.tri(Vector3(-w * 0.35, 0, -d - 0.01), Vector3(0, h * 0.75, -d - 0.01), Vector3(w * 0.35, 0, -d - 0.01), Color("1a1c16"))
+	# Tendeur et piquets.
+	b.layer = MeshBuilder.WOOD
+	for z in [-d - 0.35, d + 0.35]:
+		b.box(Vector3(0, 0.1, z), Vector3(0.05, 0.2, 0.05), PLANK_DARK)
 	_add(r, b, Materials.prop())
 	_box_shape(r, Vector3(2.2, 1.2, 2.4))
 	r["height"] = 1.4

@@ -113,7 +113,7 @@ func load_zone(zone_id: String, at: Variant = null) -> void:
 	player.global_position = Vector3(pos.x, 0.0, pos.z)
 	player._last_pos = player.global_position
 	camera_rig.snap_to_target()
-	day_night.zone_fog_tint = Color(0.75, 1.0, 0.45) if zone.toxic else Color(1, 1, 1)
+	day_night.zone_fog_tint = Color(0.82, 1.0, 0.62) if zone.toxic else Color(1, 1, 1)
 	day_night.zone_fog_density = 0.012 if zone.toxic else 0.0
 	Audio.play_ambience(str(zone.def.get("ambience", "amb_forest")))
 	if not Net.is_guest():
