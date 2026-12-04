@@ -32,9 +32,9 @@ run() {
 		[ -n "$SHOTS" ] && cmd+=(-- "$SHOTS")
 	fi
 	printf '%-28s' "$name"
-	# Échec aussi si un script ne compile pas ou si aucune vérification n'a eu lieu.
+	# Échec aussi si un script ou un shader ne compile pas, ou si aucune vérification n'a eu lieu.
 	if timeout 900 "${cmd[@]}" > "$log" 2>&1 \
-		&& ! grep -qE 'Parse Error|Compile Error' "$log" \
+		&& ! grep -qE 'Parse Error|Compile Error|SHADER ERROR' "$log" \
 		&& ! grep -qE '^0 / 0 vérifications' "$log"; then
 		echo "OK   $(grep -hE 'vérifications réussies|Scripts vérifiés|Erreurs de données' "$log" | tail -1)"
 	else

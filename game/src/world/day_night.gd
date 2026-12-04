@@ -92,6 +92,8 @@ func apply_quality() -> void:
 	var tex := Settings.graphics("textures")
 	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_8X][clampi(tex, 0, 2)]
 	vp.texture_mipmap_bias = [0.6, 0.0, 0.0][clampi(tex, 0, 2)]
+	# Textures des sols et des objets : relief (normales, rugosité) à partir de « Moyenne ».
+	RenderingServer.global_shader_parameter_set("surface_detail", 1.0 if tex == 0 else 2.0)
 	env.adjustment_brightness = float(Settings.get_value("graphics", "brightness"))
 
 

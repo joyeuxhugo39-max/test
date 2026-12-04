@@ -3,13 +3,20 @@ extends RefCounted
 ## Construction de maillages low-poly (ombrage plat, couleurs par sommet).
 ##
 ## Tous les modèles du jeu (arbres, rochers, personnages, bâtiments, objets)
-## sont générés par code à partir de ces primitives : aucun asset externe.
-## Chaque face reçoit une légère variation de teinte pour l'aspect « facetté ».
+## sont générés par code à partir de ces primitives. Chaque face reçoit une légère
+## variation de teinte et un matériau de surface (`layer`) : le shader des objets y
+## applique la texture correspondante (bois, écorce, roche, béton, métal...).
+
+## Matériaux de surface (couches de la texture « props », voir tools/build_textures.py).
+## Codés dans l'alpha des couleurs de sommet : 1 - couche / 16.
+enum { PLAIN, WOOD, BARK, ROCK, CONCRETE, BRICK, RUST, PAINTED, CORRUGATED, ROOF, FABRIC, FOLIAGE, MOSS }
 
 var st := SurfaceTool.new()
 var rng := RandomNumberGenerator.new()
 ## Amplitude de la variation de couleur par face.
 var color_jitter := 0.06
+## Matériau de surface des faces suivantes (PLAIN = couleur unie).
+var layer := PLAIN
 var _xform := Transform3D.IDENTITY
 
 
@@ -50,6 +57,7 @@ func tri(a: Vector3, b: Vector3, c: Vector3, color: Color, jitter: bool = true) 
 		return
 	n = n.normalized()
 	var col := _jitter(color) if jitter else color
+	col.a = 1.0 - float(layer) / 16.0
 	st.set_color(col)
 	st.set_normal(n)
 	# Godot utilise l'ordre horaire pour les faces avant.
@@ -115,6 +123,26 @@ func cylinder(base_center: Vector3, r_bottom: float, r_top: float, height: float
 				tri(top[i], top_center, top[j], color.lightened(0.05))
 		if cap:
 			tri(bottom[j], base_center, bottom[i], color.darkened(0.15))
+
+
+## Étage de conifère : cône dont le bord forme une étoile de `points` branches qui
+## retombent (pointes plus basses de `droop` mètres que les creux), vu de dessus comme
+## un sapin. `base_center` est le centre du bord ; dessous légèrement creusé.
+func star_cone(base_center: Vector3, r_outer: float, r_inner: float, height: float, points: int, color: Color, droop: float = 0.2, phase: float = 0.0) -> void:
+	var apex := base_center + Vector3(0, height, 0)
+	var under := base_center + Vector3(0, height * 0.2, 0)
+	var rim: Array[Vector3] = []
+	for i in points * 2:
+		var a := phase + PI * float(i) / float(points)
+		var tip := i % 2 == 0
+		var rad := (r_outer if tip else r_inner) * rng.randf_range(0.88, 1.1)
+		var y := -droop * rng.randf_range(0.8, 1.2) if tip else rng.randf_range(0.0, 0.1)
+		rim.append(base_center + Vector3(cos(a) * rad, y, sin(a) * rad))
+	for i in rim.size():
+		var j := (i + 1) % rim.size()
+		var shade := 1.0 if i % 2 == 0 else 0.9
+		tri(rim[i], apex, rim[j], Color(color.r * shade, color.g * shade, color.b * shade))
+		tri(rim[j], under, rim[i], color.darkened(0.3))
 
 
 ## Cylindre orienté entre deux points (branches, manches, tuyaux).

@@ -1,0 +1,19 @@
+// Généré par tools/build_textures.py : couches de la texture « props ».
+const int PROPS_LAYERS = 13;
+const int PROPS_PLAIN = 0;  // sans texture
+const int PROPS_WOOD = 1;  // Planks037A
+const int PROPS_BARK = 2;  // Bark014
+const int PROPS_ROCK = 3;  // Rock030
+const int PROPS_CONCRETE = 4;  // Concrete035
+const int PROPS_BRICK = 5;  // Bricks105
+const int PROPS_RUST = 6;  // Metal064
+const int PROPS_PAINTED = 7;  // PaintedMetal013
+const int PROPS_CORRUGATED = 8;  // CorrugatedSteel008A
+const int PROPS_ROOF = 9;  // RoofingTiles014B
+const int PROPS_FABRIC = 10;  // Fabric061
+const int PROPS_FOLIAGE = 11;  // Grass001
+const int PROPS_MOSS = 12;  // Moss002
+const vec3 PROPS_MEAN[13] = vec3[](vec3(0.2158, 0.2158, 0.2158), vec3(0.0818, 0.0486, 0.0279), vec3(0.1978, 0.1376, 0.0846), vec3(0.0812, 0.0758, 0.0630), vec3(0.2388, 0.2316, 0.1927), vec3(0.4871, 0.2990, 0.1490), vec3(0.1845, 0.0971, 0.0764), vec3(0.4196, 0.3873, 0.3739), vec3(0.6331, 0.6753, 0.0007), vec3(0.2429, 0.1056, 0.0605), vec3(0.2854, 0.2604, 0.2349), vec3(0.0591, 0.1074, 0.0221), vec3(0.0706, 0.1343, 0.0102));
+const float PROPS_TINT[13] = float[](1.00, 0.80, 0.60, 0.90, 0.80, 0.55, 0.35, 0.95, 1.00, 0.50, 1.00, 1.00, 0.80);
+const float PROPS_SCALE[13] = float[](1.000, 0.625, 0.833, 0.500, 0.400, 0.556, 0.500, 0.500, 0.500, 0.500, 1.250, 0.833, 0.833);
+const float PROPS_GRAIN[13] = float[](0.00, 0.90, 1.00, 0.90, 0.80, 1.00, 0.80, 0.30, 0.80, 1.00, 0.80, 0.90, 0.80);

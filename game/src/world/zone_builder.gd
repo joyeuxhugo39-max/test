@@ -634,6 +634,8 @@ func _build_ground() -> void:
 	mat.shader = Materials.GROUND_SHADER
 	mat.set_shader_parameter("splat", tex)
 	mat.set_shader_parameter("noise_tex", Materials.noise_texture())
+	mat.set_shader_parameter("albedo_arr", Materials.GROUND_ALBEDO)
+	mat.set_shader_parameter("normal_arr", Materials.GROUND_NORMAL)
 	mat.set_shader_parameter("zone_size", float(zone.size))
 	for k in ["grass_a", "grass_b", "dirt", "road", "gravel", "special", "outside"]:
 		mat.set_shader_parameter(k, Color(str(biome[k])))
@@ -665,12 +667,15 @@ func _build_grass() -> void:
 	var tuft_meshes: Array[Mesh] = []
 	for v in 3:
 		var b := MeshBuilder.new(1000 + v)
-		var base_col := Color(str(tints[v % tints.size()]))
-		for i in 6:
+		b.color_jitter = 0.05
+		# Teinte un peu plus claire que la palette : le shader assombrit le pied des brins.
+		var base_col := Color(str(tints[v % tints.size()])).lightened(0.12)
+		for i in 10:
 			var a := b.rng.randf() * TAU
-			var d := b.rng.randf_range(0.0, 0.18)
-			var h := b.rng.randf_range(0.22, 0.48)
-			b.blade(Vector3(cos(a) * d, 0, sin(a) * d), h, 0.06, b.rng.randf() * TAU, Vector2(cos(a), sin(a)) * h * 0.3, base_col.darkened(0.35), base_col)
+			var d := b.rng.randf_range(0.0, 0.2)
+			var h := b.rng.randf_range(0.18, 0.46)
+			var col := base_col.lerp(Color("8a8448"), b.rng.randf_range(0.0, 0.35))
+			b.blade(Vector3(cos(a) * d, 0, sin(a) * d), h, b.rng.randf_range(0.035, 0.055), b.rng.randf() * TAU, Vector2(cos(a), sin(a)) * h * 0.35, col, col)
 		tuft_meshes.append(b.commit())
 	var chunk := 16.0
 	var chunks := int(ceil(zone.size / chunk))

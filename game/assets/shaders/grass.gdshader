@@ -1,4 +1,6 @@
 // Touffes d'herbe (MultiMesh) : balancement au vent et écartement au passage du joueur.
+// Normales verticales : les brins sont éclairés comme le sol sur lequel ils poussent ;
+// pied assombri (occlusion), pointe plus claire et translucide.
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_disabled;
 
@@ -6,12 +8,16 @@ uniform vec4 tint : source_color = vec4(1.0);
 global uniform vec3 player_position;
 global uniform float wind_strength;
 
+varying float blade_h;
+
 // Les couleurs de sommet sont données en sRGB (codes hexadécimaux) : conversion en linéaire.
 vec3 srgb_to_linear(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
 }
 
 void vertex() {
+	blade_h = clamp(VERTEX.y / 0.45, 0.0, 1.0);
+	NORMAL = vec3(0.0, 1.0, 0.0);
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float h = max(VERTEX.y, 0.0);
 	float phase = TIME * 1.7 + wp.x * 0.45 + wp.z * 0.37;
@@ -24,7 +30,8 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = srgb_to_linear(COLOR.rgb) * tint.rgb;
-	ROUGHNESS = 0.95;
-	BACKLIGHT = vec3(0.12, 0.14, 0.05);
+	ALBEDO = srgb_to_linear(COLOR.rgb) * tint.rgb * mix(0.55, 1.12, blade_h);
+	ROUGHNESS = 0.9;
+	SPECULAR = 0.2;
+	BACKLIGHT = vec3(0.16, 0.18, 0.06) * blade_h;
 }

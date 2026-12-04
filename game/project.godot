@@ -86,3 +86,7 @@ wind_strength={
 "type": "float",
 "value": 1.0
 }
+surface_detail={
+"type": "float",
+"value": 2.0
+}
