@@ -22,6 +22,8 @@ var _transitioning := false
 var _spawn_check := 0.0
 var _respawn_enemy_timer := 0.0
 var _fade_tween: Tween
+var _players_cache: Array = []
+var _players_key := Vector2i(-1, -1)
 
 
 func _ready() -> void:
@@ -127,13 +129,20 @@ func is_transitioning() -> bool:
 
 ## Joueurs que les ennemis peuvent viser dans cette zone : le joueur local et,
 ## en multijoueur, les survivants des autres joueurs présents ici.
+## Calculé une fois par image (chaque ennemi l'interroge à chaque pas) : ne pas modifier
+## le tableau renvoyé.
 func players() -> Array:
+	var key := Vector2i(Engine.get_physics_frames(), Engine.get_process_frames())
+	if key == _players_key:
+		return _players_cache
 	var out: Array = []
 	if player and player.is_targetable():
 		out.append(player)
 	for a in Net.sync.avatars.values():
 		if is_instance_valid(a) and a.is_targetable():
 			out.append(a)
+	_players_cache = out
+	_players_key = key
 	return out
 
 

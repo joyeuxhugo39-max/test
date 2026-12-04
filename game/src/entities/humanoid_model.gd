@@ -18,6 +18,7 @@ signal action_started(action: String, duration: float)
 
 enum Style { HUMAN, ZOMBIE }
 
+const DEG := PI / 180.0
 const JOINTS := ["spine", "head", "shoulder_l", "elbow_l", "shoulder_r", "elbow_r", "hand_r", "hip_l", "knee_l", "hip_r", "knee_r"]
 
 ## Actions à images-clés : [instant normalisé, {articulation: rotation en degrés}].
@@ -125,12 +126,17 @@ var hunch := 0.0
 var limp := 0.0
 var eye_color := Color(0, 0, 0)
 
-var hips: Node3D
-var joints: Dictionary = {}
+## Squelette animé ; le corps entier est un seul maillage pondéré (voir SkinnedRig).
+var skeleton: Skeleton3D
+## Point d'attache de l'objet tenu (suit l'os de la main droite).
 var hand_mount: Node3D
-var _parts: Dictionary = {}
-var _accessories: Dictionary = {}
 var material: ShaderMaterial
+var _bones: Dictionary = {}
+var _hips_bone := 0
+# Accessoires portés : couvre-chef, sac à dos, gilet (identifiants d'objet).
+var _acc_head := ""
+var _acc_back := ""
+var _acc_vest := ""
 
 # Entrées d'animation
 var move_velocity := Vector3.ZERO   ## vitesse dans le repère global
@@ -163,84 +169,77 @@ func _ready() -> void:
 	build()
 
 
-## (Re)construit le maillage du personnage selon ses couleurs et proportions.
+## (Re)construit le personnage selon ses couleurs, proportions et accessoires.
 ## Les nœuds ajoutés de l'extérieur et marqués « attachment » (lampe torche) sont conservés.
 func build() -> void:
 	for c in get_children():
 		if not c.has_meta("attachment"):
 			c.queue_free()
-	joints.clear()
-	_parts.clear()
-	_accessories.clear()
 	material = Materials.character()
 	if style == Style.ZOMBIE:
 		material.set_shader_parameter("eye_glow", eye_color if eye_color != Color(0, 0, 0) else Color(0.9, 0.25, 0.1))
 	var w := bulk
-	hips = _joint("hips", self, Vector3(0, 0.93, 0))
-	_part(hips, "pelvis", func(b: MeshBuilder) -> void:
+	var rig := SkinnedRig.new()
+	rig.bone("hips", "", Vector3(0, 0.93, 0))
+	rig.part("hips", "pelvis", func(b: MeshBuilder) -> void:
 		b.tapered_box(Vector3(0, -0.1, 0), Vector2(0.32 * w, 0.2 * w), Vector2(0.34 * w, 0.21 * w), 0.2, pants_color))
-	var spine := _joint("spine", hips, Vector3(0, 0.08, 0))
-	_part(spine, "torso", func(b: MeshBuilder) -> void:
+	rig.bone("spine", "hips", Vector3(0, 0.08, 0))
+	rig.part("spine", "torso", func(b: MeshBuilder) -> void:
 		b.tapered_box(Vector3(0, 0.0, 0), Vector2(0.33 * w, 0.2 * w), Vector2(0.44 * w, 0.25 * w), 0.5, shirt_color)
 		b.box(Vector3(0, 0.03, 0), Vector3(0.345 * w, 0.06, 0.205 * w), pants_color.darkened(0.3)))
-	var head := _joint("head", spine, Vector3(0, 0.55, 0))
-	_part(head, "head", func(b: MeshBuilder) -> void:
+	rig.bone("head", "spine", Vector3(0, 0.55, 0))
+	var zombie := style == Style.ZOMBIE
+	rig.part("head", "head", func(b: MeshBuilder) -> void:
 		b.box(Vector3(0, 0.03, 0), Vector3(0.11, 0.08, 0.11), skin_color.darkened(0.08))
 		b.tapered_box(Vector3(0, 0.06, 0), Vector2(0.2, 0.22), Vector2(0.21, 0.23), 0.25, skin_color)
 		b.box(Vector3(0, 0.29, 0.01), Vector3(0.22, 0.05, 0.24), hair_color)
 		b.box(Vector3(0, 0.22, 0.1), Vector3(0.22, 0.12, 0.05), hair_color)
-		var eye := Color(1, 0, 0) if style == Style.ZOMBIE else Color("1a1512")
+		var eye := Color(1, 0, 0) if zombie else Color("1a1512")
 		b.box(Vector3(-0.05, 0.18, -0.112), Vector3(0.04, 0.025, 0.01), eye)
 		b.box(Vector3(0.05, 0.18, -0.112), Vector3(0.04, 0.025, 0.01), eye))
 	for side in [-1, 1]:
 		var sname := "l" if side < 0 else "r"
-		var shoulder := _joint("shoulder_" + sname, spine, Vector3(0.25 * w * side, 0.44, 0))
-		_part(shoulder, "upper_arm_" + sname, func(b: MeshBuilder) -> void:
+		rig.bone("shoulder_" + sname, "spine", Vector3(0.25 * w * side, 0.44, 0))
+		rig.part("shoulder_" + sname, "upper_arm_" + sname, func(b: MeshBuilder) -> void:
 			b.tapered_box(Vector3(0, -0.3, 0), Vector2(0.09 * w, 0.09 * w), Vector2(0.12 * w, 0.12 * w), 0.32, shirt_color))
-		var elbow := _joint("elbow_" + sname, shoulder, Vector3(0, -0.29, 0))
-		_part(elbow, "forearm_" + sname, func(b: MeshBuilder) -> void:
+		rig.bone("elbow_" + sname, "shoulder_" + sname, Vector3(0, -0.29, 0))
+		rig.part("elbow_" + sname, "forearm_" + sname, func(b: MeshBuilder) -> void:
 			b.tapered_box(Vector3(0, -0.27, 0), Vector2(0.075 * w, 0.075 * w), Vector2(0.095 * w, 0.095 * w), 0.27, skin_color)
 			b.box(Vector3(0, -0.06, 0), Vector3(0.1 * w, 0.12, 0.1 * w), shirt_color.darkened(0.05))
 			b.box(Vector3(0, -0.31, -0.01), Vector3(0.08, 0.09, 0.07), skin_color.darkened(0.05)))
 		if side > 0:
-			var hand := _joint("hand_r", elbow, Vector3(0, -0.31, 0))
-			hand_mount = Node3D.new()
-			hand_mount.name = "HandMount"
-			hand.add_child(hand_mount)
-		var hip := _joint("hip_" + sname, hips, Vector3(0.1 * w * side, -0.08, 0))
-		_part(hip, "thigh_" + sname, func(b: MeshBuilder) -> void:
+			rig.bone("hand_r", "elbow_r", Vector3(0, -0.31, 0))
+		rig.bone("hip_" + sname, "hips", Vector3(0.1 * w * side, -0.08, 0))
+		rig.part("hip_" + sname, "thigh_" + sname, func(b: MeshBuilder) -> void:
 			b.tapered_box(Vector3(0, -0.44, 0), Vector2(0.12 * w, 0.13 * w), Vector2(0.15 * w, 0.16 * w), 0.44, pants_color))
-		var knee := _joint("knee_" + sname, hip, Vector3(0, -0.43, 0))
-		_part(knee, "shin_" + sname, func(b: MeshBuilder) -> void:
+		rig.bone("knee_" + sname, "hip_" + sname, Vector3(0, -0.43, 0))
+		rig.part("knee_" + sname, "shin_" + sname, func(b: MeshBuilder) -> void:
 			b.tapered_box(Vector3(0, -0.4, 0), Vector2(0.1 * w, 0.11 * w), Vector2(0.125 * w, 0.13 * w), 0.4, pants_color.darkened(0.05))
 			b.box(Vector3(0, -0.4, -0.05), Vector3(0.12 * w, 0.09, 0.25), boots_color)
 			b.box(Vector3(0, -0.32, 0.0), Vector3(0.125 * w, 0.1, 0.14), boots_color))
+	if _acc_head != "":
+		var hdef := Database.get_item(_acc_head)
+		var hcol := Color(str(hdef.wear.get("color", "555555"))) if hdef else Color.GRAY
+		rig.part("head", "acc_head", _build_headgear.bind(_acc_head, hcol))
+	if _acc_back != "":
+		rig.part("spine", "acc_back", _build_backpack.bind(_acc_back))
+	if _acc_vest != "":
+		rig.part("spine", "acc_vest", _build_vest.bind(_acc_vest))
+	skeleton = rig.skeleton
+	skeleton.name = "Skeleton"
+	add_child(skeleton)
+	var key := "h|%d|%s|%s|%s|%s|%s|%.3f|%s|%s|%s" % [style, skin_color.to_html(), shirt_color.to_html(), pants_color.to_html(),
+		boots_color.to_html(), hair_color.to_html(), bulk, _acc_head, _acc_back, _acc_vest]
+	rig.finish(key, material, 0.03)
+	_bones = rig.bones
+	_hips_bone = int(_bones["hips"])
+	hand_mount = Node3D.new()
+	hand_mount.name = "HandMount"
+	rig.attachment("hand_r").add_child(hand_mount)
 	for j in JOINTS:
 		_pose[j] = Vector3.ZERO
 	if _held_id != "":
 		set_held_item(_held_id)
-
-
-func _joint(jname: String, parent: Node3D, pos: Vector3) -> Node3D:
-	var n := Node3D.new()
-	n.name = jname.capitalize().replace(" ", "")
-	n.position = pos
-	parent.add_child(n)
-	joints[jname] = n
-	return n
-
-
-func _part(parent: Node3D, pname: String, builder: Callable) -> MeshInstance3D:
-	var b := MeshBuilder.new(hash(pname))
-	b.color_jitter = 0.03
-	builder.call(b)
-	var mi := MeshInstance3D.new()
-	mi.name = pname.capitalize().replace(" ", "")
-	mi.mesh = b.commit()
-	mi.material_override = material
-	parent.add_child(mi)
-	_parts[pname] = mi
-	return mi
 
 
 # --- Apparence ------------------------------------------------------------------
@@ -273,41 +272,25 @@ func set_held_item(item_id: String) -> void:
 
 ## Accessoires visibles selon l'équipement porté (couvre-chef, sac à dos, gilet).
 func set_equipment(head_id: String, body_id: String, legs_id: String, back_id: String) -> void:
-	for k in _accessories:
-		if is_instance_valid(_accessories[k]):
-			_accessories[k].queue_free()
-	_accessories.clear()
-	var body_def := Database.get_item(body_id)
-	var legs_def := Database.get_item(legs_id)
-	var new_shirt := Color(str(body_def.wear.get("color", "4d5243"))) if body_def else Color("4d5243")
-	var new_pants := Color(str(legs_def.wear.get("color", "3a3a36"))) if legs_def else Color("3a3a36")
-	if style == Style.HUMAN and (new_shirt != shirt_color or new_pants != pants_color):
-		shirt_color = new_shirt
-		pants_color = new_pants
+	var changed := false
+	if style == Style.HUMAN:
+		var body_def := Database.get_item(body_id)
+		var legs_def := Database.get_item(legs_id)
+		var new_shirt := Color(str(body_def.wear.get("color", "4d5243"))) if body_def else Color("4d5243")
+		var new_pants := Color(str(legs_def.wear.get("color", "3a3a36"))) if legs_def else Color("3a3a36")
+		if new_shirt != shirt_color or new_pants != pants_color:
+			shirt_color = new_shirt
+			pants_color = new_pants
+			changed = true
+	var vest := body_id if body_id == "makeshift_armor" or body_id == "military_vest" else ""
+	if head_id != _acc_head or back_id != _acc_back or vest != _acc_vest:
+		_acc_head = head_id
+		_acc_back = back_id
+		_acc_vest = vest
+		changed = true
+	# Avant l'entrée dans l'arbre, _ready() construira le modèle avec ces réglages.
+	if changed and is_node_ready():
 		build()
-	if head_id != "":
-		_accessories["head"] = _make_headgear(head_id)
-	if back_id != "":
-		_accessories["back"] = _make_backpack(back_id)
-	if body_id == "makeshift_armor" or body_id == "military_vest":
-		_accessories["vest"] = _make_vest(body_id)
-
-
-func _accessory(parent_joint: String, builder: Callable) -> MeshInstance3D:
-	var b := MeshBuilder.new(1)
-	b.color_jitter = 0.03
-	builder.call(b)
-	var mi := MeshInstance3D.new()
-	mi.mesh = b.commit()
-	mi.material_override = material
-	joints[parent_joint].add_child(mi)
-	return mi
-
-
-func _make_headgear(id: String) -> MeshInstance3D:
-	var def := Database.get_item(id)
-	var col := Color(str(def.wear.get("color", "555555"))) if def else Color.GRAY
-	return _accessory("head", _build_headgear.bind(id, col))
 
 
 func _build_headgear(b: MeshBuilder, id: String, col: Color) -> void:
@@ -325,23 +308,21 @@ func _build_headgear(b: MeshBuilder, id: String, col: Color) -> void:
 			b.box(Vector3(0, 0.25, 0), Vector3(0.245, 0.04, 0.265), col.darkened(0.15))
 
 
-func _make_backpack(id: String) -> MeshInstance3D:
+func _build_backpack(b: MeshBuilder, id: String) -> void:
 	var def := Database.get_item(id)
 	var col := Color(str(def.wear.get("color", "5a3a2a"))) if def else Color.SADDLE_BROWN
 	var size := 1.0 if id == "fiber_bag" else (1.25 if id == "backpack" else 1.4)
-	return _accessory("spine", func(b: MeshBuilder) -> void:
-		b.box(Vector3(0, 0.28, 0.2 * bulk), Vector3(0.3, 0.36, 0.16) * size, col)
-		b.box(Vector3(0, 0.15, 0.27 * bulk), Vector3(0.24, 0.12, 0.06) * size, col.darkened(0.12))
-		b.box(Vector3(0, 0.48 * size, 0.2 * bulk), Vector3(0.28, 0.06, 0.14) * size, col.lightened(0.06)))
+	b.box(Vector3(0, 0.28, 0.2 * bulk), Vector3(0.3, 0.36, 0.16) * size, col)
+	b.box(Vector3(0, 0.15, 0.27 * bulk), Vector3(0.24, 0.12, 0.06) * size, col.darkened(0.12))
+	b.box(Vector3(0, 0.48 * size, 0.2 * bulk), Vector3(0.28, 0.06, 0.14) * size, col.lightened(0.06))
 
 
-func _make_vest(id: String) -> MeshInstance3D:
+func _build_vest(b: MeshBuilder, id: String) -> void:
 	var col := Color("4a4c44") if id == "makeshift_armor" else Color("3a4430")
-	return _accessory("spine", func(b: MeshBuilder) -> void:
-		b.tapered_box(Vector3(0, 0.1, 0), Vector2(0.36 * bulk, 0.23 * bulk), Vector2(0.46 * bulk, 0.28 * bulk), 0.36, col)
-		if id == "makeshift_armor":
-			for i in 3:
-				b.box(Vector3(-0.1 + i * 0.1, 0.28, -0.145 * bulk), Vector3(0.09, 0.09, 0.02), Color("6a4a30")))
+	b.tapered_box(Vector3(0, 0.1, 0), Vector2(0.36 * bulk, 0.23 * bulk), Vector2(0.46 * bulk, 0.28 * bulk), 0.36, col)
+	if id == "makeshift_armor":
+		for i in 3:
+			b.box(Vector3(-0.1 + i * 0.1, 0.28, -0.145 * bulk), Vector3(0.09, 0.09, 0.02), Color("6a4a30"))
 
 
 # --- Animation ------------------------------------------------------------------
@@ -416,13 +397,16 @@ func _process(delta: float) -> void:
 		material.set_shader_parameter("flash", _flash)
 	if _hit > 0.0:
 		_hit = maxf(0.0, _hit - delta * 4.0)
+	if skeleton == null:
+		return
 	var target := _compute_pose(delta)
 	var k := 1.0 - exp(-(28.0 if _action != "" else 14.0) * delta)
 	for j in JOINTS:
-		_pose[j] = (_pose[j] as Vector3).lerp(target.get(j, Vector3.ZERO), k)
-		joints[j].rotation_degrees = _pose[j]
+		var v: Vector3 = (_pose[j] as Vector3).lerp(target.get(j, Vector3.ZERO), k)
+		_pose[j] = v
+		skeleton.set_bone_pose_rotation(_bones[j], Quaternion.from_euler(v * DEG))
 	_hips_offset = lerpf(_hips_offset, float(target.get("hips", Vector3.ZERO).y), k)
-	hips.position.y = 0.93 + _hips_offset
+	skeleton.set_bone_pose_position(_hips_bone, Vector3(0, 0.93 + _hips_offset, 0))
 	if _dead:
 		_death_t = minf(_death_t + delta * 2.2, 1.0)
 		var e := 1.0 - pow(1.0 - _death_t, 3.0)

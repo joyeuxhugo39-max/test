@@ -643,7 +643,7 @@ func _build_ground() -> void:
 
 
 func _build_grass() -> void:
-	var density: float = float(biome.get("grass", 0.5)) * [0.35, 0.7, 1.0, 1.3][clampi(Settings.quality(), 0, 3)]
+	var density: float = float(biome.get("grass", 0.5)) * Settings.vegetation_factor()
 	if density <= 0.0:
 		return
 	var tints: Array = biome.get("grass_tint", ["3f5a2c"])

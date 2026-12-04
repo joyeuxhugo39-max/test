@@ -1,17 +1,15 @@
 # Cendres : Chroniques de Morneval
 
-Jeu de survie post-apocalyptique pour PC (Windows 10/11), en 3D vue plongeante, jouable au
-clavier et à la souris, en solo ou en **coopération jusqu'à 4 joueurs**, en pair-à-pair (sans
-serveur). Il se joue aussi **directement dans le navigateur**, depuis GitHub Pages. Univers,
-graphismes, sons et code originaux.
+Jeu de survie post-apocalyptique en 3D vue plongeante, qui se joue **directement dans le
+navigateur** (GitHub Pages), au clavier et à la souris, en solo ou en **coopération jusqu'à 4
+joueurs**, en pair-à-pair (sans serveur). Univers, graphismes, sons et code originaux.
 
 > Trois ans après la Chute, la vallée de Morneval n'est plus que forêts noires, villes pillées
 > et usines éventrées. Vous bâtissez un abri au bord d'un étang, puis vous vous aventurez
 > toujours plus loin : la carrière, la ville de Vasseur, la zone industrielle Kessel, le
 > cratère toxique et, pour les mieux équipés, le bunker militaire K-7.
 
-- Moteur : **Godot 4.7.2** (GDScript typé, rendu Forward+ avec repli OpenGL, physique Jolt ;
-  rendu Compatibilité WebGL 2 dans le navigateur)
+- Moteur : **Godot 4.7.2** (GDScript typé, rendu Compatibilité WebGL 2, physique Jolt)
 - Version du jeu : 0.1.0
 - Langue : français
 
@@ -27,39 +25,20 @@ Cette adresse fonctionne une fois GitHub Pages activé pour le dépôt (voir
 [Publication automatique](#publication-automatique-github-actions)). Les sauvegardes de la version
 navigateur restent dans le stockage du site : effacer les données du site les supprime.
 
-### Sous Windows, avec la build exportée
-
-1. Récupérez la version Windows : dans l'onglet *Actions* du dépôt GitHub, ouvrez la dernière
-   exécution réussie du workflow *Build* et téléchargez l'artefact `Cendres-windows-x64` (il faut
-   être connecté à GitHub). Décompressez-le : il contient `Cendres.exe`, le jeu complet en un seul
-   fichier.
-2. Double-cliquez sur `Cendres.exe`. Comme l'exécutable n'est pas signé, Windows SmartScreen peut
-   afficher « Windows a protégé votre ordinateur » : cliquez sur « Informations complémentaires »,
-   puis sur « Exécuter quand même ».
-
-Configuration conseillée : carte graphique compatible Vulkan ou Direct3D 12. Sinon, le jeu
-bascule automatiquement sur OpenGL 3.
-
 ### Depuis les sources
 
 1. Installez [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/), version
    standard (pas la version .NET).
 2. Ouvrez `game/project.godot` dans Godot, puis lancez le jeu avec **F5**.
 
-### Produire soi-même l'exécutable Windows
+### Produire la version Web
 
 1. Dans Godot, ouvrez *Éditeur > Gérer les modèles d'exportation*, puis téléchargez les modèles
    de la version 4.7.2.
-2. Ouvrez *Projet > Exporter*, choisissez le préréglage **Windows** (déjà configuré dans
+2. Ouvrez *Projet > Exporter*, choisissez le préréglage **Web** (déjà configuré dans
    `game/export_presets.cfg`), puis cliquez sur *Exporter le projet*.
 
 En ligne de commande :
-
-```bash
-cd game && godot --headless --export-release "Windows" ../build/windows/Cendres.exe
-```
-
-Des préréglages **Linux** et **Web** sont aussi fournis :
 
 ```bash
 cd game && godot --headless --export-release "Web" ../build/web/index.html
@@ -72,23 +51,46 @@ fonctionne sur n'importe quel hébergement statique, dont GitHub Pages.
 ### Publication automatique (GitHub Actions)
 
 Le workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) s'exécute à chaque push.
-Il installe Godot 4.7.2, vérifie les scripts et les données, puis exporte les trois versions :
+Il installe Godot 4.7.2, vérifie les scripts et les données, puis exporte la version Web :
 
-- **Windows, Linux et Web** sont téléchargeables dans l'onglet *Actions* du dépôt, en bas de la page
-  de chaque exécution (artefacts `Cendres-windows-x64`, `Cendres-linux-x64`, `Cendres-web`) ;
-- sur la branche **main**, la version Web est en plus mise en ligne sur GitHub Pages.
+- elle est téléchargeable dans l'onglet *Actions* du dépôt, en bas de la page de chaque exécution
+  (artefact `Cendres-web`) ;
+- sur la branche **main**, elle est en plus mise en ligne sur GitHub Pages.
 
 Pour activer la mise en ligne, une seule fois : *Settings > Pages > Build and deployment >
 Source : GitHub Actions*. Le jeu est ensuite à jour à chaque push sur `main`.
 
 ### Fichiers du joueur
 
-| Contenu | Emplacement sous Windows |
+Dans le navigateur, les sauvegardes (3 emplacements, plus une copie de secours), le survivant
+utilisé pour rejoindre la partie d'un autre joueur et les paramètres sont enregistrés dans le
+stockage du site (IndexedDB). Effacer les données du site les supprime. Depuis l'éditeur Godot, ils
+sont dans le dossier de données utilisateur du projet (`user://`).
+
+## Graphismes et performances
+
+*Paramètres > Graphismes* propose quatre préréglages, **Faible, Moyen, Élevé et Ultra**, et chaque
+réglage peut aussi être changé séparément (le préréglage affiche alors « Personnalisé ») :
+
+| Réglage | Effet |
 |---|---|
-| Sauvegardes (3 emplacements, plus une copie `.bak` de secours) | `%APPDATA%\Cendres\saves\` |
-| Survivant utilisé quand on rejoint la partie d'un autre joueur | `%APPDATA%\Cendres\saves\coop_character.json` |
-| Paramètres et touches | `%APPDATA%\Cendres\settings.cfg` |
-| Captures d'écran (F12) | `%APPDATA%\Cendres\screenshots\` |
+| Ombres | Désactivées à hautes : portée, finesse et nombre de cascades des ombres du soleil ; ombres des lampes au niveau « Hautes ». |
+| Distance d'affichage | Portée des ombres et distance à laquelle les petits objets disparaissent. |
+| Densité de la végétation | Quantité d'herbe et de petites plantes (appliquée au prochain chargement de zone). |
+| Effets visuels | Halo lumineux (glow). |
+| Particules | Nombre de particules des impacts, du sang, de la fumée et des étincelles. |
+| Anticrénelage | Désactivé, MSAA 2x ou 4x. |
+| Qualité des textures | Filtrage anisotrope et netteté des textures. |
+| Échelle de rendu | Résolution 3D (50 à 100 %) : le levier le plus efficace sur une petite carte graphique. |
+
+- **F3** affiche les performances : images par seconde, temps d'image, temps des scripts, de la
+  physique et du rendu, appels de rendu, triangles et mémoire (aussi dans *Paramètres > Graphismes*).
+- **Banc d'essai** : *Paramètres > Graphismes > Lancer le banc d'essai*, depuis le menu principal.
+  Il parcourt la forêt, la ville et la zone industrielle, puis un combat contre 16 ennemis
+  (environ une minute), et affiche un rapport par séquence (moyenne, 1 % des images les plus
+  lentes, temps CPU, appels de rendu) que l'on peut copier. Aucune sauvegarde n'est modifiée.
+  Il se lance aussi directement avec l'adresse `…/index.html?benchmark` ; le rapport est alors
+  également disponible dans `window.cendresBenchmark` (JSON).
 
 ## Commandes
 
@@ -237,7 +239,7 @@ en UDP** de sa box vers son PC, et donner son adresse IP publique.
 ```
 game/
   project.godot          configuration (écran 1920x1080 adaptable, touches, physique, rendu)
-  export_presets.cfg     exports Windows, Linux et Web
+  export_presets.cfg     export Web (navigateur)
   data/                  tout le contenu du jeu, en JSON : objets, recettes, ennemis, zones…
   src/
     autoload/            services globaux : événements, données, paramètres, audio, thème, partie, sauvegarde, réseau
@@ -252,7 +254,7 @@ game/
   tests/                 tests automatisés et scènes de capture
   tools/                 générateurs d'icônes et de sons, lanceurs de tests, serveur de la version Web
 docs/ARCHITECTURE.md     architecture détaillée et règles pour faire évoluer le jeu
-.github/workflows/       vérification, exports et mise en ligne automatiques
+.github/workflows/       vérification, export Web et mise en ligne automatiques
 ```
 
 La documentation technique est dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -267,7 +269,7 @@ Le script lance successivement :
 
 | Série | Ce qui est vérifié |
 |---|---|
-| Analyse des scripts | Les 69 scripts se compilent sans erreur. |
+| Analyse des scripts | Tous les scripts se compilent sans erreur. |
 | Chargement des données | Les 8 fichiers JSON se chargent et les références entre eux (objets, tables de butin, ennemis, ressources) sont valides. |
 | Parcours menu/sauvegarde (9) | Nouvelle partie, pause, sauvegarde en quittant, « Continuer », position restaurée. |
 | Boucle de jeu (45) | Déplacements, récolte, inventaire, poids, fabrication, construction et amélioration, coffres, jauges et effets, sommeil, voyage entre zones, niveaux et compétences, sauvegarde et rechargement. |
@@ -332,7 +334,7 @@ Général :
 
 - Une seule langue (français) et pas de manette : le jeu est conçu pour le clavier et la souris.
 - Pas de PNJ amicaux, de commerce ni de quêtes scénarisées dans cette version.
-- La build Windows a été produite avec les modèles d'export officiels et vérifiée à l'export. La même
-  build en version Linux a été jouée de bout en bout (menu, partie, inventaire, sauvegarde). En
-  revanche, l'exécutable Windows n'a pas pu être lancé dans l'environnement de développement, qui
-  tourne sous Linux.
+- Le jeu est publié uniquement en version navigateur.
+- L'environnement de développement n'a pas de carte graphique (rendu logiciel) : les gains de
+  performances ont été mesurés en appels de rendu et en temps CPU, pas en images par seconde sur une
+  vraie carte. Le banc d'essai intégré donne ces chiffres sur votre machine.

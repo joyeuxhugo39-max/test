@@ -11,15 +11,35 @@ const PATH := "user://settings.cfg"
 
 const WINDOW_MODES := ["Fenêtré", "Plein écran", "Plein écran exclusif"]
 const RESOLUTIONS := [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160)]
-const QUALITY_NAMES := ["Basse", "Moyenne", "Haute", "Ultra"]
+const QUALITY_NAMES := ["Faible", "Moyen", "Élevé", "Ultra", "Personnalisé"]
+const CUSTOM_QUALITY := 4
+## Réglages graphiques indépendants (valeurs 0..n), fixés ensemble par les préréglages.
+const GRAPHICS_OPTIONS := {
+	"shadows": {"name": "Ombres", "choices": ["Désactivées", "Basses", "Moyennes", "Hautes"]},
+	"view_distance": {"name": "Distance d'affichage", "choices": ["Courte", "Moyenne", "Longue", "Très longue"]},
+	"vegetation": {"name": "Densité de la végétation", "choices": ["Clairsemée", "Normale", "Dense", "Très dense"]},
+	"effects": {"name": "Effets visuels", "choices": ["Faibles", "Moyens", "Élevés", "Ultra"]},
+	"particles": {"name": "Particules", "choices": ["Réduites", "Moyennes", "Élevées", "Ultra"]},
+	"antialiasing": {"name": "Anticrénelage", "choices": ["Désactivé", "MSAA 2x", "MSAA 4x"]},
+	"textures": {"name": "Qualité des textures", "choices": ["Basse", "Moyenne", "Haute"]},
+}
+## Préréglages Faible, Moyen, Élevé, Ultra.
+const PRESETS := [
+	{"shadows": 1, "view_distance": 0, "vegetation": 0, "effects": 0, "particles": 0, "antialiasing": 0, "textures": 0, "render_scale": 0.8},
+	{"shadows": 2, "view_distance": 1, "vegetation": 1, "effects": 1, "particles": 1, "antialiasing": 1, "textures": 1, "render_scale": 1.0},
+	{"shadows": 2, "view_distance": 2, "vegetation": 2, "effects": 2, "particles": 2, "antialiasing": 2, "textures": 2, "render_scale": 1.0},
+	{"shadows": 3, "view_distance": 3, "vegetation": 3, "effects": 3, "particles": 3, "antialiasing": 2, "textures": 2, "render_scale": 1.0},
+]
+const DEFAULT_PRESET := 1
 const FPS_LIMITS := [30, 60, 90, 120, 144, 165, 240, 0]
 
 ## Valeurs par défaut. Toute nouvelle option doit être ajoutée ici.
 const DEFAULTS := {
 	"display": {"window_mode": 0, "resolution": 2, "vsync": true, "max_fps": 7},
-	"graphics": {"quality": 2, "render_scale": 1.0, "brightness": 1.0},
+	"graphics": {"quality": 1, "shadows": 2, "view_distance": 1, "vegetation": 1, "effects": 1, "particles": 1,
+		"antialiasing": 1, "textures": 1, "render_scale": 1.0, "brightness": 1.0},
 	"audio": {"master": 0.8, "music": 0.55, "sfx": 0.85, "ambience": 0.7},
-	"game": {"camera_shake": true, "damage_numbers": true, "show_tutorial": true},
+	"game": {"camera_shake": true, "damage_numbers": true, "show_tutorial": true, "show_performance": false},
 }
 
 ## Actions : nom -> [codes physiques / boutons]. Les entiers < 10 sont des boutons de souris.
@@ -48,6 +68,7 @@ const BINDINGS := {
 	"multiplayer": [KEY_F2],
 	"toggle_fullscreen": [KEY_F11],
 	"screenshot": [KEY_F12],
+	"performance_overlay": [KEY_F3],
 	"hotbar_1": [KEY_1],
 	"hotbar_2": [KEY_2],
 	"hotbar_3": [KEY_3],
@@ -63,13 +84,13 @@ var data: Dictionary = {}
 var bindings: Dictionary = {}
 ## Actions que le joueur peut réassigner dans les paramètres.
 const REBINDABLE := ["move_forward", "move_back", "move_left", "move_right", "sprint", "sneak", "dodge", "interact",
-	"reload", "flashlight", "inventory", "crafting", "build", "map", "character", "quick_save", "chat", "multiplayer"]
+	"reload", "flashlight", "inventory", "crafting", "build", "map", "character", "quick_save", "chat", "multiplayer", "performance_overlay"]
 const ACTION_NAMES := {
 	"move_forward": "Avancer", "move_back": "Reculer", "move_left": "Gauche", "move_right": "Droite",
 	"sprint": "Courir", "sneak": "Se faufiler", "dodge": "Esquiver", "interact": "Interagir / récolter",
 	"reload": "Recharger / pivoter", "flashlight": "Lampe torche", "inventory": "Inventaire", "crafting": "Fabrication",
 	"build": "Construction", "map": "Carte", "character": "Personnage", "quick_save": "Sauvegarde rapide",
-	"chat": "Discussion (multijoueur)", "multiplayer": "Multijoueur",
+	"chat": "Discussion (multijoueur)", "multiplayer": "Multijoueur", "performance_overlay": "Afficher les performances",
 }
 
 
@@ -111,6 +132,12 @@ func load_settings() -> void:
 			for key in DEFAULTS[section]:
 				if cfg.has_section_key(section, key):
 					data[section][key] = cfg.get_value(section, key)
+		# Ancien fichier (un seul niveau de qualité, 0..3) : réglages détaillés tirés du préréglage.
+		if cfg.has_section_key("graphics", "quality") and not cfg.has_section_key("graphics", "shadows"):
+			var q := clampi(int(cfg.get_value("graphics", "quality")), 0, PRESETS.size() - 1)
+			for key in PRESETS[q]:
+				if key != "render_scale":
+					data["graphics"][key] = PRESETS[q][key]
 		for action in REBINDABLE:
 			if cfg.has_section_key("controls", action):
 				var codes: Array = (bindings[action] as Array).duplicate()
@@ -170,6 +197,59 @@ func apply_display() -> void:
 
 func quality() -> int:
 	return int(get_value("graphics", "quality"))
+
+
+## Valeur d'un réglage graphique indépendant (voir GRAPHICS_OPTIONS).
+func graphics(key: String) -> int:
+	return int(get_value("graphics", key))
+
+
+## Applique un préréglage (Faible, Moyen, Élevé, Ultra) à tous les réglages graphiques.
+func apply_preset(index: int) -> void:
+	if index < 0 or index >= PRESETS.size():
+		return
+	for key in PRESETS[index]:
+		data["graphics"][key] = PRESETS[index][key]
+	data["graphics"]["quality"] = index
+	apply_display()
+	changed.emit()
+
+
+## Modifie un réglage graphique : le préréglage affiché devient « Personnalisé »
+## s'il ne correspond plus à aucun préréglage.
+func set_graphics(key: String, value: Variant) -> void:
+	data["graphics"][key] = value
+	data["graphics"]["quality"] = _matching_preset()
+	if key == "render_scale":
+		apply_display()
+	changed.emit()
+
+
+func _matching_preset() -> int:
+	for i in PRESETS.size():
+		var same := true
+		for key in PRESETS[i]:
+			if key == "render_scale":
+				continue
+			if int(get_value("graphics", key)) != int(PRESETS[i][key]):
+				same = false
+				break
+		if same:
+			return i
+	return CUSTOM_QUALITY
+
+
+## Facteurs dérivés des réglages, lus par les systèmes de rendu.
+func view_distance_factor() -> float:
+	return [0.6, 0.8, 1.0, 1.35][clampi(graphics("view_distance"), 0, 3)]
+
+
+func particle_factor() -> float:
+	return [0.35, 0.65, 1.0, 1.4][clampi(graphics("particles"), 0, 3)]
+
+
+func vegetation_factor() -> float:
+	return [0.35, 0.7, 1.0, 1.3][clampi(graphics("vegetation"), 0, 3)]
 
 
 # --- Touches ----------------------------------------------------------------

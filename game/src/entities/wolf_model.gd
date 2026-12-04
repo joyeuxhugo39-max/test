@@ -13,6 +13,7 @@ signal action_started(action: String, duration: float)
 
 const JOINTS := ["body", "neck", "jaw", "tail", "hip_fl", "knee_fl", "hip_fr", "knee_fr", "hip_bl", "knee_bl", "hip_br", "knee_br"]
 const BODY_HEIGHT := 0.58
+const DEG := PI / 180.0
 
 ## Actions à images-clés : [instant normalisé, {articulation: rotation (degrés)}].
 ## « lunge » et « drop » sont des décalages du corps (avant / bas, en mètres).
@@ -42,8 +43,10 @@ var sneaking := false
 ## Posture menaçante (tête basse, babines retroussées) une fois l'animal en chasse.
 var aggressive := false
 
-var joints: Dictionary = {}
+## Squelette animé ; le corps entier est un seul maillage pondéré (voir SkinnedRig).
+var skeleton: Skeleton3D
 var material: ShaderMaterial
+var _bones: Dictionary = {}
 var _pose: Dictionary = {}
 var _offset := Vector3.ZERO
 var _phase := 0.0
@@ -69,19 +72,20 @@ func _ready() -> void:
 func build() -> void:
 	for c in get_children():
 		c.queue_free()
-	joints.clear()
 	material = Materials.character()
 	var fur := fur_color
 	var dark := fur_color.darkened(0.35)
-	var body := _joint("body", self, Vector3(0, BODY_HEIGHT, 0))
-	_part(body, "torso", func(b: MeshBuilder) -> void:
+	var belly := belly_color
+	var rig := SkinnedRig.new()
+	rig.bone("body", "", Vector3(0, BODY_HEIGHT, 0))
+	rig.part("body", "torso", func(b: MeshBuilder) -> void:
 		b.box(Vector3(0, 0.03, -0.16), Vector3(0.3, 0.34, 0.44), fur)
 		b.box(Vector3(0, 0.02, 0.2), Vector3(0.25, 0.27, 0.42), fur.darkened(0.06))
-		b.box(Vector3(0, -0.12, 0.0), Vector3(0.2, 0.08, 0.6), belly_color)
+		b.box(Vector3(0, -0.12, 0.0), Vector3(0.2, 0.08, 0.6), belly)
 		b.box(Vector3(0, 0.12, -0.33), Vector3(0.34, 0.36, 0.14), fur.lightened(0.08))
 		b.box(Vector3(0, 0.17, 0.02), Vector3(0.12, 0.04, 0.6), dark))
-	var neck := _joint("neck", body, Vector3(0, 0.14, -0.38))
-	_part(neck, "head", func(b: MeshBuilder) -> void:
+	rig.bone("neck", "body", Vector3(0, 0.14, -0.38))
+	rig.part("neck", "head", func(b: MeshBuilder) -> void:
 		b.box(Vector3(0, 0.07, -0.1), Vector3(0.23, 0.2, 0.24), fur)
 		b.tapered_box(Vector3(0, 0.03, -0.2), Vector2(0.13, 0.11), Vector2(0.08, 0.07), 0.2, fur.lightened(0.05), Vector3(-PI / 2, 0, 0))
 		b.box(Vector3(0, 0.03, -0.42), Vector3(0.06, 0.05, 0.04), Color("141210"))
@@ -89,46 +93,31 @@ func build() -> void:
 		b.box(Vector3(0.065, 0.11, -0.225), Vector3(0.045, 0.025, 0.01), Color("c89a30"))
 		for side in [-1, 1]:
 			b.tapered_box(Vector3(0.075 * side, 0.16, -0.04), Vector2(0.07, 0.05), Vector2(0.015, 0.015), 0.12, dark))
-	var jaw := _joint("jaw", neck, Vector3(0, 0.0, -0.18))
-	_part(jaw, "jaw", func(b: MeshBuilder) -> void:
+	rig.bone("jaw", "neck", Vector3(0, 0.0, -0.18))
+	rig.part("jaw", "jaw", func(b: MeshBuilder) -> void:
 		b.box(Vector3(0, -0.02, -0.1), Vector3(0.1, 0.04, 0.2), fur.lightened(0.02))
 		b.box(Vector3(0, 0.005, -0.12), Vector3(0.08, 0.012, 0.16), Color("e0d8c0")))
-	var tail := _joint("tail", body, Vector3(0, 0.1, 0.4))
-	_part(tail, "tail", func(b: MeshBuilder) -> void:
+	rig.bone("tail", "body", Vector3(0, 0.1, 0.4))
+	rig.part("tail", "tail", func(b: MeshBuilder) -> void:
 		b.limb(Vector3.ZERO, Vector3(0, -0.12, 0.2), 0.055, 0.06, 5, fur)
 		b.limb(Vector3(0, -0.12, 0.2), Vector3(0, -0.2, 0.38), 0.06, 0.02, 5, dark))
 	for leg in [["fl", Vector3(-0.1, -0.06, -0.26)], ["fr", Vector3(0.1, -0.06, -0.26)], ["bl", Vector3(-0.095, -0.04, 0.3)], ["br", Vector3(0.095, -0.04, 0.3)]]:
 		var leg_name: String = leg[0]
 		var back := leg_name.begins_with("b")
-		var hip := _joint("hip_" + leg_name, body, leg[1])
-		_part(hip, "thigh_" + leg_name, func(b: MeshBuilder) -> void:
+		rig.bone("hip_" + leg_name, "body", leg[1])
+		rig.part("hip_" + leg_name, "thigh_" + leg_name, func(b: MeshBuilder) -> void:
 			b.limb(Vector3.ZERO, Vector3(0, -0.25, 0.0), 0.075 if back else 0.065, 0.045, 5, fur))
-		var knee := _joint("knee_" + leg_name, hip, Vector3(0, -0.25, 0))
-		_part(knee, "shin_" + leg_name, func(b: MeshBuilder) -> void:
+		rig.bone("knee_" + leg_name, "hip_" + leg_name, Vector3(0, -0.25, 0))
+		rig.part("knee_" + leg_name, "shin_" + leg_name, func(b: MeshBuilder) -> void:
 			b.limb(Vector3.ZERO, Vector3(0, -0.26, 0), 0.042, 0.032, 5, fur.darkened(0.08))
 			b.box(Vector3(0, -0.28, -0.03), Vector3(0.07, 0.04, 0.11), dark))
+	skeleton = rig.skeleton
+	skeleton.name = "Skeleton"
+	add_child(skeleton)
+	rig.finish("w|%s|%s" % [fur_color.to_html(), belly_color.to_html()], material, 0.04)
+	_bones = rig.bones
 	for j in JOINTS:
 		_pose[j] = Vector3.ZERO
-
-
-func _joint(jname: String, parent: Node3D, pos: Vector3) -> Node3D:
-	var n := Node3D.new()
-	n.name = jname.capitalize().replace(" ", "")
-	n.position = pos
-	parent.add_child(n)
-	joints[jname] = n
-	return n
-
-
-func _part(parent: Node3D, pname: String, builder: Callable) -> MeshInstance3D:
-	var b := MeshBuilder.new(hash(pname))
-	b.color_jitter = 0.04
-	builder.call(b)
-	var mi := MeshInstance3D.new()
-	mi.mesh = b.commit()
-	mi.material_override = material
-	parent.add_child(mi)
-	return mi
 
 
 # --- Interface commune avec HumanoidModel ------------------------------------------
@@ -197,14 +186,17 @@ func _process(delta: float) -> void:
 		material.set_shader_parameter("flash", _flash)
 	if _hit > 0.0:
 		_hit = maxf(0.0, _hit - delta * 4.0)
+	if skeleton == null:
+		return
 	var target := _compute_pose(delta)
 	var k := 1.0 - exp(-(30.0 if _action != "" else 14.0) * delta)
 	for j in JOINTS:
-		_pose[j] = (_pose[j] as Vector3).lerp(target.get(j, Vector3.ZERO), k)
-		joints[j].rotation_degrees = _pose[j]
+		var v: Vector3 = (_pose[j] as Vector3).lerp(target.get(j, Vector3.ZERO), k)
+		_pose[j] = v
+		skeleton.set_bone_pose_rotation(_bones[j], Quaternion.from_euler(v * DEG))
 	var off: Vector3 = target.get("lunge", Vector3.ZERO) - target.get("drop", Vector3.ZERO)
 	_offset = _offset.lerp(off + Vector3(0, float(target.get("bob", 0.0)), 0), k)
-	joints["body"].position = Vector3(0, BODY_HEIGHT + _offset.y, _offset.z)
+	skeleton.set_bone_pose_position(_bones["body"], Vector3(0, BODY_HEIGHT + _offset.y, _offset.z))
 	if _dead:
 		_death_t = minf(_death_t + delta * 2.4, 1.0)
 		var e := 1.0 - pow(1.0 - _death_t, 3.0)

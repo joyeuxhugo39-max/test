@@ -68,19 +68,30 @@ func _ready() -> void:
 	update_lighting()
 
 
+## Applique les réglages graphiques (ombres, effets, anticrénelage, textures).
+## Rendu « Compatibilité » (WebGL 2 dans le navigateur) : pas d'occlusion ambiante
+## en espace écran, l'ambiance repose sur le brouillard, l'éclairage et le post-traitement.
 func apply_quality() -> void:
-	var q := Settings.quality()
-	env.ssao_enabled = q >= 2
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.6
-	env.ssil_enabled = q >= 3
-	env.glow_enabled = q >= 1
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	var shadow_size: int = [1024, 2048, 4096, 4096][clampi(q, 0, 3)]
+	var shadows := Settings.graphics("shadows")
+	var effects := Settings.graphics("effects")
+	sun.shadow_enabled = shadows > 0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if shadows <= 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = [0.0, 38.0, 55.0, 75.0][clampi(shadows, 0, 3)] * Settings.view_distance_factor()
+	sun.directional_shadow_fade_start = 0.85
+	var shadow_size: int = [1024, 1024, 2048, 4096][clampi(shadows, 0, 3)]
 	RenderingServer.directional_shadow_atlas_set_size(shadow_size, true)
-	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(q, 0, 3)]
-	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q <= 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+	RenderingServer.directional_soft_shadow_filter_set_quality([
+		RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(shadows, 0, 3)])
+	env.glow_enabled = effects >= 1
+	env.glow_intensity = 0.5 if effects == 1 else 0.6
+	var aa := Settings.graphics("antialiasing")
+	var vp := get_viewport()
+	# Le rendu Compatibilité (WebGL 2) ne propose que le MSAA.
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(aa, 0, 2)]
+	var tex := Settings.graphics("textures")
+	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_8X][clampi(tex, 0, 2)]
+	vp.texture_mipmap_bias = [0.6, 0.0, 0.0][clampi(tex, 0, 2)]
 	env.adjustment_brightness = float(Settings.get_value("graphics", "brightness"))
 
 

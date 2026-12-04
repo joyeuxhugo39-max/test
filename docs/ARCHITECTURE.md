@@ -37,6 +37,7 @@ Ils sont chargés dans cet ordre (voir `project.godot`) :
 | `Game` | État de la partie en cours : `PlayerData`, horloge, zone courante, état de chaque zone, file de fabrication, voyages, mort. C'est la source de vérité. |
 | `SaveSystem` | Sauvegarde JSON en 3 emplacements. L'écriture est atomique (fichier `.tmp`, puis renommage) et une copie `.bak` est conservée. Sauvegarde automatique toutes les 3 minutes et en quittant. Un invité enregistre seulement son survivant, dans `coop_character.json`. |
 | `Net` | Session multijoueur : héberger, inviter, rejoindre, quitter, liste des joueurs, poignée de main. Son nœud enfant `Sync` (`NetSync`) porte toute la synchronisation du monde. |
+| `Perf` | Mesure des performances : affichage F3 et banc d'essai. Voir [Performances](#performances). |
 
 ## Modèle de données (`src/core/`)
 
@@ -90,7 +91,14 @@ anciennes sauvegardes.
     explosion, cri d'alerte, meute, esquive, tir à distance.
 - `HumanoidModel` et `WolfModel` sont des squelettes articulés générés par code. Ils ont la même
   interface (`play_action`, `hit_reaction`, `die`…) : l'IA ne fait pas de différence entre un loup et
-  un infecté.
+  un infecté. Ils sont construits par `SkinnedRig` (`src/render/skinned_rig.gd`) : un `Skeleton3D`
+  et **un seul maillage** dont chaque pièce est rattachée à un os. L'animation procédurale règle les
+  rotations des os (`set_bone_pose_rotation`) ; l'objet tenu suit l'os de la main par un
+  `BoneAttachment3D`. Les maillages identiques (même ennemi, mêmes couleurs, mêmes accessoires)
+  sont partagés par un cache.
+- Évitement entre ennemis : `Zone.refresh_crowd()` relève une fois par pas de physique les positions
+  et rayons des ennemis vivants ; chaque ennemi les parcourt (un pas sur deux, en alternance).
+  `GameWorld.players()` est calculé une fois par image.
 
 ## Interface (`src/ui/`)
 
@@ -185,7 +193,9 @@ l'image : plusieurs changements dans la même image partent en un seul message.
 
 ### Version Web
 
-- Rendu `gl_compatibility` (WebGL 2) pour le Web, Forward+ ailleurs (`rendering_method.web`).
+- Rendu `gl_compatibility` (WebGL 2) partout : le jeu n'est publié qu'en version navigateur, et
+  l'éditeur affiche ainsi exactement le rendu des joueurs. Ce rendu n'a ni SSAO, ni SSIL, ni FXAA :
+  l'anticrénelage est en MSAA.
 - Export sans threads : aucun en-tête COOP/COEP n'est requis, le jeu fonctionne sur GitHub Pages.
 - Dans le navigateur, les réglages de fenêtre sont masqués et les polices ne contiennent que les
   caractères des polices fournies : pas de symboles hors de ces polices dans l'interface.
@@ -222,3 +232,26 @@ navigateur, `Net` expose l'état de la session (rôle, joueurs, derniers message
 
 Après tout ajout d'un `class_name`, lancez `godot --headless --path game --import` pour que Godot
 l'enregistre, puis `tools/run_tests.sh`.
+
+## Performances
+
+Cible : 60 images par seconde à 1080p sur un PC de milieu de gamme (GTX 1660 Super ou RX 5600 XT,
+Ryzen 5 3600), dans le navigateur.
+
+- **Réglages graphiques** (`Settings.GRAPHICS_OPTIONS`, `Settings.PRESETS`) : préréglages Faible,
+  Moyen, Élevé, Ultra et réglages indépendants. `Settings.apply_preset()` et
+  `Settings.set_graphics()` tiennent le préréglage à jour (« Personnalisé » si aucun ne correspond).
+  `DayNight.apply_quality()` applique ombres, halo, anticrénelage et filtrage ;
+  `Settings.vegetation_factor()`, `view_distance_factor()` et `particle_factor()` servent aux
+  générateurs de zone et aux effets.
+- **Mesure** (`Perf`) : un nœud de début (priorité minimale) et un nœud de fin (priorité maximale)
+  encadrent les passes `_process` et `_physics_process` de tous les nœuds. Chaque image donne un
+  échantillon : temps d'image, scripts, physique (et nombre de pas), rendu CPU et GPU (si le pilote
+  le permet), appels de rendu, triangles, objets. Le moniteur `Performance.TIME_PROCESS` du moteur
+  n'est pas utilisé : c'est le maximum de la dernière seconde, pas une moyenne.
+- **Banc d'essai** : quatre séquences dont la durée est comptée en temps de jeu, pour un scénario
+  identique quelle que soit la vitesse d'affichage. Lancement : *Paramètres > Graphismes*, argument
+  `--benchmark` (avec `--quit` pour quitter à la fin), ou `?benchmark` dans l'adresse Web.
+  `SaveSystem.disabled` empêche toute écriture pendant le banc d'essai.
+- Mesure du coût CPU seul, sans carte graphique : `godot --headless --fixed-fps 60 --path game --
+  --benchmark --quit` (un pas de physique par image, rendu factice).

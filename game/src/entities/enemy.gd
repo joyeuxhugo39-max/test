@@ -58,6 +58,9 @@ var _path_i := 0
 var _path_goal := Vector3.INF
 var _repath := 0.0
 var _think := 0.0
+var _sep_push := Vector3.ZERO
+var _sep_phase := 0
+static var _spawned := 0
 var _state_t := 0.0
 var _state_dur := 0.0
 var _attack_cd := 0.0
@@ -105,6 +108,8 @@ func setup(id: String, key: String, owner_zone: Zone) -> void:
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_sep_phase = _spawned % 2
+	_spawned += 1
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4 | 16
 	home = global_position
@@ -619,18 +624,29 @@ func _pick_wander_point() -> Vector3:
 	return Vector3.INF
 
 
-## Évite que les ennemis s'empilent.
+## Évite que les ennemis s'empilent. Recalculé un pas sur deux (en alternance d'un
+## ennemi à l'autre) à partir des positions relevées une fois par pas pour la zone.
 func _separation() -> Vector3:
+	if (Engine.get_physics_frames() + _sep_phase) % 2 != 0:
+		return _sep_push
+	zone.refresh_crowd()
 	var push := Vector3.ZERO
-	for e in zone.enemies_root.get_children():
-		if e == self or not (e is Enemy) or e.state == State.DEAD:
-			continue
-		var d: Vector3 = global_position - e.global_position
-		d.y = 0.0
-		var l := d.length()
-		var min_d := body_radius() + (e as Enemy).body_radius() + 0.25
-		if l < min_d and l > 0.001:
-			push += d / l * (min_d - l) * 4.0
+	var me := global_position
+	var r := body_radius() + 0.25
+	var positions := zone.crowd_positions
+	var radii := zone.crowd_radii
+	for i in positions.size():
+		var dx := me.x - positions[i].x
+		var dz := me.z - positions[i].z
+		var min_d := r + radii[i]
+		var l2 := dx * dx + dz * dz
+		# Lui-même est dans la liste, à distance nulle.
+		if l2 < min_d * min_d and l2 > 0.000001:
+			var l := sqrt(l2)
+			var k := (min_d - l) * 4.0 / l
+			push.x += dx * k
+			push.z += dz * k
+	_sep_push = push
 	return push
 
 

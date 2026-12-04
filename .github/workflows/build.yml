@@ -1,5 +1,5 @@
-# Vérifie le projet, exporte les versions Web, Windows et Linux, et met la version
-# Web en ligne sur GitHub Pages (branche main uniquement).
+# Vérifie le projet, exporte la version Web (navigateur) et la met en ligne sur
+# GitHub Pages (branche main uniquement). Le jeu est publié uniquement en ligne.
 #
 # Pour activer la mise en ligne : Settings → Pages → Build and deployment →
 # Source : « GitHub Actions ». Le jeu est ensuite servi à
@@ -20,7 +20,7 @@ env:
 
 jobs:
   build:
-    name: Tests et exports
+    name: Tests et export Web
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -31,7 +31,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/godot-cache
-          key: godot-${{ env.GODOT_TAG }}-web-win-linux-v1
+          key: godot-${{ env.GODOT_TAG }}-web-v1
 
       - name: Téléchargement de Godot
         if: steps.cache-godot.outputs.cache-hit != 'true'
@@ -47,10 +47,7 @@ jobs:
           unzip -q -o -j /tmp/templates.tpz -d ~/godot-cache/templates \
             templates/version.txt \
             templates/web_nothreads_release.zip \
-            templates/web_nothreads_debug.zip \
-            templates/windows_release_x86_64.exe \
-            templates/windows_release_x86_64_console.exe \
-            templates/linux_release.x86_64
+            templates/web_nothreads_debug.zip
           rm -rf /tmp/godot /tmp/godot.zip /tmp/templates.tpz
 
       - name: Installation de Godot
@@ -75,31 +72,14 @@ jobs:
         working-directory: game
         run: godot --headless --path . res://tests/smoke_test.tscn
 
-      - name: Exports Web, Windows et Linux
+      - name: Export Web
         working-directory: game
         run: |
           set -euo pipefail
-          mkdir -p ../build/web ../build/windows ../build/linux
+          mkdir -p ../build/web
           godot --headless --path . --export-release "Web" ../build/web/index.html
-          godot --headless --path . --export-release "Windows" ../build/windows/Cendres.exe
-          godot --headless --path . --export-release "Linux" ../build/linux/Cendres.x86_64
           test -s ../build/web/index.html && test -s ../build/web/index.pck && test -s ../build/web/index.wasm
-          test -s ../build/windows/Cendres.exe && test -s ../build/linux/Cendres.x86_64
-          ls -la ../build/web ../build/windows ../build/linux
-
-      - name: Version Windows
-        uses: actions/upload-artifact@v4
-        with:
-          name: Cendres-windows-x64
-          path: build/windows/
-          if-no-files-found: error
-
-      - name: Version Linux
-        uses: actions/upload-artifact@v4
-        with:
-          name: Cendres-linux-x64
-          path: build/linux/
-          if-no-files-found: error
+          ls -la ../build/web
 
       - name: Version Web (artefact téléchargeable)
         uses: actions/upload-artifact@v4

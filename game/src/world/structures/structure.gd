@@ -79,7 +79,7 @@ func _ready() -> void:
 		_light.light_color = Color("ff9a4a")
 		_light.light_energy = 1.6
 		_light.omni_range = 7.0
-		_light.shadow_enabled = Settings.quality() >= 2
+		_light.shadow_enabled = Settings.graphics("shadows") >= 3
 		_light.position = Vector3(0, 0.9, 0)
 		add_child(_light)
 		var fire := Effects.make_fire(1.0 if struct_id == "campfire" else 0.6)

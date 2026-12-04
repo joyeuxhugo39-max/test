@@ -171,6 +171,26 @@ func random_free_position(margin: float = 6.0, avoid: Vector3 = Vector3.INF, avo
 
 # --- Requêtes ------------------------------------------------------------------
 
+## Positions et rayons des ennemis vivants, relevés une fois par pas de physique
+## (évitement mutuel : chaque ennemi les parcourt sans recalculer les positions).
+var crowd_positions := PackedVector3Array()
+var crowd_radii := PackedFloat32Array()
+var _crowd_frame := -1
+
+
+func refresh_crowd() -> void:
+	var f := Engine.get_physics_frames()
+	if f == _crowd_frame:
+		return
+	_crowd_frame = f
+	crowd_positions.clear()
+	crowd_radii.clear()
+	for e in enemies_root.get_children():
+		if e is Enemy and (e as Enemy).state != Enemy.State.DEAD:
+			crowd_positions.append((e as Enemy).global_position)
+			crowd_radii.append((e as Enemy).body_radius())
+
+
 func get_enemies() -> Array:
 	return enemies_root.get_children().filter(func(e: Node) -> bool: return e.has_method("is_alive") and e.is_alive())
 

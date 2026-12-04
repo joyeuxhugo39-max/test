@@ -18,6 +18,13 @@ func _init(seed_value: int = 0) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 
+## Os auquel sont rattachés les sommets suivants (maillage à squelette, poids unique).
+## À appeler avant le premier sommet : tout le maillage porte alors des os.
+func set_bone(index: int) -> void:
+	st.set_bones(PackedInt32Array([index, 0, 0, 0]))
+	st.set_weights(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
+
+
 ## Transformation appliquée aux primitives suivantes.
 func set_transform(t: Transform3D) -> void:
 	_xform = t
