@@ -244,6 +244,12 @@ func view_distance_factor() -> float:
 	return [0.6, 0.8, 1.0, 1.35][clampi(graphics("view_distance"), 0, 3)]
 
 
+## Distance (m, depuis la caméra) au-delà de laquelle l'herbe et les petits débris ne sont
+## plus affichés ; 0 : sans limite.
+func detail_range() -> float:
+	return [32.0, 40.0, 52.0, 0.0][clampi(graphics("view_distance"), 0, 3)]
+
+
 func particle_factor() -> float:
 	return [0.35, 0.65, 1.0, 1.4][clampi(graphics("particles"), 0, 3)]
 

@@ -1099,7 +1099,7 @@ func _build_overlay(s: float) -> void:
 	_update_bar()
 
 
-func _bar_material(c: Color, priority: int) -> StandardMaterial3D:
+static func _bar_material(c: Color, priority: int) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

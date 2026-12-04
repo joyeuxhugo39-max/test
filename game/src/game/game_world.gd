@@ -67,7 +67,7 @@ func _ready() -> void:
 		Game.respawn_player()
 	load_zone(Game.current_zone, Game.player_position)
 	_set_fade(1.0)
-	fade_to(0.0, 0.8)
+	_fade_in_after_warmup()
 
 
 func _exit_tree() -> void:
@@ -172,6 +172,7 @@ func travel(zone_id: String) -> void:
 	if Game.travel_to(zone_id):
 		load_zone(zone_id)
 		Net.sync.broadcast_zone()
+		await ShaderWarmup.run(self)
 		Events.notify.emit("Voyage : %d h %02d de marche" % [int(cost["minutes"]) / 60, int(cost["minutes"]) % 60], "info")
 	player.input_blocked = false
 	await fade_to(0.0, 0.8)
@@ -195,6 +196,7 @@ func guest_load_zone(zone_id: String, at: Vector3) -> void:
 	_transitioning = true
 	_set_fade(1.0)
 	load_zone(zone_id, at)
+	await ShaderWarmup.run(self)
 	player.input_blocked = false
 	await fade_to(0.0, 0.8)
 	_transitioning = false
@@ -368,6 +370,15 @@ func respawn() -> void:
 
 
 # --- Fondu ------------------------------------------------------------------------------
+
+## Écran noir le temps de préchauffer les shaders, puis apparition de la scène.
+func _fade_in_after_warmup() -> void:
+	await ShaderWarmup.run(self)
+	# Calculs lents faits une fois par session, tant que l'écran est noir.
+	MapScreen.background()
+	if is_inside_tree():
+		fade_to(0.0, 0.8)
+
 
 func _set_fade(v: float) -> void:
 	(screen_fx.material as ShaderMaterial).set_shader_parameter("fade", v)

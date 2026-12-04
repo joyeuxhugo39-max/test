@@ -237,17 +237,22 @@ func _run_benchmark() -> void:
 		if not is_instance_valid(world):
 			break
 		_set_hour(float(seg["hour"]))
+		_web_phase("%s : chargement" % seg["label"])
 		if world.zone.zone_id != str(seg["zone"]):
 			var t0 := Time.get_ticks_usec()
 			world.load_zone(str(seg["zone"]))
 			load_ms = maxf(load_ms, (Time.get_ticks_usec() - t0) / 1000.0)
+			# Comme lors d'un voyage : préchauffage des shaders derrière l'écran noir.
+			await ShaderWarmup.run(world)
 		_make_invulnerable()
 		world.player.input_blocked = true
 		var enemies: Array = []
 		if seg["kind"] == "combat":
 			enemies = _spawn_combat(world)
 		# Échauffement (compilation des shaders, apparitions) : mesuré à part.
+		_web_phase("%s : échauffement" % seg["label"])
 		var warm := await _record(world, seg, WARMUP, enemies)
+		_web_phase("%s : mesure" % seg["label"])
 		var rec := await _record(world, seg, float(seg["time"]), enemies)
 		rec["label"] = seg["label"]
 		rec["warmup_worst_ms"] = warm["worst_ms"]
@@ -267,6 +272,14 @@ func _run_benchmark() -> void:
 		get_tree().quit(0)
 		return
 	_show_results(text)
+
+
+## Séquence en cours, lisible par la page (outils de mesure du navigateur).
+func _web_phase(label: String) -> void:
+	if OS.has_feature("web"):
+		var window: Variant = JavaScriptBridge.get_interface("window")
+		if window != null:
+			(window as Object).set("cendresBenchPhase", label)
 
 
 func _make_invulnerable() -> void:

@@ -92,10 +92,15 @@ func _ready() -> void:
 	listener.make_current()
 	flashlight = SpotLight3D.new()
 	flashlight.light_color = Color("fff1c8")
-	flashlight.light_energy = 0.0
+	flashlight.light_energy = 2.6
+	# Éteinte = masquée : une lampe à énergie nulle mais visible coûterait quand même
+	# son ombre et une passe de rendu supplémentaire à chaque image.
+	flashlight.visible = false
 	flashlight.spot_range = 16.0
 	flashlight.spot_angle = 32.0
-	flashlight.shadow_enabled = true
+	# Ombres de la lampe à partir du réglage d'ombres « Moyennes » (passe supplémentaire).
+	flashlight.shadow_enabled = Settings.graphics("shadows") >= 2
+	Settings.changed.connect(_on_settings_changed)
 	flashlight.position = Vector3(0.15, 1.35, -0.3)
 	flashlight.set_meta("attachment", true)
 	model.add_child(flashlight)
@@ -104,6 +109,10 @@ func _ready() -> void:
 	_on_equipment_changed()
 	_refresh_held()
 	_last_pos = global_position
+
+
+func _on_settings_changed() -> void:
+	flashlight.shadow_enabled = Settings.graphics("shadows") >= 2
 
 
 func _exit_tree() -> void:
@@ -738,7 +747,7 @@ func toggle_flashlight() -> void:
 		Events.notify.emit("Vous n'avez pas de lampe torche", "warn")
 		return
 	flashlight_on = not flashlight_on
-	flashlight.light_energy = 2.6 if flashlight_on else 0.0
+	flashlight.visible = flashlight_on
 	Audio.play("click", -6.0)
 
 

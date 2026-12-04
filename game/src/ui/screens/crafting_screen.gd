@@ -12,6 +12,8 @@ var _category := ""
 var _only_craftable := false
 var _selected := ""
 var _list: VBoxContainer
+## Ligne de chaque recette : {button, icon, name, sub}.
+var _rows: Dictionary = {}
 var _detail: VBoxContainer
 var _queue: VBoxContainer
 var _stations_label: Label
@@ -105,8 +107,8 @@ func on_open() -> void:
 	_stations_label.text = ", ".join(names) if not names.is_empty() else "Aucune. Approchez-vous d'un établi, d'un feu de camp ou d'un fourneau pour débloquer plus de recettes."
 	_queue_size = -1
 	_rebuild_list()
-	if _selected == "" and _list.get_child_count() > 0:
-		_selected = str(_list.get_child(0).get_meta("recipe", ""))
+	if _selected == "":
+		_selected = _first_visible_recipe()
 	_show_detail()
 
 
@@ -128,24 +130,34 @@ func _recipe_visible(r: Dictionary) -> bool:
 	return true
 
 
+## Met à jour la liste. Les lignes sont créées une seule fois, puis seulement
+## actualisées (état, visibilité selon la catégorie) : l'ouverture reste instantanée.
 func _rebuild_list() -> void:
-	for c in _list.get_children():
-		c.queue_free()
+	if _rows.is_empty():
+		for id in Database.recipe_order:
+			var row := _recipe_row(Database.get_recipe(id))
+			_rows[id] = row
+			_list.add_child(row["button"])
 	for id in Database.recipe_order:
 		var r := Database.get_recipe(id)
-		if not _recipe_visible(r):
-			continue
-		_list.add_child(_recipe_row(r))
+		var row: Dictionary = _rows[id]
+		var shown := _recipe_visible(r)
+		(row["button"] as Button).visible = shown
+		if shown:
+			_update_row(row, r)
 
 
-func _recipe_row(r: Dictionary) -> Control:
+func _first_visible_recipe() -> String:
+	for c in _list.get_children():
+		if (c as Control).visible:
+			return str(c.get_meta("recipe", ""))
+	return ""
+
+
+func _recipe_row(r: Dictionary) -> Dictionary:
 	var id := str(r["id"])
-	var def := Database.get_item(str(r["result"]))
-	var reason := Game.craft_block_reason(id, _stations)
-	var locked := Game.player.progression.level < int(r.get("level", 1))
 	var b := Button.new()
 	b.toggle_mode = true
-	b.button_pressed = id == _selected
 	b.custom_minimum_size = Vector2(0, 58)
 	b.focus_mode = Control.FOCUS_NONE
 	b.set_meta("recipe", id)
@@ -162,21 +174,35 @@ func _recipe_row(r: Dictionary) -> Control:
 	hb.add_theme_constant_override("separation", 10)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(hb)
-	var icon := UITheme.icon_rect(UITheme.ui_icon("lock") if locked else def.get_icon(), 46)
-	icon.modulate = Color(1, 1, 1, 0.45) if reason != "" else Color.WHITE
+	var icon := UITheme.icon_rect(null, 46)
 	hb.add_child(icon)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", -4)
 	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(col)
-	var n := UITheme.label(def.name + (" x%d" % int(r.get("count", 1)) if int(r.get("count", 1)) > 1 else ""))
-	n.add_theme_color_override("font_color", UITheme.TEXT if reason == "" else UITheme.TEXT_DIM)
+	var n := UITheme.label("")
 	col.add_child(n)
-	var sub := UITheme.label("Niveau %d requis" % int(r.get("level", 1)) if locked else (reason if reason != "" else "Prêt à fabriquer"), "SmallLabel")
-	sub.add_theme_color_override("font_color", UITheme.BAD if locked else (UITheme.TEXT_DARK if reason != "" else UITheme.GOOD))
+	var sub := UITheme.label("", "SmallLabel")
 	col.add_child(sub)
-	return b
+	return {"button": b, "icon": icon, "name": n, "sub": sub}
+
+
+func _update_row(row: Dictionary, r: Dictionary) -> void:
+	var id := str(r["id"])
+	var def := Database.get_item(str(r["result"]))
+	var reason := Game.craft_block_reason(id, _stations)
+	var locked := Game.player.progression.level < int(r.get("level", 1))
+	(row["button"] as Button).set_pressed_no_signal(id == _selected)
+	var icon: TextureRect = row["icon"]
+	icon.texture = UITheme.ui_icon("lock") if locked else def.get_icon()
+	icon.modulate = Color(1, 1, 1, 0.45) if reason != "" else Color.WHITE
+	var n: Label = row["name"]
+	n.text = def.name + (" x%d" % int(r.get("count", 1)) if int(r.get("count", 1)) > 1 else "")
+	n.add_theme_color_override("font_color", UITheme.TEXT if reason == "" else UITheme.TEXT_DIM)
+	var sub: Label = row["sub"]
+	sub.text = "Niveau %d requis" % int(r.get("level", 1)) if locked else (reason if reason != "" else "Prêt à fabriquer")
+	sub.add_theme_color_override("font_color", UITheme.BAD if locked else (UITheme.TEXT_DARK if reason != "" else UITheme.GOOD))
 
 
 func _show_detail() -> void:

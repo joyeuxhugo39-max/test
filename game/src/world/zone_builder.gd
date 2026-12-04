@@ -545,29 +545,44 @@ func _scatter_decor() -> void:
 		match b:
 			"forest":
 				if roll < 0.35:
-					_prop("branches", p, rng.randf() * TAU, 0, false)
+					_decor("branches", p, rng.randf() * TAU)
 				elif roll < 0.6:
-					_prop("rubble", p, rng.randf() * TAU, 0, false, 0.8)
+					_decor("rubble", p, rng.randf() * TAU, 0, 0.8)
 				elif roll < 0.75:
 					_prop("stump", p, rng.randf() * TAU, rng.randi_range(0, 3), true)
 					zone.occupy(p, 0.4, true)
 				else:
-					_prop("fiber_plant", p, rng.randf() * TAU, 1, false, rng.randf_range(0.6, 1.0))
+					_decor("fiber_plant", p, rng.randf() * TAU, 1, rng.randf_range(0.6, 1.0))
 			"town", "industrial", "military":
 				if roll < 0.45:
-					_prop("rubble", p, rng.randf() * TAU, 0, false)
+					_decor("rubble", p, rng.randf() * TAU)
 				elif roll < 0.6:
-					_prop("pebbles", p, rng.randf() * TAU, 0, false)
+					_decor("pebbles", p, rng.randf() * TAU)
 				elif roll < 0.7 and b != "military":
 					_prop("barrel", p, rng.randf() * TAU)
 					zone.occupy(p, 0.5, true)
 				else:
-					_prop("fiber_plant", p, rng.randf() * TAU, 1, false, rng.randf_range(0.5, 0.9))
+					_decor("fiber_plant", p, rng.randf() * TAU, 1, rng.randf_range(0.5, 0.9))
 			_:
 				if roll < 0.5:
-					_prop("rubble", p, rng.randf() * TAU, 0, false)
+					_decor("rubble", p, rng.randf() * TAU)
 				else:
-					_prop("pebbles", p, rng.randf() * TAU, 0, false)
+					_decor("pebbles", p, rng.randf() * TAU)
+
+
+## Petits éléments de décor : effacés au-delà de la distance d'affichage des détails.
+func _decor(model: String, pos: Vector3, rot_y: float, variant: int = 0, scale: float = 1.0) -> void:
+	var n := _prop(model, pos, rot_y, variant, false, scale)
+	for c in n.get_children():
+		if c is GeometryInstance3D:
+			_limit_range(c)
+
+
+func _limit_range(g: GeometryInstance3D) -> void:
+	var r := Settings.detail_range()
+	if r > 0.0:
+		g.visibility_range_end = r
+		g.visibility_range_end_margin = 4.0
 
 
 ## Bordure : arbres (ou rochers / murs) décoratifs hors zone, murs invisibles.
@@ -689,6 +704,7 @@ func _build_grass() -> void:
 				mmi.multimesh = mm
 				mmi.material_override = Materials.grass()
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_limit_range(mmi)
 				zone.props.add_child(mmi)
 
 

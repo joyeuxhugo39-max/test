@@ -17,6 +17,10 @@ const KINDS := {
 
 static var _materials: Dictionary = {}
 static var _box_mesh: BoxMesh
+static var _scale_curve: Curve
+static var _ramps: Dictionary = {}
+static var _tracer_mesh: BoxMesh
+static var _splats: Dictionary = {}
 
 
 static func _material(color: Color, emissive: bool) -> StandardMaterial3D:
@@ -34,42 +38,73 @@ static func _material(color: Color, emissive: bool) -> StandardMaterial3D:
 	return _materials[key]
 
 
-static func burst(parent: Node, pos: Vector3, kind: String, amount: int = 12, direction: Vector3 = Vector3.UP) -> void:
+## Matériau commun des particules (couleur par particule) : deux variantes seulement,
+## donc deux shaders à compiler pour toutes les gerbes du jeu.
+static func particle_material(emissive: bool) -> StandardMaterial3D:
+	var key := "particles_%s" % emissive
+	if not _materials.has(key):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.roughness = 0.9
+		if emissive:
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_materials[key] = m
+	return _materials[key]
+
+
+## Palette d'une sorte de gerbe : chaque particule tire une des couleurs.
+static func _ramp(kind: String, colors: Array) -> Gradient:
+	if not _ramps.has(kind):
+		var g := Gradient.new()
+		g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+		var offsets := PackedFloat32Array()
+		var cols := PackedColorArray()
+		for i in colors.size():
+			offsets.append(float(i) / colors.size())
+			cols.append(colors[i])
+		g.offsets = offsets
+		g.colors = cols
+		_ramps[kind] = g
+	return _ramps[kind]
+
+
+## Gerbe de particules. `amount` est ajusté par le réglage « Particules ».
+static func burst(parent: Node, pos: Vector3, kind: String, amount: int = 12, direction: Vector3 = Vector3.UP) -> CPUParticles3D:
 	if parent == null or not parent.is_inside_tree():
-		return
+		return null
 	var k: Dictionary = KINDS.get(kind, KINDS["dust"])
 	if _box_mesh == null:
 		_box_mesh = BoxMesh.new()
 		_box_mesh.size = Vector3.ONE
-	var colors: Array = k["colors"]
-	var per := maxi(1, amount / colors.size())
-	for c in colors:
-		var p := CPUParticles3D.new()
-		p.one_shot = true
-		p.amount = per
-		p.lifetime = float(k["life"])
-		p.explosiveness = 0.92
-		p.direction = direction
-		p.spread = 55.0
-		p.initial_velocity_min = float(k["speed"]) * 0.5
-		p.initial_velocity_max = float(k["speed"])
-		p.gravity = Vector3(0, -float(k["gravity"]), 0)
-		p.angular_velocity_min = -360.0
-		p.angular_velocity_max = 360.0
-		p.scale_amount_min = float(k["size"]) * 0.6
-		p.scale_amount_max = float(k["size"]) * 1.3
-		p.mesh = _box_mesh
-		p.material_override = _material(c, k.get("emissive", false))
-		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var curve := Curve.new()
-		curve.add_point(Vector2(0, 1))
-		curve.add_point(Vector2(0.7, 0.8))
-		curve.add_point(Vector2(1, 0))
-		p.scale_amount_curve = curve
-		parent.add_child(p)
-		p.global_position = pos
-		p.emitting = true
-		p.finished.connect(p.queue_free)
+		_scale_curve = Curve.new()
+		_scale_curve.add_point(Vector2(0, 1))
+		_scale_curve.add_point(Vector2(0.7, 0.8))
+		_scale_curve.add_point(Vector2(1, 0))
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.amount = maxi(2, roundi(amount * Settings.particle_factor()))
+	p.lifetime = float(k["life"])
+	p.explosiveness = 0.92
+	p.direction = direction
+	p.spread = 55.0
+	p.initial_velocity_min = float(k["speed"]) * 0.5
+	p.initial_velocity_max = float(k["speed"])
+	p.gravity = Vector3(0, -float(k["gravity"]), 0)
+	p.angular_velocity_min = -360.0
+	p.angular_velocity_max = 360.0
+	p.scale_amount_min = float(k["size"]) * 0.6
+	p.scale_amount_max = float(k["size"]) * 1.3
+	p.scale_amount_curve = _scale_curve
+	p.color_initial_ramp = _ramp(kind, k["colors"])
+	p.mesh = _box_mesh
+	p.material_override = particle_material(k.get("emissive", false))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+	return p
 
 
 ## Texte flottant (dégâts, ressources gagnées) qui monte puis s'efface.
@@ -103,17 +138,19 @@ static func tracer(parent: Node, from: Vector3, to: Vector3) -> void:
 	var length := from.distance_to(to)
 	if length < 0.1:
 		return
+	if _tracer_mesh == null:
+		_tracer_mesh = BoxMesh.new()
+		_tracer_mesh.size = Vector3(0.025, 0.025, 1.0)
 	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.025, 0.025, length)
-	mi.mesh = mesh
+	mi.mesh = _tracer_mesh
 	mi.material_override = _material(Color("ffe0a0"), true)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	mi.global_position = (from + to) * 0.5
 	mi.look_at(to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
+	mi.scale = Vector3(1.0, 1.0, length)
 	var tw := mi.create_tween()
-	tw.tween_property(mi, "scale", Vector3(0.2, 0.2, 1.0), 0.07)
+	tw.tween_property(mi, "scale", Vector3(0.2, 0.2, length), 0.07)
 	tw.tween_callback(mi.queue_free)
 
 
@@ -139,16 +176,8 @@ static func blood_splat(parent: Node, pos: Vector3, color: Color = Color("3a0606
 	if parent == null or not parent.is_inside_tree():
 		return
 	var mi := MeshInstance3D.new()
-	var b := MeshBuilder.new(randi())
-	b.color_jitter = 0.0
-	for i in 5:
-		var c := Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3)) * size
-		var r := randf_range(0.12, 0.3) * size
-		for s in 7:
-			var a1 := TAU * s / 7.0
-			var a2 := TAU * (s + 1) / 7.0
-			b.tri(c, c + Vector3(cos(a2), 0, sin(a2)) * r, c + Vector3(cos(a1), 0, sin(a1)) * r, color, false)
-	mi.mesh = b.commit()
+	mi.mesh = _splat_mesh(color, randi() % 6)
+	mi.scale = Vector3(size, 1.0, size) / 0.8
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
@@ -165,10 +194,27 @@ static func blood_splat(parent: Node, pos: Vector3, color: Color = Color("3a0606
 	tw.tween_callback(mi.queue_free)
 
 
+## Formes de taches de sang (6 par couleur), générées une fois puis réutilisées.
+static func _splat_mesh(color: Color, variant: int) -> ArrayMesh:
+	var key := "%s_%d" % [color.to_html(), variant]
+	if not _splats.has(key):
+		var b := MeshBuilder.new(variant * 7919 + 13)
+		b.color_jitter = 0.0
+		for i in 5:
+			var c := Vector3(b.rng.randf_range(-0.3, 0.3), 0.0, b.rng.randf_range(-0.3, 0.3)) * 0.8
+			var r := b.rng.randf_range(0.12, 0.3) * 0.8
+			for s in 7:
+				var a1 := TAU * s / 7.0
+				var a2 := TAU * (s + 1) / 7.0
+				b.tri(c, c + Vector3(cos(a2), 0, sin(a2)) * r, c + Vector3(cos(a1), 0, sin(a1)) * r, color, false)
+		_splats[key] = b.commit()
+	return _splats[key]
+
+
 ## Flammes animées (particules) pour feux de camp et fourneaux.
 static func make_fire(size: float = 1.0) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
-	p.amount = 26
+	p.amount = maxi(8, roundi(26 * Settings.particle_factor()))
 	p.lifetime = 0.75
 	p.preprocess = 1.0
 	p.local_coords = true

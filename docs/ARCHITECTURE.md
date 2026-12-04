@@ -253,5 +253,20 @@ Ryzen 5 3600), dans le navigateur.
   identique quelle que soit la vitesse d'affichage. Lancement : *Paramètres > Graphismes*, argument
   `--benchmark` (avec `--quit` pour quitter à la fin), ou `?benchmark` dans l'adresse Web.
   `SaveSystem.disabled` empêche toute écriture pendant le banc d'essai.
+- **Préchauffage des shaders** (`ShaderWarmup`, `src/render/shader_warmup.gd`) : à chaque
+  chargement de zone, pendant l'écran noir. Le rendu Compatibilité compile une variante de shader la
+  première fois qu'un objet est éclairé par une lampe ponctuelle, un projecteur ou une lampe à
+  ombres, ou qu'un effet apparaît ; dans le navigateur, chaque compilation peut figer l'image. Le
+  préchauffage place sous le sol, au pied du joueur, un petit objet par shader utilisé dans la scène
+  (distinguant les objets instanciés), affiche un exemplaire de chaque effet, puis applique chaque
+  combinaison de lumières pendant deux images.
+- **Lumières éteintes = masquées** (`visible = false`) : une lampe à énergie nulle mais visible
+  coûte quand même son ombre et une passe de rendu par objet éclairé. C'était le cas de la lampe
+  torche, en permanence.
+- **Effets** : une gerbe de particules = un seul nœud (couleurs tirées d'une palette par
+  particule), deux matériaux partagés pour toutes les gerbes ; traçantes et taches de sang
+  réutilisent leurs maillages. Le réglage « Particules » ajuste le nombre de particules.
+- **Écrans** : le fond de la carte est calculé une fois par session pendant le chargement ; les
+  lignes de recettes de l'écran de fabrication sont créées une fois, puis seulement actualisées.
 - Mesure du coût CPU seul, sans carte graphique : `godot --headless --fixed-fps 60 --path game --
   --benchmark --quit` (un pas de physique par image, rendu factice).

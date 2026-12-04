@@ -86,7 +86,7 @@ func _build_backdrop() -> void:
 	_fire_light.light_color = Color("ff9a48")
 	_fire_light.omni_range = 9.0
 	_fire_light.light_energy = 2.4
-	_fire_light.shadow_enabled = true
+	_fire_light.shadow_enabled = Settings.graphics("shadows") >= 2
 	_fire_light.position = _center + Vector3(0, 0.8, 0)
 	add_child(_fire_light)
 	var flames := Effects.make_fire(1.1)
