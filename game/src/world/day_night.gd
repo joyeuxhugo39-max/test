@@ -134,6 +134,10 @@ func apply_quality() -> void:
 	var vp := get_viewport()
 	# Le rendu Compatibilité (WebGL 2) ne propose que le MSAA.
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(aa, 0, 2)]
+	# Niveaux de détail des personnages (SkinnedRig) : écart toléré, en pixels, avant de
+	# passer à un maillage plus simple. Mesuré en rendu logiciel (640x360, 16 infectés) :
+	# 30 ms par image au seuil 1, 24 ms à 3, 19 ms à 8.
+	vp.mesh_lod_threshold = [6.0, 3.5, 2.0, 1.0][clampi(Settings.graphics("view_distance"), 0, 3)]
 	var tex := Settings.graphics("textures")
 	# Textures des sols et des objets : relief (normales, rugosité) à partir de « Moyenne »,
 	# filtrage anisotrope en « Haute ».

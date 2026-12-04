@@ -131,8 +131,6 @@ func _ready() -> void:
 		model.action_finished.connect(_on_action_finished)
 		model.action_started.connect(func(action: String, duration: float) -> void:
 			Net.sync.enemy_action(self, action, duration))
-	if def.get("helmet", false) and model is HumanoidModel:
-		(model as HumanoidModel).set_equipment("military_helmet", "military_vest", "", "")
 	_build_overlay(s)
 	if not puppet:
 		Events.noise_emitted.connect(_on_noise)
@@ -146,29 +144,55 @@ func _ready() -> void:
 
 
 func _make_model() -> Node3D:
-	var s := float(def.get("scale", 1.0))
-	if is_wolf:
+	return make_model(def, _rng)
+
+
+## Modèle d'un ennemi d'après sa définition (apparence, carrure, équipement).
+static func make_model(d: Dictionary, rng: RandomNumberGenerator) -> Node3D:
+	var s := float(d.get("scale", 1.0))
+	var kind := str(d.get("model", ""))
+	var beh := str(d.get("behavior", ""))
+	if kind == "wolf":
 		var w := WolfModel.new()
-		w.fur_color = Color(str(def.get("fur", "4a4740")))
+		w.fur_color = Color(str(d.get("fur", "4a4740")))
 		w.scale = Vector3.ONE * s
 		return w
 	var h := HumanoidModel.new()
-	h.style = HumanoidModel.Style.ZOMBIE if is_zombie else HumanoidModel.Style.HUMAN
-	h.skin_color = Color(str(def.get("skin", "c09a7a")))
-	h.shirt_color = Color(str(def.get("shirt", "4d5243")))
-	h.pants_color = Color(str(def.get("pants", "3a4a5e")))
-	if is_zombie:
+	h.style = HumanoidModel.Style.ZOMBIE if kind == "zombie" else HumanoidModel.Style.HUMAN
+	h.skin_color = Color(str(d.get("skin", "c09a7a")))
+	h.shirt_color = Color(str(d.get("shirt", "4d5243")))
+	h.pants_color = Color(str(d.get("pants", "3a4a5e")))
+	if kind == "zombie":
 		h.hair_color = h.skin_color.darkened(0.55)
 		h.boots_color = Color("2a2622")
-		h.hunch = 16.0 if behavior != "screamer" else 6.0
-		h.limp = _rng.randf_range(0.0, 0.7) if behavior == "" else 0.0
-		h.bulk = 1.3 if behavior == "brute" else (1.45 if behavior == "bloater" else 1.0)
+		h.hunch = 16.0 if beh != "screamer" else 6.0
+		h.limp = rng.randf_range(0.0, 0.7) if beh == "" else 0.0
+		h.bulk = 1.3 if beh == "brute" else (1.45 if beh == "bloater" else 1.0)
 	else:
 		h.hair_color = Color("221a14")
 		h.boots_color = Color("1e1a16")
-		h.set_held_item(str(def.get("weapon", "")))
+		h.set_held_item(str(d.get("weapon", "")))
+	# Avant l'entrée dans l'arbre : le modèle est construit une seule fois, équipement compris.
+	if d.get("helmet", false):
+		h.set_equipment("military_helmet", "military_vest", "", "")
 	h.scale = Vector3.ONE * s
 	return h
+
+
+static var _models_ready := false
+
+
+## Construit d'avance le maillage de chaque type d'ennemi (une fois par session, pendant
+## le chargement de la première zone) : une apparition en cours de partie ne fige plus l'image.
+static func prebuild_models() -> void:
+	if _models_ready:
+		return
+	_models_ready = true
+	var rng := RandomNumberGenerator.new()
+	for id in Database.enemies:
+		var m := make_model(Database.get_enemy(id), rng)
+		m.call("build")
+		m.free()
 
 
 # --- Interface utilisée par le joueur et le monde ----------------------------------------

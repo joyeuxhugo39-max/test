@@ -285,53 +285,68 @@ func loft(rings: Array, segments: int, cap_start: float = -1.0, cap_end: float =
 				nv = around.cross(along).normalized()
 			row.append(nv)
 		nrm.append(row)
+	# Attributs calculés une fois par sommet de la grille (couleur, os, repère final),
+	# puis réutilisés par les six triangles qui le partagent. Os et poids : par anneau.
+	var alpha := 1.0 - float(layer) / 16.0
+	var P := PackedVector3Array()
+	var N := PackedVector3Array()
+	var COL := PackedColorArray()
+	var BI: Array = []
+	var BW: Array = []
+	for i in m:
+		var ring: Dictionary = all[i][5]
+		var cv: Variant = ring["col"]
+		var is_fn := cv is Callable
+		for j in segments:
+			var p: Vector3 = pts[i][j]
+			var col: Color = (cv as Callable).call(p) if is_fn else (cv as Color)
+			col.a = alpha
+			COL.append(col)
+			P.append(_xform * p)
+			N.append((_xform.basis * (nrm[i][j] as Vector3)).normalized())
+		var bi := PackedInt32Array([0, 0, 0, 0])
+		var bw := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+		var bones: Array = ring["bones"]
+		var weights: Array = ring["weights"]
+		var total := 0.0
+		for k in mini(bones.size(), 4):
+			bi[k] = int(bones[k])
+			bw[k] = float(weights[k])
+			total += bw[k]
+		for k in 4:
+			bw[k] /= maxf(total, 0.0001)
+		for j in segments:
+			BI.append(bi)
+			BW.append(bw)
 	for i in m - 1:
 		for j in segments:
 			var j1 := (j + 1) % segments
-			_loft_tri(all, pts, nrm, [i, j], [i, j1], [i + 1, j1])
-			_loft_tri(all, pts, nrm, [i, j], [i + 1, j1], [i + 1, j])
+			var a := i * segments + j
+			var b := i * segments + j1
+			var c := (i + 1) * segments + j1
+			var d := (i + 1) * segments + j
+			_loft_tri(P, N, COL, BI, BW, a, b, c)
+			_loft_tri(P, N, COL, BI, BW, a, c, d)
 	# Les primitives suivantes reprennent l'os unique courant.
 	if _bone >= 0:
 		set_bone(_bone)
 
 
-func _loft_tri(all: Array, pts: Array, nrm: Array, ka: Array, kb: Array, kc: Array) -> void:
-	var a: Vector3 = pts[ka[0]][ka[1]]
-	var b: Vector3 = pts[kb[0]][kb[1]]
-	var c: Vector3 = pts[kc[0]][kc[1]]
-	var g := (b - a).cross(c - a)
+func _loft_tri(P: PackedVector3Array, N: PackedVector3Array, COL: PackedColorArray, BI: Array, BW: Array, a: int, b: int, c: int) -> void:
+	var g := (P[b] - P[a]).cross(P[c] - P[a])
 	if g.length_squared() < 1e-14:
 		return
-	var navg: Vector3 = (nrm[ka[0]][ka[1]] as Vector3) + (nrm[kb[0]][kb[1]] as Vector3) + (nrm[kc[0]][kc[1]] as Vector3)
-	if g.dot(navg) < 0.0:
-		var t := kb
-		kb = kc
-		kc = t
+	if g.dot(N[a] + N[b] + N[c]) < 0.0:
+		var t := b
+		b = c
+		c = t
 	# Godot : faces avant dans le sens horaire (voir tri()).
-	for k in [ka, kc, kb]:
-		_skin_vertex(pts[k[0]][k[1]], nrm[k[0]][k[1]], all[k[0]][5])
-
-
-func _skin_vertex(p: Vector3, n: Vector3, ring: Dictionary) -> void:
-	var cv: Variant = ring["col"]
-	var col: Color = (cv as Callable).call(p) if cv is Callable else (cv as Color)
-	col.a = 1.0 - float(layer) / 16.0
-	st.set_color(col)
-	st.set_normal((_xform.basis * n).normalized())
-	var bi := PackedInt32Array([0, 0, 0, 0])
-	var bw := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
-	var bones: Array = ring["bones"]
-	var weights: Array = ring["weights"]
-	var total := 0.0
-	for k in mini(bones.size(), 4):
-		bi[k] = int(bones[k])
-		bw[k] = float(weights[k])
-		total += bw[k]
-	for k in 4:
-		bw[k] /= maxf(total, 0.0001)
-	st.set_bones(bi)
-	st.set_weights(bw)
-	st.add_vertex(_xform * p)
+	for k in [a, c, b]:
+		st.set_color(COL[k])
+		st.set_normal(N[k])
+		st.set_bones(BI[k])
+		st.set_weights(BW[k])
+		st.add_vertex(P[k])
 
 
 func commit() -> ArrayMesh:

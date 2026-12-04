@@ -104,6 +104,7 @@ func load_zone(zone_id: String, at: Variant = null) -> void:
 		zone.queue_free()
 		zone = null
 	Game.refresh_zone_if_needed(zone_id)
+	Enemy.prebuild_models()
 	zone = ZoneBuilder.build(zone_id)
 	add_child(zone)
 	player.zone = zone

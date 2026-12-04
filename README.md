@@ -75,7 +75,7 @@ réglage peut aussi être changé séparément (le préréglage affiche alors «
 | Réglage | Effet |
 |---|---|
 | Ombres | Désactivées à hautes : portée, finesse et nombre de cascades des ombres du soleil ; ombres des lampes au niveau « Hautes ». |
-| Distance d'affichage | Portée des ombres, et distance à laquelle l'herbe et les petits débris s'effacent quand la caméra est éloignée (appliquée au prochain chargement de zone). |
+| Distance d'affichage | Portée des ombres, et distance à laquelle l'herbe et les petits débris s'effacent quand la caméra est éloignée (appliquée au prochain chargement de zone). Finesse des personnages vus de loin (niveaux de détail). |
 | Densité de la végétation | Quantité d'herbe et de petites plantes (appliquée au prochain chargement de zone). |
 | Effets visuels | Halo lumineux (glow) ; à partir de « Élevés », lumière ambiante venue du ciel (plus claire d'en haut, renvoyée par le sol d'en bas) et reflets des métaux. |
 | Particules | Nombre de particules des impacts, du sang, de la fumée et des étincelles. |

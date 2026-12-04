@@ -66,7 +66,15 @@ func finish(cache_key: String, material: Material, jitter: float) -> MeshInstanc
 		b.reset_transform()
 		# Sommets partagés (corps lissé) : indexation, 3 à 5 fois moins de sommets à animer.
 		b.st.index()
-		mesh = b.commit()
+		# Niveaux de détail : vu de loin (caméra plongeante), le personnage est dessiné avec
+		# bien moins de triangles ; le moteur choisit selon sa taille à l'écran.
+		var im := ImporterMesh.new()
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, b.st.commit_to_arrays())
+		var rest: Array = []
+		for i in skeleton.get_bone_count():
+			rest.append(skeleton.get_bone_global_rest(i))
+		im.generate_lods(25.0, 60.0, rest)
+		mesh = im.get_mesh()
 		if cache_key != "":
 			if _mesh_cache.size() >= CACHE_LIMIT:
 				_mesh_cache.clear()

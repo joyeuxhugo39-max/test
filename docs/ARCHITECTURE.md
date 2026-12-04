@@ -286,8 +286,8 @@ Ryzen 5 3600), dans le navigateur.
 - **Réglages graphiques** (`Settings.GRAPHICS_OPTIONS`, `Settings.PRESETS`) : préréglages Faible,
   Moyen, Élevé, Ultra et réglages indépendants. `Settings.apply_preset()` et
   `Settings.set_graphics()` tiennent le préréglage à jour (« Personnalisé » si aucun ne correspond).
-  `DayNight.apply_quality()` applique ombres, halo, ciel d'ambiance, anticrénelage et détail des
-  textures ;
+  `DayNight.apply_quality()` applique ombres, halo, ciel d'ambiance, anticrénelage, détail des
+  textures et niveaux de détail des personnages ;
   `Settings.vegetation_factor()`, `view_distance_factor()` et `particle_factor()` servent aux
   générateurs de zone et aux effets.
 - **Mesure** (`Perf`) : un nœud de début (priorité minimale) et un nœud de fin (priorité maximale)
@@ -306,6 +306,14 @@ Ryzen 5 3600), dans le navigateur.
   préchauffage place sous le sol, au pied du joueur, un petit objet par shader utilisé dans la scène
   (distinguant les objets instanciés), affiche un exemplaire de chaque effet, puis applique chaque
   combinaison de lumières pendant deux images.
+- **Personnages** : environ 780 sommets et 1 340 triangles par humanoïde. `SkinnedRig` génère quatre
+  niveaux de détail (`ImporterMesh.generate_lods`, avec les os au repos) ; le seuil
+  `mesh_lod_threshold` suit la distance d'affichage (6 px en « Courte », 1 px en « Très longue »).
+  En rendu logiciel, le nombre de triangles compte plus que celui des sommets : les détails du
+  visage et des vêtements sont des plaques de deux triangles, pas des boîtes. Construction d'un
+  personnage : 10 à 13 ms, une fois par apparence (cache) ; `Enemy.prebuild_models()` construit
+  ceux de tous les types d'ennemis au premier chargement de zone, pour qu'une apparition en cours
+  de partie ne fige pas l'image.
 - **Lumières éteintes = masquées** (`visible = false`) : une lampe à énergie nulle mais visible
   coûte quand même son ombre et une passe de rendu par objet éclairé. C'était le cas de la lampe
   torche, en permanence.

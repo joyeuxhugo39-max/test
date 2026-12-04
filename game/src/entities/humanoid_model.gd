@@ -345,23 +345,35 @@ func _build_torso(b: MeshBuilder, bn: Dictionary) -> void:
 		_ring(Vector3(0, 1.6, 0.005), 0.05 * bulk, 0.052 * bulk, skin, [Hd]),
 	]
 	b.layer = MAT_CLOTH
-	b.loft(rings.slice(0, 13), 12, 0.35, -1.0)
+	b.loft(rings.slice(0, 13), 12)
 	b.layer = MAT_SKIN
-	b.loft(rings.slice(12, 16), 10)
+	b.loft(rings.slice(12, 16), 8)
 	# Boucle de ceinture, poches de poitrine.
 	b.set_bone(H)
 	b.layer = MAT_METAL
 	var t := _torso_at(0.985)
-	b.box(Vector3(0, 0.985, t[2] - t[1] - 0.008), Vector3(0.05, 0.034, 0.012), Color("8a8270"))
+	_plate(b, Vector3(0, 0.985, t[2] - t[1] - 0.009), Vector2(0.024, 0.016), Color("8a8270"))
 	b.set_bone(S)
 	b.layer = MAT_CLOTH
 	t = _torso_at(1.33)
 	for sx in [-1.0, 1.0]:
 		var px: float = 0.085 * bulk * sx
 		var zf: float = t[2] - t[1] * sqrt(maxf(0.0, 1.0 - pow(px / t[0], 2.0)))
-		b.box(Vector3(px, 1.33, zf - 0.002), Vector3(0.07, 0.075, 0.01), shirt_color.darkened(0.12))
-		b.box(Vector3(px, 1.365, zf - 0.006), Vector3(0.074, 0.018, 0.012), shirt_color.darkened(0.2))
+		var yaw: float = -0.3 * sx
+		_plate(b, Vector3(px, 1.33, zf - 0.004), Vector2(0.034, 0.036), shirt_color.darkened(0.12), yaw)
+		_plate(b, Vector3(px, 1.362, zf - 0.006), Vector2(0.036, 0.01), shirt_color.darkened(0.22), yaw)
 	b.layer = MAT_CLOTH
+
+
+## Plaque (deux triangles) tournée vers l'avant (-Z), pivotée de `yaw` puis inclinée de
+## `roll` : détails du visage et des vêtements, bien moins coûteux qu'une boîte.
+func _plate(b: MeshBuilder, center: Vector3, half: Vector2, col: Color, yaw: float = 0.0, roll: float = 0.0) -> void:
+	var basis := Basis.from_euler(Vector3(0, yaw, roll))
+	var a := center + basis * Vector3(-half.x, -half.y, 0)
+	var bb := center + basis * Vector3(half.x, -half.y, 0)
+	var c := center + basis * Vector3(half.x, half.y, 0)
+	var d := center + basis * Vector3(-half.x, half.y, 0)
+	b.quad(a, d, c, bb, col)
 
 
 func _build_head(b: MeshBuilder, bn: Dictionary) -> void:
@@ -394,14 +406,15 @@ func _build_head(b: MeshBuilder, bn: Dictionary) -> void:
 	var eye := Color(1, 0, 0) if zombie else Color("1a1512")
 	var brow := hair_color.darkened(0.1)
 	for sx in [-1.0, 1.0]:
+		var yaw: float = -0.32 * sx
 		b.layer = MAT_SKIN
-		b.box(Vector3(0.033 * sx, 1.733, -0.091), Vector3(0.024, 0.014, 0.008), Color("e8e0d4") if not zombie else Color("c8c0a0"))
+		_plate(b, Vector3(0.033 * sx, 1.733, -0.0915), Vector2(0.012, 0.0068), Color("e8e0d4") if not zombie else Color("c8c0a0"), yaw)
 		b.layer = MAT_METAL
-		b.box(Vector3(0.033 * sx, 1.733, -0.0955), Vector3(0.012, 0.012, 0.004), eye)
+		_plate(b, Vector3(0.0335 * sx, 1.733, -0.0928), Vector2(0.0058, 0.0058), eye, yaw)
 		b.layer = MAT_HAIR
-		b.box(Vector3(0.034 * sx, 1.755, -0.095), Vector3(0.032, 0.008, 0.01), brow, Vector3(0, 0, -0.12 * sx))
+		_plate(b, Vector3(0.034 * sx, 1.754, -0.0935), Vector2(0.016, 0.0042), brow, yaw, -0.12 * sx)
 		b.layer = MAT_SKIN
-		b.box(Vector3(0.084 * sx, 1.715, 0.004), Vector3(0.016, 0.042, 0.03), skin_color.darkened(0.06))
+		_plate(b, Vector3(0.0855 * sx, 1.715, 0.004), Vector2(0.015, 0.021), skin_color.darkened(0.08), -PI * 0.5 * sx)
 	b.layer = MAT_SKIN
 	var nose := skin_color.darkened(0.04)
 	var top := Vector3(0, 1.728, -0.098)
@@ -412,7 +425,7 @@ func _build_head(b: MeshBuilder, bn: Dictionary) -> void:
 	b.tri(top, br, tip, nose)
 	b.tri(bl, tip, br, nose.darkened(0.15))
 	var mouth := Color("3a1a16") if zombie else skin_color.darkened(0.35)
-	b.box(Vector3(0, 1.657, -0.089), Vector3(0.036 if not zombie else 0.044, 0.008 if not zombie else 0.016, 0.008), mouth)
+	_plate(b, Vector3(0, 1.657, -0.1015), Vector2(0.017 if not zombie else 0.022, 0.0035 if not zombie else 0.008), mouth)
 	b.layer = MAT_CLOTH
 
 
@@ -439,7 +452,6 @@ func _build_arm(b: MeshBuilder, bn: Dictionary, side: int) -> void:
 		_ring(Vector3(x, 1.32, 0), 0.056 * aw, 0.06 * aw, arm_col, [Sh]),
 		_ring(Vector3(x, 1.23, 0), 0.05 * aw, 0.053 * aw, arm_col, [Sh]),
 		_ring(Vector3(x, 1.135, 0), 0.054 * aw, 0.056 * aw, arm_col, [Sh, El], [0.55, 0.45]),
-		_ring(Vector3(x, 1.124, 0), 0.054 * aw, 0.056 * aw, arm_col, [Sh, El], [0.5, 0.5]),
 		_ring(Vector3(x, 1.12, 0), 0.044 * aw, 0.046 * aw, arm_col, [Sh, El], [0.45, 0.55]),
 		_ring(Vector3(x, 1.06, -0.004), 0.046 * aw, 0.048 * aw, arm_col, [El]),
 		_ring(Vector3(x, 0.98, 0), 0.04 * aw, 0.042 * aw, arm_col, [El]),
@@ -449,7 +461,7 @@ func _build_arm(b: MeshBuilder, bn: Dictionary, side: int) -> void:
 		_ring(Vector3(x, 0.81, -0.004), 0.038, 0.047, skin, [Hn]),
 	]
 	b.layer = MAT_CLOTH
-	b.loft(rings, 8, 0.5, 0.7)
+	b.loft(rings, 6, 0.5, 0.7)
 
 
 func _build_leg(b: MeshBuilder, bn: Dictionary, side: int) -> void:
@@ -480,7 +492,7 @@ func _build_leg(b: MeshBuilder, bn: Dictionary, side: int) -> void:
 		_ring(Vector3(x, 0.205, 0.002), 0.05 * w, 0.054 * w, leg_col, [Kn]),
 	]
 	b.layer = MAT_CLOTH
-	b.loft(rings, 8, 0.8, -1.0)
+	b.loft(rings, 7)
 	# Botte : tige, puis pied allongé vers l'avant (sur l'os du genou : pas de cheville).
 	var shaft := [
 		_ring(Vector3(x, 0.215, 0.002), 0.058 * w, 0.062 * w, boot, [Kn]),
@@ -488,18 +500,17 @@ func _build_leg(b: MeshBuilder, bn: Dictionary, side: int) -> void:
 		_ring(Vector3(x, 0.08, 0.008), 0.05 * w, 0.056 * w, boot, [Kn]),
 	]
 	b.layer = MAT_LEATHER
-	b.loft(shaft, 8, -1.0, 0.4)
+	b.loft(shaft, 7)
 	var sole := boots_color.darkened(0.45)
 	var foot_col := func(p: Vector3) -> Color:
 		return sole if p.y < 0.024 else boot.call(p)
 	var foot := [
-		_ring(Vector3(x, 0.058, 0.07), 0.046 * w, 0.048, foot_col, [Kn]),
-		_ring(Vector3(x, 0.058, 0.03), 0.052 * w, 0.056, foot_col, [Kn]),
-		_ring(Vector3(x, 0.048, -0.04), 0.054 * w, 0.046, foot_col, [Kn]),
+		_ring(Vector3(x, 0.058, 0.06), 0.048 * w, 0.052, foot_col, [Kn]),
+		_ring(Vector3(x, 0.05, -0.02), 0.054 * w, 0.05, foot_col, [Kn]),
 		_ring(Vector3(x, 0.038, -0.11), 0.051 * w, 0.036, foot_col, [Kn]),
 		_ring(Vector3(x, 0.032, -0.15), 0.043 * w, 0.028, foot_col, [Kn]),
 	]
-	b.loft(foot, 8, 0.6, 0.7, Vector3.UP)
+	b.loft(foot, 6, 0.6, 0.7, Vector3.UP)
 	b.layer = MAT_CLOTH
 
 

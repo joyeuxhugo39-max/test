@@ -14,6 +14,9 @@ global uniform float character_rim;
 
 varying vec3 local_pos;
 
+const float MAT_ROUGH[5] = float[5](0.8, 0.58, 0.5, 0.38, 0.6);
+const float MAT_SPEC[5] = float[5](0.3, 0.38, 0.4, 0.5, 0.45);
+
 float hash(vec3 p) {
 	p = fract(p * 0.3183099 + 0.1);
 	p *= 17.0;
@@ -37,24 +40,11 @@ void fragment() {
 	// Les sommets « yeux » ont une couleur pure rouge saturée : on les fait briller.
 	float is_eye = step(0.9, COLOR.r) * step(COLOR.g, 0.1) * step(COLOR.b, 0.1);
 	// Matériau codé dans l'alpha des couleurs de sommet (HumanoidModel.MAT_*) :
-	// 0 tissu, 1 peau, 2 cuir, 3 métal, 4 cheveux.
-	float mat_id = floor((1.0 - COLOR.a) * 16.0 + 0.5);
-	float rough = roughness_value;
-	float spec = 0.3;
-	float metal = 0.0;
-	if (mat_id > 0.5 && mat_id < 1.5) {
-		rough = 0.58;
-		spec = 0.38;
-	} else if (mat_id > 1.5 && mat_id < 2.5) {
-		rough = 0.5;
-		spec = 0.4;
-	} else if (mat_id > 2.5 && mat_id < 3.5) {
-		rough = 0.38;
-		metal = 0.55;
-	} else if (mat_id > 3.5) {
-		rough = 0.6;
-		spec = 0.45;
-	}
+	// 0 tissu, 1 peau, 2 cuir, 3 métal, 4 cheveux. Tables plutôt que branches.
+	int mat_id = clamp(int(floor((1.0 - COLOR.a) * 16.0 + 0.5)), 0, 4);
+	float rough = mat_id == 0 ? roughness_value : MAT_ROUGH[mat_id];
+	float spec = MAT_SPEC[mat_id];
+	float metal = mat_id == 3 ? 0.55 : 0.0;
 	ALBEDO = mix(col, flash_color.rgb, flash * 0.55);
 	ROUGHNESS = rough;
 	SPECULAR = spec;
