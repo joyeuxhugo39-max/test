@@ -82,6 +82,7 @@ func _build_theme() -> Theme:
 	t.set_constant("line_spacing", "Label", 0)
 
 	_add_label_variant(t, "TitleLabel", font_title, 64, TEXT)
+	_add_label_variant(t, "ScreenTitleLabel", font_title, 38, TEXT)
 	_add_label_variant(t, "HeaderLabel", font_bold, 30, TEXT)
 	_add_label_variant(t, "SubHeaderLabel", font_semibold, 24, ACCENT)
 	_add_label_variant(t, "SmallLabel", font_regular, 18, TEXT_DIM)
@@ -289,3 +290,25 @@ func separator() -> Control:
 
 func color_hex(c: Color) -> String:
 	return c.to_html(false)
+
+
+var _ui_icons: Dictionary = {}
+
+
+## Icône d'interface (assets/ui/<nom>.svg), mise en cache.
+func ui_icon(icon_name: String) -> Texture2D:
+	if not _ui_icons.has(icon_name):
+		var path := "res://assets/ui/%s.svg" % icon_name
+		_ui_icons[icon_name] = load(path) if ResourceLoader.exists(path) else null
+	return _ui_icons[icon_name]
+
+
+## Petite icône carrée prête à insérer dans un conteneur.
+func icon_rect(tex: Texture2D, px: float) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = tex
+	r.custom_minimum_size = Vector2(px, px)
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r

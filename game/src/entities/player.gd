@@ -35,6 +35,8 @@ var aiming := false
 var focus: Interactable = null
 ## Vrai quand un écran d'interface est ouvert : les commandes de jeu sont ignorées.
 var input_blocked := false
+## Mode construction : le clic gauche place un élément au lieu d'attaquer.
+var build_mode := false
 
 var _attack_cd := 0.0
 var _invulnerable := 0.0
@@ -236,7 +238,7 @@ func _physics_process(delta: float) -> void:
 
 	# Interaction maintenue (récolte continue) et attaque maintenue
 	if not input_blocked:
-		if Input.is_action_pressed("attack") and state == State.FREE and _attack_cd <= 0.0:
+		if Input.is_action_pressed("attack") and state == State.FREE and _attack_cd <= 0.0 and not build_mode:
 			attack()
 
 	_focus_timer -= delta

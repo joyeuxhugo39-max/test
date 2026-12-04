@@ -354,6 +354,11 @@ func play_action(action: String, duration: float) -> void:
 	_impact_sent = false
 
 
+## Instant (0-1) où une action porte son coup.
+func impact_fraction(action: String) -> float:
+	return float(ACTIONS.get(action, {}).get("impact", 0.5))
+
+
 func stop_action() -> void:
 	if _action != "":
 		var a := _action

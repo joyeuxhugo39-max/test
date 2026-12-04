@@ -58,10 +58,10 @@
 	},
 	"bandit_gunner": {
 		"name": "Pillard armé", "model": "human", "description": "Garde ses distances et tire au pistolet. Recharge parfois : c'est le moment de charger.",
-		"hp": 80, "walk_speed": 1.6, "run_speed": 4.2, "damage": 12, "attack_range": 15.0, "attack_cooldown": 0.85,
+		"hp": 80, "walk_speed": 1.6, "run_speed": 4.2, "damage": 12, "attack_range": 11.5, "attack_cooldown": 0.85,
 		"windup": 0.25, "sight": 20.0, "fov": 140.0, "hearing": 1.2, "poise": 1, "armor": 0.1,
 		"bleed_chance": 0.2, "infection_chance": 0.0, "xp": 45, "loot": "bandit_gunner",
 		"skin": "9a7458", "shirt": "4a4a3a", "pants": "35302a", "scale": 1.0, "weapon": "pistol", "behavior": "gunner",
-		"ranged": {"preferred": 9.0, "mag": 8, "reload": 2.4, "spread": 6.0}
+		"ranged": {"preferred": 7.0, "mag": 8, "reload": 2.4, "spread": 6.0}
 	}
 }

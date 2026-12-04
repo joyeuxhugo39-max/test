@@ -245,13 +245,17 @@ func handle_player_death(death_position: Vector3) -> void:
 		return
 	var items := player.inventory.to_array().filter(func(e: Dictionary) -> bool: return not e.is_empty())
 	if not items.is_empty():
-		var st := zone_state(current_zone)
-		st["bags"].append({
-			"pos": [death_position.x, 0.0, death_position.z],
-			"items": items,
-			"time": world_minutes,
-			"death": true,
-		})
+		if world and world.zone and world.zone.zone_id == current_zone:
+			# Zone chargée : le sac est posé tout de suite (l'état de la zone sera
+			# ensuite recopié depuis les sacs présents).
+			world.spawn_bag(death_position, items, true)
+		else:
+			zone_state(current_zone)["bags"].append({
+				"pos": [death_position.x, 0.0, death_position.z],
+				"items": items,
+				"time": world_minutes,
+				"death": true,
+			})
 	player.inventory.clear()
 	player.active_slot = -1
 

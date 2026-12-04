@@ -151,6 +151,7 @@ static func blood_splat(parent: Node, pos: Vector3, color: Color = Color("3a0606
 	mi.mesh = b.commit()
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
 	m.roughness = 0.3
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = Color(1, 1, 1, 0.85)

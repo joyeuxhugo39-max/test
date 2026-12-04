@@ -12,7 +12,8 @@ var player: Player
 var camera_rig: CameraRig
 var day_night: DayNight
 var screen_fx: ColorRect
-var ui: CanvasLayer
+var ui: GameUI
+var build_controller: BuildController
 var _fx_layer: CanvasLayer
 var _damage_flash := 0.0
 var _transitioning := false
@@ -45,10 +46,14 @@ func _ready() -> void:
 	screen_fx.material = mat
 	_fx_layer.add_child(screen_fx)
 
-	if ResourceLoader.exists("res://src/ui/game_ui.gd"):
-		ui = load("res://src/ui/game_ui.gd").new()
-		ui.name = "GameUI"
-		add_child(ui)
+	ui = GameUI.new()
+	ui.name = "GameUI"
+	add_child(ui)
+	ui.bind_world(self)
+	# Ajouté après l'interface : reçoit les entrées en premier (Échap, clics).
+	build_controller = BuildController.new()
+	build_controller.name = "BuildController"
+	add_child(build_controller)
 
 	Events.player_damaged.connect(_on_player_damaged)
 	Events.player_died.connect(_on_player_died)
@@ -57,7 +62,7 @@ func _ready() -> void:
 		Game.respawn_player()
 	load_zone(Game.current_zone, Game.player_position)
 	_set_fade(1.0)
-	_fade_to(0.0, 0.8)
+	fade_to(0.0, 0.8)
 
 
 func _exit_tree() -> void:
@@ -83,6 +88,8 @@ func _process(delta: float) -> void:
 
 ## Construit une zone et y place le joueur (position sauvegardée ou point d'arrivée).
 func load_zone(zone_id: String, at: Variant = null) -> void:
+	if build_controller:
+		build_controller.stop()
 	if zone:
 		remove_child(zone)
 		zone.queue_free()
@@ -115,13 +122,13 @@ func travel(zone_id: String) -> void:
 		return
 	_transitioning = true
 	player.input_blocked = true
-	await _fade_to(1.0, 0.6)
+	await fade_to(1.0, 0.6)
 	var cost := Game.travel_cost(zone_id)
 	if Game.travel_to(zone_id):
 		load_zone(zone_id)
 		Events.notify.emit("Voyage : %d h %02d de marche" % [int(cost["minutes"]) / 60, int(cost["minutes"]) % 60], "info")
 	player.input_blocked = false
-	await _fade_to(0.0, 0.8)
+	await fade_to(0.0, 0.8)
 	_transitioning = false
 	SaveSystem.save_game(Game.slot)
 
@@ -171,11 +178,25 @@ func drop_bag_at_player(stacks: Array) -> void:
 	zone.bags_root.add_child(bag)
 
 
+## Pose un sac au sol (objets en ItemStack ou dictionnaires sauvegardés).
+func spawn_bag(pos: Vector3, items: Array, death_bag: bool = false) -> LootBag:
+	var bag := LootBag.new()
+	bag.setup(items, zone, death_bag)
+	bag.position = Vector3(pos.x, 0.0, pos.z)
+	zone.bags_root.add_child(bag)
+	return bag
+
+
+## Installation d'un meuble depuis un kit de l'inventaire.
+func start_placement(inv: Inventory, slot: int) -> void:
+	if ui and ui.current:
+		ui.close_screen()
+	build_controller.start_kit(inv, slot)
+
+
 # --- Ennemis ---------------------------------------------------------------------
 
 func _spawn_enemies() -> void:
-	if not ResourceLoader.exists("res://src/entities/enemy.gd"):
-		return
 	var spawns: Array = zone.get_meta("enemy_spawns", [])
 	var killed: Dictionary = zone.state.get("killed", {})
 	var night := Game.is_night()
@@ -190,8 +211,9 @@ func _spawn_enemies() -> void:
 
 
 func _spawn_enemy(sp: Dictionary) -> Node:
-	var enemy: Node3D = load("res://src/entities/enemy.gd").new()
+	var enemy := Enemy.new()
 	enemy.setup(str(sp["id"]), str(sp["key"]), zone)
+	enemy.night_only = sp["night"]
 	enemy.position = sp["pos"]
 	zone.enemies_root.add_child(enemy)
 	return enemy
@@ -205,8 +227,6 @@ func _update_enemy_spawns(delta: float) -> void:
 	if _spawn_check > 0.0:
 		return
 	_spawn_check = 5.0
-	if not ResourceLoader.exists("res://src/entities/enemy.gd"):
-		return
 	var present := {}
 	for e in zone.enemies_root.get_children():
 		if "spawn_key" in e:
@@ -247,7 +267,7 @@ func respawn() -> void:
 	if _transitioning:
 		return
 	_transitioning = true
-	await _fade_to(1.0, 0.5)
+	await fade_to(1.0, 0.5)
 	var from_zone := Game.current_zone
 	Game.respawn_player()
 	var pos: Variant = Game.player_position
@@ -260,7 +280,7 @@ func respawn() -> void:
 	camera_rig.snap_to_target()
 	SaveSystem.cancel_autosave = false
 	SaveSystem.save_game(Game.slot)
-	await _fade_to(0.0, 0.8)
+	await fade_to(0.0, 0.8)
 	_transitioning = false
 
 
@@ -270,7 +290,7 @@ func _set_fade(v: float) -> void:
 	(screen_fx.material as ShaderMaterial).set_shader_parameter("fade", v)
 
 
-func _fade_to(v: float, duration: float) -> void:
+func fade_to(v: float, duration: float) -> void:
 	var mat := screen_fx.material as ShaderMaterial
 	var tw := create_tween()
 	tw.tween_method(func(x: float) -> void: mat.set_shader_parameter("fade", x), float(mat.get_shader_parameter("fade")), v, duration)

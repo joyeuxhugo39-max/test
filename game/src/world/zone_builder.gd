@@ -76,6 +76,7 @@ func _build(z: Zone) -> void:
 	_build_grass()
 	_plan_enemies()
 	_restore_bags()
+	_restore_structures()
 
 
 func _key(prefix: String) -> String:
@@ -722,3 +723,9 @@ func _restore_bags() -> void:
 		var p: Array = bag.get("pos", [0, 0, 0])
 		lb.position = Vector3(float(p[0]), 0.0, float(p[2]))
 		zone.bags_root.add_child(lb)
+
+
+func _restore_structures() -> void:
+	for d in zone.state.get("structures", []):
+		if d is Dictionary and Database.structures.has(str(d.get("id", ""))):
+			zone.structures_root.add_child(Structure.from_state(d, zone))

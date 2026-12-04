@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/icon_sheet.gd" id="1_icons"]
+
+[node name="IconSheet" type="Node"]
+script = ExtResource("1_icons")

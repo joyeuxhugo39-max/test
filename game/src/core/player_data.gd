@@ -8,7 +8,7 @@ extends RefCounted
 
 const HOTBAR_SIZE := 6
 const BASE_SLOTS := 20
-const BASE_CAPACITY := 30.0
+const BASE_CAPACITY := 35.0
 const EQUIP_SLOTS := ["head", "body", "legs", "feet", "back"]
 const EQUIP_SLOT_NAMES := {"head": "Tête", "body": "Torse", "legs": "Jambes", "feet": "Pieds", "back": "Dos"}
 const BACK_SLOT := 4
@@ -146,7 +146,29 @@ func apply_skill_modifiers() -> void:
 
 ## Donne des objets au joueur (dans l'inventaire). Renvoie la quantité qui n'a pas pu entrer.
 func give(item_id: String, amount: int) -> int:
-	var leftover := inventory.add_item(item_id, amount)
+	if not Database.has_item(item_id) or amount <= 0:
+		return amount
+	var stack := ItemStack.create(item_id, amount)
+	# 1) compléter les piles déjà présentes dans la ceinture ;
+	for i in HOTBAR_SIZE:
+		var s := inventory.get_slot(i)
+		if s != null and s.can_merge_with(stack) and s.space_left() > 0:
+			var moved := mini(s.space_left(), stack.count)
+			s.count += moved
+			stack.count -= moved
+	# 2) armes et outils : un emplacement libre de la ceinture s'il y en a un ;
+	if stack.count > 0 and stack.def().is_holdable() and inventory.count_item(item_id) == 0:
+		for i in HOTBAR_SIZE:
+			if inventory.get_slot(i) == null:
+				inventory.set_slot(i, stack.split(mini(stack.count, stack.max_stack())))
+				break
+	# 3) le sac, puis la ceinture en dernier recours.
+	if stack.count > 0:
+		inventory.add_stack(stack, HOTBAR_SIZE)
+	if stack.count > 0:
+		inventory.add_stack(stack, 0)
+	inventory.changed.emit()
+	var leftover := stack.count
 	var received := amount - leftover
 	if received > 0:
 		Events.item_received.emit(item_id, received)

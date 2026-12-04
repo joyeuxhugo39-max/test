@@ -57,12 +57,23 @@ const BINDINGS := {
 }
 
 var data: Dictionary = {}
+## Touches effectives (BINDINGS + personnalisations du joueur).
+var bindings: Dictionary = {}
+## Actions que le joueur peut réassigner dans les paramètres.
+const REBINDABLE := ["move_forward", "move_back", "move_left", "move_right", "sprint", "sneak", "dodge", "interact",
+	"reload", "flashlight", "inventory", "crafting", "build", "map", "character", "quick_save"]
+const ACTION_NAMES := {
+	"move_forward": "Avancer", "move_back": "Reculer", "move_left": "Gauche", "move_right": "Droite",
+	"sprint": "Courir", "sneak": "Se faufiler", "dodge": "Esquiver", "interact": "Interagir / récolter",
+	"reload": "Recharger / pivoter", "flashlight": "Lampe torche", "inventory": "Inventaire", "crafting": "Fabrication",
+	"build": "Construction", "map": "Carte", "character": "Personnage", "quick_save": "Sauvegarde rapide",
+}
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_setup_input_map()
 	load_settings()
+	_setup_input_map()
 	apply_display()
 
 
@@ -90,12 +101,18 @@ func set_value(section: String, key: String, value: Variant) -> void:
 
 func load_settings() -> void:
 	data = DEFAULTS.duplicate(true)
+	bindings = BINDINGS.duplicate(true)
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) == OK:
 		for section in DEFAULTS:
 			for key in DEFAULTS[section]:
 				if cfg.has_section_key(section, key):
 					data[section][key] = cfg.get_value(section, key)
+		for action in REBINDABLE:
+			if cfg.has_section_key("controls", action):
+				var codes: Array = (bindings[action] as Array).duplicate()
+				codes[0] = int(cfg.get_value("controls", action))
+				bindings[action] = codes
 
 
 func save_settings() -> void:
@@ -103,11 +120,16 @@ func save_settings() -> void:
 	for section in data:
 		for key in data[section]:
 			cfg.set_value(section, key, data[section][key])
+	for action in REBINDABLE:
+		if bindings[action][0] != BINDINGS[action][0]:
+			cfg.set_value("controls", action, bindings[action][0])
 	cfg.save(PATH)
 
 
 func reset_to_defaults() -> void:
 	data = DEFAULTS.duplicate(true)
+	bindings = BINDINGS.duplicate(true)
+	_setup_input_map()
 	apply_display()
 	changed.emit()
 
@@ -145,13 +167,34 @@ func quality() -> int:
 # --- Touches ----------------------------------------------------------------
 
 func _setup_input_map() -> void:
-	for action in BINDINGS:
+	if bindings.is_empty():
+		bindings = BINDINGS.duplicate(true)
+	for action in bindings:
 		if InputMap.has_action(action):
 			InputMap.action_erase_events(action)
 		else:
 			InputMap.add_action(action, 0.2)
-		for code in BINDINGS[action]:
+		for code in bindings[action]:
 			InputMap.action_add_event(action, _make_event(code))
+
+
+## Réassigne la touche principale d'une action (code physique de touche ou bouton de souris).
+func rebind(action: String, code: int) -> void:
+	if not REBINDABLE.has(action):
+		return
+	# Une autre action utilisait cette touche : les deux touches sont échangées.
+	var previous: int = bindings[action][0]
+	for other in REBINDABLE:
+		if other != action and bindings[other][0] == code:
+			var codes: Array = (bindings[other] as Array).duplicate()
+			codes[0] = previous
+			bindings[other] = codes
+	var mine: Array = (bindings[action] as Array).duplicate()
+	mine[0] = code
+	bindings[action] = mine
+	_setup_input_map()
+	save_settings()
+	changed.emit()
 
 
 func _make_event(code: int) -> InputEvent:
@@ -166,13 +209,17 @@ func _make_event(code: int) -> InputEvent:
 
 ## Libellé de la touche principale d'une action, adapté à la disposition du clavier.
 func action_label(action: String) -> String:
-	if not BINDINGS.has(action):
+	if not bindings.has(action):
 		return "?"
-	var code: int = BINDINGS[action][0]
+	return key_label(int(bindings[action][0]))
+
+
+func key_label(code: int) -> String:
 	if code > 0 and code < 10:
 		match code:
 			MOUSE_BUTTON_LEFT: return "Clic gauche"
 			MOUSE_BUTTON_RIGHT: return "Clic droit"
+			MOUSE_BUTTON_MIDDLE: return "Clic milieu"
 			MOUSE_BUTTON_WHEEL_UP: return "Molette haut"
 			MOUSE_BUTTON_WHEEL_DOWN: return "Molette bas"
 		return "Souris %d" % code
