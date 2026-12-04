@@ -69,55 +69,136 @@ func _ready() -> void:
 	build()
 
 
+## Corps lisse d'un seul tenant (MeshBuilder.loft) : épaules, hanches, cou et queue
+## sont pondérés sur deux os pour plier sans fente. Os et positions inchangés.
 func build() -> void:
 	for c in get_children():
 		c.queue_free()
 	material = Materials.character()
-	var fur := fur_color
-	var dark := fur_color.darkened(0.35)
-	var belly := belly_color
 	var rig := SkinnedRig.new()
 	rig.bone("body", "", Vector3(0, BODY_HEIGHT, 0))
-	rig.part("body", "torso", func(b: MeshBuilder) -> void:
-		b.box(Vector3(0, 0.03, -0.16), Vector3(0.3, 0.34, 0.44), fur)
-		b.box(Vector3(0, 0.02, 0.2), Vector3(0.25, 0.27, 0.42), fur.darkened(0.06))
-		b.box(Vector3(0, -0.12, 0.0), Vector3(0.2, 0.08, 0.6), belly)
-		b.box(Vector3(0, 0.12, -0.33), Vector3(0.34, 0.36, 0.14), fur.lightened(0.08))
-		b.box(Vector3(0, 0.17, 0.02), Vector3(0.12, 0.04, 0.6), dark))
 	rig.bone("neck", "body", Vector3(0, 0.14, -0.38))
-	rig.part("neck", "head", func(b: MeshBuilder) -> void:
-		b.box(Vector3(0, 0.07, -0.1), Vector3(0.23, 0.2, 0.24), fur)
-		b.tapered_box(Vector3(0, 0.03, -0.2), Vector2(0.13, 0.11), Vector2(0.08, 0.07), 0.2, fur.lightened(0.05), Vector3(-PI / 2, 0, 0))
-		b.box(Vector3(0, 0.03, -0.42), Vector3(0.06, 0.05, 0.04), Color("141210"))
-		b.box(Vector3(-0.065, 0.11, -0.225), Vector3(0.045, 0.025, 0.01), Color("c89a30"))
-		b.box(Vector3(0.065, 0.11, -0.225), Vector3(0.045, 0.025, 0.01), Color("c89a30"))
-		for side in [-1, 1]:
-			b.tapered_box(Vector3(0.075 * side, 0.16, -0.04), Vector2(0.07, 0.05), Vector2(0.015, 0.015), 0.12, dark))
 	rig.bone("jaw", "neck", Vector3(0, 0.0, -0.18))
-	rig.part("jaw", "jaw", func(b: MeshBuilder) -> void:
-		b.box(Vector3(0, -0.02, -0.1), Vector3(0.1, 0.04, 0.2), fur.lightened(0.02))
-		b.box(Vector3(0, 0.005, -0.12), Vector3(0.08, 0.012, 0.16), Color("e0d8c0")))
 	rig.bone("tail", "body", Vector3(0, 0.1, 0.4))
-	rig.part("tail", "tail", func(b: MeshBuilder) -> void:
-		b.limb(Vector3.ZERO, Vector3(0, -0.12, 0.2), 0.055, 0.06, 5, fur)
-		b.limb(Vector3(0, -0.12, 0.2), Vector3(0, -0.2, 0.38), 0.06, 0.02, 5, dark))
-	for leg in [["fl", Vector3(-0.1, -0.06, -0.26)], ["fr", Vector3(0.1, -0.06, -0.26)], ["bl", Vector3(-0.095, -0.04, 0.3)], ["br", Vector3(0.095, -0.04, 0.3)]]:
-		var leg_name: String = leg[0]
-		var back := leg_name.begins_with("b")
-		rig.bone("hip_" + leg_name, "body", leg[1])
-		rig.part("hip_" + leg_name, "thigh_" + leg_name, func(b: MeshBuilder) -> void:
-			b.limb(Vector3.ZERO, Vector3(0, -0.25, 0.0), 0.075 if back else 0.065, 0.045, 5, fur))
-		rig.bone("knee_" + leg_name, "hip_" + leg_name, Vector3(0, -0.25, 0))
-		rig.part("knee_" + leg_name, "shin_" + leg_name, func(b: MeshBuilder) -> void:
-			b.limb(Vector3.ZERO, Vector3(0, -0.26, 0), 0.042, 0.032, 5, fur.darkened(0.08))
-			b.box(Vector3(0, -0.28, -0.03), Vector3(0.07, 0.04, 0.11), dark))
+	var legs := [["fl", Vector3(-0.1, -0.06, -0.26)], ["fr", Vector3(0.1, -0.06, -0.26)], ["bl", Vector3(-0.095, -0.04, 0.3)], ["br", Vector3(0.095, -0.04, 0.3)]]
+	for leg in legs:
+		rig.bone("hip_" + str(leg[0]), "body", leg[1])
+		rig.bone("knee_" + str(leg[0]), "hip_" + str(leg[0]), Vector3(0, -0.25, 0))
+	var bn: Dictionary = rig.bones
+	rig.part("", "wolf_body", _build_body.bind(bn))
+	for leg in legs:
+		rig.part("", "wolf_leg_" + str(leg[0]), _build_leg.bind(bn, str(leg[0]), (leg[1] as Vector3).x))
 	skeleton = rig.skeleton
 	skeleton.name = "Skeleton"
 	add_child(skeleton)
-	rig.finish("w|%s|%s" % [fur_color.to_html(), belly_color.to_html()], material, 0.04)
+	rig.finish("w|%s|%s" % [fur_color.to_html(), belly_color.to_html()], material, 0.03)
 	_bones = rig.bones
 	for j in JOINTS:
 		_pose[j] = Vector3.ZERO
+
+
+func _r(p: Vector3, rx: float, rz: float, col: Variant, bones: Array, weights: Array = [1.0]) -> Dictionary:
+	return {"p": p, "rx": rx, "rz": rz, "col": col, "bones": bones, "weights": weights}
+
+
+## Pelage : ventre et dessous du museau clairs, dos plus sombre, mèches irrégulières.
+func _fur() -> Callable:
+	var fur := fur_color
+	var belly := belly_color
+	return func(p: Vector3) -> Color:
+		var n := HumanoidModel._noise(p * 16.0)
+		var c := fur.darkened((n - 0.5) * 0.22)
+		if p.y > 0.76 and p.z > -0.4:
+			c = c.darkened(0.25)
+		var under := clampf((0.5 - p.y) / 0.08, 0.0, 1.0) if p.z > -0.45 else clampf((0.735 - p.y) / 0.03, 0.0, 1.0)
+		return c.lerp(belly, under * 0.7)
+
+
+func _build_body(b: MeshBuilder, bn: Dictionary) -> void:
+	var B: int = bn["body"]
+	var N: int = bn["neck"]
+	var J: int = bn["jaw"]
+	var T: int = bn["tail"]
+	var fur := _fur()
+	var dark := fur_color.darkened(0.4)
+	# Tronc, de la poitrine à la croupe.
+	b.loft([
+		_r(Vector3(0, 0.66, -0.44), 0.09, 0.11, fur, [B, N], [0.6, 0.4]),
+		_r(Vector3(0, 0.63, -0.36), 0.145, 0.19, fur, [B]),
+		_r(Vector3(0, 0.62, -0.22), 0.155, 0.2, fur, [B]),
+		_r(Vector3(0, 0.63, -0.05), 0.14, 0.17, fur, [B]),
+		_r(Vector3(0, 0.645, 0.12), 0.115, 0.13, fur, [B]),
+		_r(Vector3(0, 0.65, 0.28), 0.125, 0.14, fur, [B]),
+		_r(Vector3(0, 0.665, 0.4), 0.095, 0.105, fur, [B]),
+	], 12, 0.5, 0.6, Vector3.UP)
+	# Cou et tête (os « neck »), museau vers -Z.
+	b.loft([
+		_r(Vector3(0, 0.69, -0.3), 0.09, 0.11, fur, [B, N], [0.6, 0.4]),
+		_r(Vector3(0, 0.75, -0.42), 0.092, 0.1, fur, [N]),
+		_r(Vector3(0, 0.79, -0.5), 0.1, 0.092, fur, [N]),
+		_r(Vector3(0, 0.775, -0.57), 0.074, 0.07, fur, [N]),
+		_r(Vector3(0, 0.755, -0.66), 0.044, 0.044, fur, [N]),
+		_r(Vector3(0, 0.75, -0.73), 0.032, 0.034, fur, [N]),
+	], 10, -1.0, 0.5, Vector3.UP)
+	# Mâchoire (os « jaw »).
+	b.loft([
+		_r(Vector3(0, 0.712, -0.52), 0.05, 0.03, fur, [J]),
+		_r(Vector3(0, 0.708, -0.62), 0.036, 0.022, fur, [J]),
+		_r(Vector3(0, 0.712, -0.7), 0.025, 0.017, fur, [J]),
+	], 8, 0.4, 0.5, Vector3.UP)
+	# Queue touffue.
+	b.loft([
+		_r(Vector3(0, 0.68, 0.38), 0.045, 0.05, fur, [B, T], [0.4, 0.6]),
+		_r(Vector3(0, 0.6, 0.55), 0.06, 0.065, fur, [T]),
+		_r(Vector3(0, 0.5, 0.68), 0.052, 0.056, fur, [T]),
+		_r(Vector3(0, 0.42, 0.76), 0.026, 0.028, dark, [T]),
+	], 8, -1.0, 0.6, Vector3.UP)
+	# Nez, yeux, oreilles, crocs.
+	b.set_bone(N)
+	b.box(Vector3(0, 0.765, -0.755), Vector3(0.045, 0.035, 0.03), Color("141210"))
+	b.layer = HumanoidModel.MAT_METAL
+	for sx in [-1.0, 1.0]:
+		b.box(Vector3(0.056 * sx, 0.805, -0.56), Vector3(0.032, 0.02, 0.014), Color("c89a30"), Vector3(0, -0.35 * sx, 0))
+	b.layer = HumanoidModel.MAT_CLOTH
+	for sx in [-1.0, 1.0]:
+		b.tapered_box(Vector3(0.058 * sx, 0.84, -0.45), Vector2(0.06, 0.04), Vector2(0.012, 0.012), 0.12, dark, Vector3(-0.2, 0, 0.18 * sx))
+	b.set_bone(J)
+	b.box(Vector3(0, 0.724, -0.63), Vector3(0.06, 0.01, 0.12), Color("e0d8c0"))
+
+
+func _build_leg(b: MeshBuilder, bn: Dictionary, leg: String, x: float) -> void:
+	var B: int = bn["body"]
+	var Hp: int = bn["hip_" + leg]
+	var K: int = bn["knee_" + leg]
+	var fur := _fur()
+	var paw := fur_color.darkened(0.3)
+	var rings: Array
+	var z: float
+	if leg.begins_with("f"):
+		z = -0.26
+		rings = [
+			_r(Vector3(x, 0.64, z), 0.058, 0.085, fur, [B, Hp], [0.5, 0.5]),
+			_r(Vector3(x, 0.5, z + 0.01), 0.055, 0.07, fur, [Hp]),
+			_r(Vector3(x, 0.38, z + 0.01), 0.04, 0.05, fur, [Hp]),
+			_r(Vector3(x, 0.275, z), 0.03, 0.035, fur, [Hp, K], [0.5, 0.5]),
+			_r(Vector3(x, 0.15, z), 0.025, 0.03, fur, [K]),
+			_r(Vector3(x, 0.05, z - 0.005), 0.027, 0.031, paw, [K]),
+		]
+	else:
+		z = 0.3
+		rings = [
+			_r(Vector3(x, 0.66, z), 0.07, 0.1, fur, [B, Hp], [0.5, 0.5]),
+			_r(Vector3(x, 0.52, z - 0.01), 0.066, 0.09, fur, [Hp]),
+			_r(Vector3(x, 0.4, z + 0.01), 0.045, 0.06, fur, [Hp]),
+			_r(Vector3(x, 0.29, z + 0.03), 0.03, 0.04, fur, [Hp, K], [0.5, 0.5]),
+			_r(Vector3(x, 0.15, z + 0.01), 0.025, 0.03, fur, [K]),
+			_r(Vector3(x, 0.05, z), 0.027, 0.031, paw, [K]),
+		]
+	b.loft(rings, 8, -1.0, 0.4)
+	b.loft([
+		_r(Vector3(x, 0.034, z + 0.025), 0.033, 0.03, paw, [K]),
+		_r(Vector3(x, 0.03, z - 0.04), 0.036, 0.028, paw, [K]),
+	], 8, 0.6, 0.7, Vector3.UP)
 
 
 # --- Interface commune avec HumanoidModel ------------------------------------------

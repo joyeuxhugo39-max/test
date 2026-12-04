@@ -18,6 +18,7 @@ var color_jitter := 0.06
 ## Matériau de surface des faces suivantes (PLAIN = couleur unie).
 var layer := PLAIN
 var _xform := Transform3D.IDENTITY
+var _bone := -1
 
 
 func _init(seed_value: int = 0) -> void:
@@ -28,6 +29,7 @@ func _init(seed_value: int = 0) -> void:
 ## Os auquel sont rattachés les sommets suivants (maillage à squelette, poids unique).
 ## À appeler avant le premier sommet : tout le maillage porte alors des os.
 func set_bone(index: int) -> void:
+	_bone = index
 	st.set_bones(PackedInt32Array([index, 0, 0, 0]))
 	st.set_weights(PackedFloat32Array([1.0, 0.0, 0.0, 0.0]))
 
@@ -218,6 +220,118 @@ func blade(base: Vector3, height: float, width: float, angle: float, lean: Vecto
 	var col := _jitter(color_base.lerp(color_tip, 0.5))
 	tri(a, tip, b, col, false)
 	tri(b, tip, a, col.darkened(0.08), false)
+
+
+## Tube à ombrage doux (corps des personnages) : suite d'anneaux elliptiques reliés, chacun
+## pondéré sur un ou plusieurs os, pour que les articulations plient sans fente.
+## Anneau : {"p": centre, "rx": demi-largeur, "rz": demi-profondeur, "col": Color ou
+## Callable(Vector3) -> Color, "bones": Array d'indices d'os, "weights": Array de poids}.
+## `hint` oriente rx (perpendiculaire au tube) ; cap_start / cap_end : dôme de fermeture
+## (hauteur en fraction du rayon ; négatif = extrémité ouverte).
+func loft(rings: Array, segments: int, cap_start: float = -1.0, cap_end: float = -1.0, hint: Vector3 = Vector3(0, 0, -1)) -> void:
+	var n := rings.size()
+	if n < 2:
+		return
+	# Repère de chaque anneau : [centre, axe x, axe z, rx, rz, anneau, tangente].
+	var frames: Array = []
+	for i in n:
+		var p: Vector3 = rings[i]["p"]
+		var t: Vector3
+		if i == 0:
+			t = (rings[1]["p"] as Vector3) - p
+		elif i == n - 1:
+			t = p - (rings[n - 2]["p"] as Vector3)
+		else:
+			t = (rings[i + 1]["p"] as Vector3) - (rings[i - 1]["p"] as Vector3)
+		t = t.normalized()
+		var h := hint.normalized() if absf(hint.normalized().dot(t)) < 0.9 else Vector3.UP
+		var x := h.cross(t).normalized()
+		var z := t.cross(x).normalized()
+		frames.append([p, x, z, float(rings[i]["rx"]), float(rings[i]["rz"]), rings[i], t])
+	var all: Array = []
+	if cap_start >= 0.0:
+		var f: Array = frames[0]
+		var r: float = (f[3] + f[4]) * 0.5
+		all.append([f[0] - f[6] * r * cap_start, f[1], f[2], 0.0, 0.0, f[5], f[6]])
+		all.append([f[0] - f[6] * r * cap_start * 0.55, f[1], f[2], f[3] * 0.75, f[4] * 0.75, f[5], f[6]])
+	all.append_array(frames)
+	if cap_end >= 0.0:
+		var f: Array = frames[n - 1]
+		var r: float = (f[3] + f[4]) * 0.5
+		all.append([f[0] + f[6] * r * cap_end * 0.55, f[1], f[2], f[3] * 0.75, f[4] * 0.75, f[5], f[6]])
+		all.append([f[0] + f[6] * r * cap_end, f[1], f[2], 0.0, 0.0, f[5], f[6]])
+	var m := all.size()
+	var pts: Array = []
+	for i in m:
+		var f: Array = all[i]
+		var row := PackedVector3Array()
+		for j in segments:
+			var a := TAU * float(j) / float(segments)
+			row.append((f[0] as Vector3) + (f[1] as Vector3) * cos(a) * float(f[3]) + (f[2] as Vector3) * sin(a) * float(f[4]))
+		pts.append(row)
+	# Normales lissées (différences centrées). Le repère (tangente, x, z) étant direct,
+	# « autour × le long » pointe vers l'extérieur, y compris sur les collerettes plates.
+	var nrm: Array = []
+	for i in m:
+		var f: Array = all[i]
+		var row := PackedVector3Array()
+		for j in segments:
+			var nv: Vector3
+			if float(f[3]) <= 0.0 and float(f[4]) <= 0.0:
+				nv = (f[6] as Vector3) if i == m - 1 else -(f[6] as Vector3)
+			else:
+				var along: Vector3 = (pts[mini(i + 1, m - 1)][j] as Vector3) - (pts[maxi(i - 1, 0)][j] as Vector3)
+				var around: Vector3 = (pts[i][(j + 1) % segments] as Vector3) - (pts[i][(j + segments - 1) % segments] as Vector3)
+				nv = around.cross(along).normalized()
+			row.append(nv)
+		nrm.append(row)
+	for i in m - 1:
+		for j in segments:
+			var j1 := (j + 1) % segments
+			_loft_tri(all, pts, nrm, [i, j], [i, j1], [i + 1, j1])
+			_loft_tri(all, pts, nrm, [i, j], [i + 1, j1], [i + 1, j])
+	# Les primitives suivantes reprennent l'os unique courant.
+	if _bone >= 0:
+		set_bone(_bone)
+
+
+func _loft_tri(all: Array, pts: Array, nrm: Array, ka: Array, kb: Array, kc: Array) -> void:
+	var a: Vector3 = pts[ka[0]][ka[1]]
+	var b: Vector3 = pts[kb[0]][kb[1]]
+	var c: Vector3 = pts[kc[0]][kc[1]]
+	var g := (b - a).cross(c - a)
+	if g.length_squared() < 1e-14:
+		return
+	var navg: Vector3 = (nrm[ka[0]][ka[1]] as Vector3) + (nrm[kb[0]][kb[1]] as Vector3) + (nrm[kc[0]][kc[1]] as Vector3)
+	if g.dot(navg) < 0.0:
+		var t := kb
+		kb = kc
+		kc = t
+	# Godot : faces avant dans le sens horaire (voir tri()).
+	for k in [ka, kc, kb]:
+		_skin_vertex(pts[k[0]][k[1]], nrm[k[0]][k[1]], all[k[0]][5])
+
+
+func _skin_vertex(p: Vector3, n: Vector3, ring: Dictionary) -> void:
+	var cv: Variant = ring["col"]
+	var col: Color = (cv as Callable).call(p) if cv is Callable else (cv as Color)
+	col.a = 1.0 - float(layer) / 16.0
+	st.set_color(col)
+	st.set_normal((_xform.basis * n).normalized())
+	var bi := PackedInt32Array([0, 0, 0, 0])
+	var bw := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	var bones: Array = ring["bones"]
+	var weights: Array = ring["weights"]
+	var total := 0.0
+	for k in mini(bones.size(), 4):
+		bi[k] = int(bones[k])
+		bw[k] = float(weights[k])
+		total += bw[k]
+	for k in 4:
+		bw[k] /= maxf(total, 0.0001)
+	st.set_bones(bi)
+	st.set_weights(bw)
+	st.add_vertex(_xform * p)
 
 
 func commit() -> ArrayMesh:

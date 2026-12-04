@@ -90,3 +90,7 @@ surface_detail={
 "type": "float",
 "value": 2.0
 }
+character_rim={
+"type": "float",
+"value": 0.15
+}

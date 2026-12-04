@@ -81,7 +81,9 @@ anciennes sauvegardes.
   pierre et métal, et son éventuelle fonction (lumière, rangement, atelier, couchage, eau). Le
   `BuildController` gère le placement sur la grille, avec un fantôme vert ou rouge.
 - `DayNight` règle le soleil, la lune, le brouillard et l'étalonnage selon l'heure. `CameraRig`
-  fournit la vue plongeante, avec suivi amorti, anticipation vers la souris, zoom et tremblements.
+  fournit la vue plongeante, avec suivi amorti, anticipation vers la souris et dans le sens de la
+  marche, zoom (la vue est moins plongeante de près), champ un peu plus large en course et
+  tremblements lissés.
 
 ## Personnages (`src/entities/`)
 
@@ -99,10 +101,24 @@ anciennes sauvegardes.
 - `HumanoidModel` et `WolfModel` sont des squelettes articulés générés par code. Ils ont la même
   interface (`play_action`, `hit_reaction`, `die`…) : l'IA ne fait pas de différence entre un loup et
   un infecté. Ils sont construits par `SkinnedRig` (`src/render/skinned_rig.gd`) : un `Skeleton3D`
-  et **un seul maillage** dont chaque pièce est rattachée à un os. L'animation procédurale règle les
-  rotations des os (`set_bone_pose_rotation`) ; l'objet tenu suit l'os de la main par un
-  `BoneAttachment3D`. Les maillages identiques (même ennemi, mêmes couleurs, mêmes accessoires)
-  sont partagés par un cache.
+  et **un seul maillage** indexé. L'objet tenu suit l'os de la main par un `BoneAttachment3D`. Les
+  maillages identiques (même ennemi, mêmes couleurs, mêmes accessoires) sont partagés par un cache.
+  - **Corps lisses** : torse, membres, tête et pattes sont des tubes d'anneaux elliptiques
+    (`MeshBuilder.loft`). Chaque anneau est pondéré sur un ou deux os : taille, épaules, coudes,
+    genoux, cou et queue plient sans fente. Les détails (visage, boucle de ceinture, poches,
+    plaques d'armure) sont de petites pièces rigides.
+  - **Teintes figées** : salissures, marbrures de la peau, plaies et vêtements déchirés des infectés
+    sont calculés à la construction (bruit 3D déterministe) et stockés dans les couleurs de sommet :
+    ils suivent le corps sans glisser.
+  - **Matériaux** : l'alpha des couleurs de sommet porte le type de surface (tissu, peau, cuir, métal,
+    cheveux), lu par `character.gdshader` pour la rugosité et le reflet. Un liseré de lumière
+    (`character_rim`, réglé par `DayNight`) détache les silhouettes la nuit.
+  - **Animation procédurale** : la cadence de marche découle de la longueur du pas, ce qui évite que
+    les pieds glissent. Le genou plie pendant que la jambe revient vers l'avant. Le bassin tourne et
+    se balance, le buste et la tête compensent. Le corps s'incline à l'accélération et dans les
+    virages. Au repos, le poids passe d'une jambe à l'autre et le regard erre. À la mort, les genoux
+    lâchent avant la chute. Le signal `footstep` cale le son des pas sur les appuis (joueur et
+    coéquipiers) ; le bruit entendu par les ennemis garde son propre rythme.
 - Évitement entre ennemis : `Zone.refresh_crowd()` relève une fois par pas de physique les positions
   et rayons des ennemis vivants ; chaque ennemi les parcourt (un pas sur deux, en alternance).
   `GameWorld.players()` est calculé une fois par image.
@@ -123,7 +139,8 @@ anciennes sauvegardes.
 ## Rendu (`src/render/`, `assets/shaders/`)
 
 - `MeshBuilder` assemble des primitives low-poly à l'ombrage plat : boîtes, troncs de pyramide,
-  cylindres et cônes, membres, volumes bosselés (rochers, feuillages) et brins d'herbe. `ModelFactory` en tire tous les modèles (arbres, bâtiments, véhicules, mobilier,
+  cylindres et cônes, membres, volumes bosselés (rochers, feuillages) et brins d'herbe. Il assemble
+  aussi des tubes lissés à poids d'os multiples (`loft`) pour les personnages. `ModelFactory` en tire tous les modèles (arbres, bâtiments, véhicules, mobilier,
   objets tenus en main) et les met en cache selon le modèle et la variante.
 - Les shaders maison servent au sol, à l'herbe agitée par le vent (elle s'écarte autour du joueur),
   à l'eau, aux personnages (flash à l'impact, dissolution des corps, yeux luisants) et aux effets

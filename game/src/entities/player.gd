@@ -86,6 +86,9 @@ func _ready() -> void:
 	add_child(model)
 	model.action_impact.connect(_on_action_impact)
 	model.action_finished.connect(_on_action_finished)
+	model.footstep.connect(func() -> void:
+		if state != State.DODGE:
+			Audio.play_3d("step", global_position, -14.0 if model.sneaking else (-6.0 if model.sprinting else -9.0), 0.15))
 	var listener := AudioListener3D.new()
 	listener.position = Vector3(0, 1.6, 0)
 	add_child(listener)
@@ -243,8 +246,9 @@ func _physics_process(delta: float) -> void:
 	if velocity.length() > 0.8 and state != State.DODGE:
 		_step_t -= delta
 		if _step_t <= 0.0:
+			# Le son des pas suit l'animation (HumanoidModel.footstep) ; le bruit entendu
+			# par les ennemis garde son rythme de jeu.
 			_step_t = 0.3 if sprinting else (0.62 if sneaking else 0.42)
-			Audio.play_3d("step", global_position, -14.0 if sneaking else (-6.0 if sprinting else -9.0), 0.15)
 			emit_noise(9.0 if sprinting else (1.5 if sneaking else 4.0))
 
 	# Interaction maintenue (récolte continue) et attaque maintenue

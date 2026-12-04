@@ -35,6 +35,7 @@ var zone_fog_tint := Color(1, 1, 1)
 var zone_fog_density := 0.0
 ## Heure forcée (tests et menu) ; négatif = heure du jeu.
 var forced_hour := -1.0
+var _rim := -1.0
 
 
 func _ready() -> void:
@@ -177,6 +178,11 @@ func update_lighting() -> void:
 	sun.light_color = sun_col
 	sun.light_energy = sun_energy
 	sun.shadow_opacity = clampf(sun_energy * 1.1, 0.35, 1.0)
+	# Liseré des personnages : discret le jour, plus marqué quand la lumière baisse.
+	var rim := lerpf(0.55, 0.12, clampf((sun_energy - 0.35) / 0.7, 0.0, 1.0))
+	if absf(rim - _rim) > 0.005:
+		_rim = rim
+		RenderingServer.global_shader_parameter_set("character_rim", rim)
 	if _sky_ambient:
 		env.ambient_light_color = amb_col
 		_update_sky(amb_col, fog_col, sun_col, sun_energy)

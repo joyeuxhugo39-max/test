@@ -15,6 +15,8 @@ signal action_impact(action: String)
 signal action_finished(action: String)
 ## Une action commence (rejouée chez les autres joueurs en multijoueur).
 signal action_started(action: String, duration: float)
+## Un pied touche le sol (sons de pas calés sur l'animation).
+signal footstep
 
 enum Style { HUMAN, ZOMBIE }
 
@@ -146,8 +148,15 @@ var aiming := false
 var hold_style := "none"
 
 var _pose: Dictionary = {}
-var _hips_offset := 0.0
+var _hips_offset := Vector3.ZERO
+var _pelvis := Vector3.ZERO
 var _phase := 0.0
+var _step_index := 0
+var _run_blend := 0.0
+var _prev_velocity := Vector3.ZERO
+var _acc_lean := 0.0
+var _bank := 0.0
+var _prev_yaw := 0.0
 var _action := ""
 var _action_t := 0.0
 var _action_dur := 1.0
@@ -171,6 +180,10 @@ func _ready() -> void:
 
 ## (Re)construit le personnage selon ses couleurs, proportions et accessoires.
 ## Les nœuds ajoutés de l'extérieur et marqués « attachment » (lampe torche) sont conservés.
+##
+## Corps lisse d'un seul tenant (MeshBuilder.loft) : chaque anneau de section est pondéré
+## sur un ou deux os, si bien que taille, coudes, genoux et cou plient sans fente.
+## Les os (noms et positions) sont ceux qu'utilisent les animations et les objets tenus.
 func build() -> void:
 	for c in get_children():
 		if not c.has_meta("attachment"):
@@ -181,56 +194,36 @@ func build() -> void:
 	var w := bulk
 	var rig := SkinnedRig.new()
 	rig.bone("hips", "", Vector3(0, 0.93, 0))
-	rig.part("hips", "pelvis", func(b: MeshBuilder) -> void:
-		b.tapered_box(Vector3(0, -0.1, 0), Vector2(0.32 * w, 0.2 * w), Vector2(0.34 * w, 0.21 * w), 0.2, pants_color))
 	rig.bone("spine", "hips", Vector3(0, 0.08, 0))
-	rig.part("spine", "torso", func(b: MeshBuilder) -> void:
-		b.tapered_box(Vector3(0, 0.0, 0), Vector2(0.33 * w, 0.2 * w), Vector2(0.44 * w, 0.25 * w), 0.5, shirt_color)
-		b.box(Vector3(0, 0.03, 0), Vector3(0.345 * w, 0.06, 0.205 * w), pants_color.darkened(0.3)))
 	rig.bone("head", "spine", Vector3(0, 0.55, 0))
-	var zombie := style == Style.ZOMBIE
-	rig.part("head", "head", func(b: MeshBuilder) -> void:
-		b.box(Vector3(0, 0.03, 0), Vector3(0.11, 0.08, 0.11), skin_color.darkened(0.08))
-		b.tapered_box(Vector3(0, 0.06, 0), Vector2(0.2, 0.22), Vector2(0.21, 0.23), 0.25, skin_color)
-		b.box(Vector3(0, 0.29, 0.01), Vector3(0.22, 0.05, 0.24), hair_color)
-		b.box(Vector3(0, 0.22, 0.1), Vector3(0.22, 0.12, 0.05), hair_color)
-		var eye := Color(1, 0, 0) if zombie else Color("1a1512")
-		b.box(Vector3(-0.05, 0.18, -0.112), Vector3(0.04, 0.025, 0.01), eye)
-		b.box(Vector3(0.05, 0.18, -0.112), Vector3(0.04, 0.025, 0.01), eye))
 	for side in [-1, 1]:
 		var sname := "l" if side < 0 else "r"
 		rig.bone("shoulder_" + sname, "spine", Vector3(0.25 * w * side, 0.44, 0))
-		rig.part("shoulder_" + sname, "upper_arm_" + sname, func(b: MeshBuilder) -> void:
-			b.tapered_box(Vector3(0, -0.3, 0), Vector2(0.09 * w, 0.09 * w), Vector2(0.12 * w, 0.12 * w), 0.32, shirt_color))
 		rig.bone("elbow_" + sname, "shoulder_" + sname, Vector3(0, -0.29, 0))
-		rig.part("elbow_" + sname, "forearm_" + sname, func(b: MeshBuilder) -> void:
-			b.tapered_box(Vector3(0, -0.27, 0), Vector2(0.075 * w, 0.075 * w), Vector2(0.095 * w, 0.095 * w), 0.27, skin_color)
-			b.box(Vector3(0, -0.06, 0), Vector3(0.1 * w, 0.12, 0.1 * w), shirt_color.darkened(0.05))
-			b.box(Vector3(0, -0.31, -0.01), Vector3(0.08, 0.09, 0.07), skin_color.darkened(0.05)))
 		if side > 0:
 			rig.bone("hand_r", "elbow_r", Vector3(0, -0.31, 0))
 		rig.bone("hip_" + sname, "hips", Vector3(0.1 * w * side, -0.08, 0))
-		rig.part("hip_" + sname, "thigh_" + sname, func(b: MeshBuilder) -> void:
-			b.tapered_box(Vector3(0, -0.44, 0), Vector2(0.12 * w, 0.13 * w), Vector2(0.15 * w, 0.16 * w), 0.44, pants_color))
 		rig.bone("knee_" + sname, "hip_" + sname, Vector3(0, -0.43, 0))
-		rig.part("knee_" + sname, "shin_" + sname, func(b: MeshBuilder) -> void:
-			b.tapered_box(Vector3(0, -0.4, 0), Vector2(0.1 * w, 0.11 * w), Vector2(0.125 * w, 0.13 * w), 0.4, pants_color.darkened(0.05))
-			b.box(Vector3(0, -0.4, -0.05), Vector3(0.12 * w, 0.09, 0.25), boots_color)
-			b.box(Vector3(0, -0.32, 0.0), Vector3(0.125 * w, 0.1, 0.14), boots_color))
+	var bn: Dictionary = rig.bones
+	rig.part("", "torso", _build_torso.bind(bn))
+	rig.part("", "head", _build_head.bind(bn))
+	for side in [-1, 1]:
+		rig.part("", "arm_%d" % side, _build_arm.bind(bn, side))
+		rig.part("", "leg_%d" % side, _build_leg.bind(bn, side))
 	if _acc_head != "":
 		var hdef := Database.get_item(_acc_head)
 		var hcol := Color(str(hdef.wear.get("color", "555555"))) if hdef else Color.GRAY
-		rig.part("head", "acc_head", _build_headgear.bind(_acc_head, hcol))
-	if _acc_back != "":
-		rig.part("spine", "acc_back", _build_backpack.bind(_acc_back))
+		rig.part("", "acc_head", _build_headgear.bind(bn, _acc_head, hcol))
 	if _acc_vest != "":
-		rig.part("spine", "acc_vest", _build_vest.bind(_acc_vest))
+		rig.part("", "acc_vest", _build_vest.bind(bn, _acc_vest))
+	if _acc_back != "":
+		rig.part("", "acc_back", _build_backpack.bind(bn, _acc_back))
 	skeleton = rig.skeleton
 	skeleton.name = "Skeleton"
 	add_child(skeleton)
 	var key := "h|%d|%s|%s|%s|%s|%s|%.3f|%s|%s|%s" % [style, skin_color.to_html(), shirt_color.to_html(), pants_color.to_html(),
 		boots_color.to_html(), hair_color.to_html(), bulk, _acc_head, _acc_back, _acc_vest]
-	rig.finish(key, material, 0.03)
+	rig.finish(key, material, 0.02)
 	_bones = rig.bones
 	_hips_bone = int(_bones["hips"])
 	hand_mount = Node3D.new()
@@ -240,6 +233,274 @@ func build() -> void:
 		_pose[j] = Vector3.ZERO
 	if _held_id != "":
 		set_held_item(_held_id)
+
+
+# --- Corps ----------------------------------------------------------------------
+# Repère du squelette : pieds en y = 0, le personnage regarde vers -Z, sa droite est +X.
+# Matériaux (alpha des couleurs de sommet, lu par character.gdshader) : tissu, peau, cuir, métal, cheveux.
+const MAT_CLOTH := 0
+const MAT_SKIN := 1
+const MAT_LEATHER := 2
+const MAT_METAL := 3
+const MAT_HAIR := 4
+
+## Silhouette du torse : [hauteur, demi-largeur, demi-profondeur, avancée (−z)], largeurs × carrure.
+const TORSO := [
+	[0.76, 0.150, 0.100, 0.0], [0.84, 0.178, 0.118, -0.006], [0.93, 0.170, 0.112, -0.002],
+	[1.08, 0.152, 0.100, 0.004], [1.20, 0.170, 0.110, 0.006], [1.31, 0.188, 0.118, 0.012],
+	[1.40, 0.21, 0.112, 0.006], [1.46, 0.188, 0.095, 0.0], [1.50, 0.108, 0.075, 0.0],
+]
+
+
+## Section du torse à la hauteur y (interpolée), ventre plus rond pour les fortes carrures.
+func _torso_at(y: float) -> Array:
+	var a: Array = TORSO[0]
+	var b: Array = TORSO[TORSO.size() - 1]
+	for i in TORSO.size() - 1:
+		if y >= float(TORSO[i][0]) and y <= float(TORSO[i + 1][0]):
+			a = TORSO[i]
+			b = TORSO[i + 1]
+			break
+	var f := clampf((y - float(a[0])) / maxf(float(b[0]) - float(a[0]), 0.001), 0.0, 1.0)
+	f = f * f * (3.0 - 2.0 * f)
+	var belly := clampf(bulk - 1.15, 0.0, 0.35) * exp(-pow((y - 1.12) / 0.14, 2.0))
+	var gaunt := 0.92 if style == Style.ZOMBIE and bulk < 1.2 and y > 1.0 and y < 1.25 else 1.0
+	return [lerpf(a[1], b[1], f) * bulk * gaunt + belly * 0.08, lerpf(a[2], b[2], f) * bulk * gaunt + belly * 0.3,
+		-lerpf(a[3], b[3], f) - belly * 0.12]
+
+
+func _ring(y_or_p: Variant, rx: float, rz: float, col: Variant, bones: Array, weights: Array = [1.0]) -> Dictionary:
+	var p: Vector3 = y_or_p if y_or_p is Vector3 else Vector3(0, float(y_or_p), 0)
+	return {"p": p, "rx": rx, "rz": rz, "col": col, "bones": bones, "weights": weights}
+
+
+func _torso_ring(y: float, col: Variant, bones: Array, weights: Array = [1.0], grow: float = 0.0) -> Dictionary:
+	var t := _torso_at(y)
+	return _ring(Vector3(0, y, t[2]), t[0] + grow, t[1] + grow, col, bones, weights)
+
+
+## Bruit de valeur 3D déterministe : variations de teinte figées dans les couleurs de sommet
+## (elles suivent le corps sans glisser quand il bouge).
+static func _noise(p: Vector3) -> float:
+	var i := p.floor()
+	var f := p - i
+	f = f * f * (Vector3(3, 3, 3) - 2.0 * f)
+	var v := 0.0
+	for k in 8:
+		var o := Vector3(k & 1, (k >> 1) & 1, (k >> 2) & 1)
+		var h := sin((i + o).dot(Vector3(127.1, 311.7, 74.7))) * 43758.5453
+		var wgt := (f.x if o.x > 0.0 else 1.0 - f.x) * (f.y if o.y > 0.0 else 1.0 - f.y) * (f.z if o.z > 0.0 else 1.0 - f.z)
+		v += (h - floorf(h)) * wgt
+	return v
+
+
+## Tissu : légères variations et salissures, plus marquées vers le bas.
+func _cloth(base: Color, dirt: float) -> Callable:
+	var zombie := style == Style.ZOMBIE
+	return func(p: Vector3) -> Color:
+		var n := _noise(p * 11.0)
+		var c := base.darkened((n - 0.5) * dirt + clampf((0.5 - p.y) * 0.3, 0.0, 0.12))
+		if zombie and _noise(p * 7.0 + Vector3(5, 1, 3)) > 0.68:
+			c = c.lerp(Color("3a1c16"), 0.55)
+		return c
+
+
+## Peau : marbrures discrètes ; plaies et teint cireux chez les infectés.
+func _skin(base: Color) -> Callable:
+	var zombie := style == Style.ZOMBIE
+	return func(p: Vector3) -> Color:
+		var n := _noise(p * 14.0)
+		var c := base.darkened((n - 0.5) * 0.08)
+		if zombie:
+			c = c.lerp(Color("6a7060"), clampf(_noise(p * 5.0 + Vector3(3, 7, 1)) - 0.35, 0.0, 0.4))
+			if _noise(p * 9.0 + Vector3(11, 2, 5)) > 0.7:
+				c = c.lerp(Color("4a1612"), 0.7)
+		return c
+
+
+func _build_torso(b: MeshBuilder, bn: Dictionary) -> void:
+	var H: int = bn["hips"]
+	var S: int = bn["spine"]
+	var Hd: int = bn["head"]
+	var pants := _cloth(pants_color, 0.14)
+	var shirt := _cloth(shirt_color, 0.12)
+	var skin := _skin(skin_color)
+	var belt := boots_color.lightened(0.08)
+	var rings := [
+		_torso_ring(0.76, pants, [H], [1.0]),
+		_torso_ring(0.84, pants, [H], [1.0]),
+		_torso_ring(0.93, pants, [H], [1.0]),
+		_torso_ring(0.962, pants, [H, S], [0.8, 0.2]),
+		_torso_ring(0.966, belt, [H, S], [0.8, 0.2], 0.006),
+		_torso_ring(1.004, belt, [H, S], [0.65, 0.35], 0.006),
+		_torso_ring(1.008, shirt, [H, S], [0.65, 0.35], 0.01),
+		_torso_ring(1.08, shirt, [H, S], [0.25, 0.75]),
+		_torso_ring(1.20, shirt, [S]),
+		_torso_ring(1.31, shirt, [S]),
+		_torso_ring(1.40, shirt, [S]),
+		_torso_ring(1.46, shirt, [S]),
+		_ring(1.495, 0.1 * bulk, 0.08 * bulk, shirt_color.darkened(0.2), [S]),
+		_ring(1.50, 0.058 * bulk, 0.058 * bulk, skin, [S]),
+		_ring(1.545, 0.052 * bulk, 0.054 * bulk, skin, [S, Hd], [0.6, 0.4]),
+		_ring(Vector3(0, 1.6, 0.005), 0.05 * bulk, 0.052 * bulk, skin, [Hd]),
+	]
+	b.layer = MAT_CLOTH
+	b.loft(rings.slice(0, 13), 12, 0.35, -1.0)
+	b.layer = MAT_SKIN
+	b.loft(rings.slice(12, 16), 10)
+	# Boucle de ceinture, poches de poitrine.
+	b.set_bone(H)
+	b.layer = MAT_METAL
+	var t := _torso_at(0.985)
+	b.box(Vector3(0, 0.985, t[2] - t[1] - 0.008), Vector3(0.05, 0.034, 0.012), Color("8a8270"))
+	b.set_bone(S)
+	b.layer = MAT_CLOTH
+	t = _torso_at(1.33)
+	for sx in [-1.0, 1.0]:
+		var px: float = 0.085 * bulk * sx
+		var zf: float = t[2] - t[1] * sqrt(maxf(0.0, 1.0 - pow(px / t[0], 2.0)))
+		b.box(Vector3(px, 1.33, zf - 0.002), Vector3(0.07, 0.075, 0.01), shirt_color.darkened(0.12))
+		b.box(Vector3(px, 1.365, zf - 0.006), Vector3(0.074, 0.018, 0.012), shirt_color.darkened(0.2))
+	b.layer = MAT_CLOTH
+
+
+func _build_head(b: MeshBuilder, bn: Dictionary) -> void:
+	var Hd: int = bn["head"]
+	var zombie := style == Style.ZOMBIE
+	var skin := _skin(skin_color)
+	var hair := hair_color
+	var scalp := skin_color.darkened(0.12)
+	var head_col := func(p: Vector3) -> Color:
+		var y := p.y - 1.56
+		var line := lerpf(0.235, 0.1, clampf((p.z + 0.05) / 0.12, 0.0, 1.0))
+		if y > line:
+			if zombie and _noise(p * 16.0) < 0.55:
+				return scalp
+			return hair.darkened((_noise(p * 30.0) - 0.5) * 0.25)
+		return skin.call(p)
+	var rings := [
+		_ring(Vector3(0, 1.60, -0.022), 0.05, 0.055, head_col, [Hd]),
+		_ring(Vector3(0, 1.63, -0.014), 0.068, 0.084, head_col, [Hd]),
+		_ring(Vector3(0, 1.68, -0.006), 0.078, 0.095, head_col, [Hd]),
+		_ring(Vector3(0, 1.73, 0.0), 0.083, 0.1, head_col, [Hd]),
+		_ring(Vector3(0, 1.78, 0.004), 0.085, 0.102, head_col, [Hd]),
+		_ring(Vector3(0, 1.83, 0.008), 0.077, 0.094, head_col, [Hd]),
+		_ring(Vector3(0, 1.862, 0.01), 0.056, 0.07, head_col, [Hd]),
+	]
+	b.layer = MAT_SKIN
+	b.loft(rings, 12, 0.5, 0.55, Vector3(0, 0, -1))
+	b.set_bone(Hd)
+	# Visage : yeux, sourcils, nez, bouche, oreilles.
+	var eye := Color(1, 0, 0) if zombie else Color("1a1512")
+	var brow := hair_color.darkened(0.1)
+	for sx in [-1.0, 1.0]:
+		b.layer = MAT_SKIN
+		b.box(Vector3(0.033 * sx, 1.733, -0.091), Vector3(0.024, 0.014, 0.008), Color("e8e0d4") if not zombie else Color("c8c0a0"))
+		b.layer = MAT_METAL
+		b.box(Vector3(0.033 * sx, 1.733, -0.0955), Vector3(0.012, 0.012, 0.004), eye)
+		b.layer = MAT_HAIR
+		b.box(Vector3(0.034 * sx, 1.755, -0.095), Vector3(0.032, 0.008, 0.01), brow, Vector3(0, 0, -0.12 * sx))
+		b.layer = MAT_SKIN
+		b.box(Vector3(0.084 * sx, 1.715, 0.004), Vector3(0.016, 0.042, 0.03), skin_color.darkened(0.06))
+	b.layer = MAT_SKIN
+	var nose := skin_color.darkened(0.04)
+	var top := Vector3(0, 1.728, -0.098)
+	var bl := Vector3(-0.013, 1.69, -0.1)
+	var br := Vector3(0.013, 1.69, -0.1)
+	var tip := Vector3(0, 1.695, -0.121)
+	b.tri(top, tip, bl, nose)
+	b.tri(top, br, tip, nose)
+	b.tri(bl, tip, br, nose.darkened(0.15))
+	var mouth := Color("3a1a16") if zombie else skin_color.darkened(0.35)
+	b.box(Vector3(0, 1.657, -0.089), Vector3(0.036 if not zombie else 0.044, 0.008 if not zombie else 0.016, 0.008), mouth)
+	b.layer = MAT_CLOTH
+
+
+func _build_arm(b: MeshBuilder, bn: Dictionary, side: int) -> void:
+	var sname := "l" if side < 0 else "r"
+	var Sh: int = bn["shoulder_" + sname]
+	var El: int = bn["elbow_" + sname]
+	var Hn: int = bn["hand_r"] if side > 0 else El
+	var S: int = bn["spine"]
+	var aw := bulk * (0.86 if style == Style.ZOMBIE and bulk < 1.2 else 1.0)
+	var x := 0.25 * bulk * side
+	var zombie := style == Style.ZOMBIE
+	var shirt := _cloth(shirt_color, 0.12)
+	var skin := _skin(skin_color)
+	# Manches courtes ; déchirées chez les infectés.
+	var arm_col := func(p: Vector3) -> Color:
+		var hem := 1.122
+		if zombie:
+			hem = 1.2 + (_noise(p * 22.0) - 0.5) * 0.14
+		return shirt.call(p) if p.y > hem else skin.call(p)
+	var rings := [
+		_ring(Vector3(x, 1.46, 0), 0.062 * aw, 0.066 * aw, arm_col, [Sh, S], [0.6, 0.4]),
+		_ring(Vector3(x, 1.41, 0), 0.066 * aw, 0.068 * aw, arm_col, [Sh, S], [0.85, 0.15]),
+		_ring(Vector3(x, 1.32, 0), 0.056 * aw, 0.06 * aw, arm_col, [Sh]),
+		_ring(Vector3(x, 1.23, 0), 0.05 * aw, 0.053 * aw, arm_col, [Sh]),
+		_ring(Vector3(x, 1.135, 0), 0.054 * aw, 0.056 * aw, arm_col, [Sh, El], [0.55, 0.45]),
+		_ring(Vector3(x, 1.124, 0), 0.054 * aw, 0.056 * aw, arm_col, [Sh, El], [0.5, 0.5]),
+		_ring(Vector3(x, 1.12, 0), 0.044 * aw, 0.046 * aw, arm_col, [Sh, El], [0.45, 0.55]),
+		_ring(Vector3(x, 1.06, -0.004), 0.046 * aw, 0.048 * aw, arm_col, [El]),
+		_ring(Vector3(x, 0.98, 0), 0.04 * aw, 0.042 * aw, arm_col, [El]),
+		_ring(Vector3(x, 0.915, 0), 0.031 * aw, 0.036 * aw, arm_col, [El, Hn], [0.7, 0.3]),
+		_ring(Vector3(x, 0.89, -0.004), 0.038, 0.046, skin, [Hn]),
+		_ring(Vector3(x, 0.85, -0.006), 0.043, 0.052, skin, [Hn]),
+		_ring(Vector3(x, 0.81, -0.004), 0.038, 0.047, skin, [Hn]),
+	]
+	b.layer = MAT_CLOTH
+	b.loft(rings, 8, 0.5, 0.7)
+
+
+func _build_leg(b: MeshBuilder, bn: Dictionary, side: int) -> void:
+	var sname := "l" if side < 0 else "r"
+	var H: int = bn["hips"]
+	var Hp: int = bn["hip_" + sname]
+	var Kn: int = bn["knee_" + sname]
+	var w := bulk
+	var x := 0.1 * w * side
+	var zombie := style == Style.ZOMBIE
+	var pants := _cloth(pants_color, 0.14)
+	var skin := _skin(skin_color)
+	var boot := _cloth(boots_color, 0.1)
+	# Pantalon déchiré au bas des jambes chez les infectés.
+	var leg_col := func(p: Vector3) -> Color:
+		if zombie and p.y < 0.33 + (_noise(p * 20.0) - 0.5) * 0.12 and p.y > 0.2:
+			return skin.call(p)
+		return pants.call(p)
+	var rings := [
+		_ring(Vector3(x, 0.93, 0.004), 0.086 * w, 0.092 * w, leg_col, [H, Hp], [0.5, 0.5]),
+		_ring(Vector3(x, 0.86, 0.004), 0.09 * w, 0.096 * w, leg_col, [H, Hp], [0.2, 0.8]),
+		_ring(Vector3(x, 0.74, 0.0), 0.081 * w, 0.087 * w, leg_col, [Hp]),
+		_ring(Vector3(x, 0.6, 0.0), 0.069 * w, 0.075 * w, leg_col, [Hp]),
+		_ring(Vector3(x, 0.48, -0.002), 0.059 * w, 0.063 * w, leg_col, [Hp, Kn], [0.85, 0.15]),
+		_ring(Vector3(x, 0.42, -0.008), 0.057 * w, 0.06 * w, leg_col, [Hp, Kn], [0.5, 0.5]),
+		_ring(Vector3(x, 0.36, 0.004), 0.057 * w, 0.063 * w, leg_col, [Kn]),
+		_ring(Vector3(x, 0.27, 0.006), 0.055 * w, 0.06 * w, leg_col, [Kn]),
+		_ring(Vector3(x, 0.205, 0.002), 0.05 * w, 0.054 * w, leg_col, [Kn]),
+	]
+	b.layer = MAT_CLOTH
+	b.loft(rings, 8, 0.8, -1.0)
+	# Botte : tige, puis pied allongé vers l'avant (sur l'os du genou : pas de cheville).
+	var shaft := [
+		_ring(Vector3(x, 0.215, 0.002), 0.058 * w, 0.062 * w, boot, [Kn]),
+		_ring(Vector3(x, 0.15, 0.004), 0.053 * w, 0.058 * w, boot, [Kn]),
+		_ring(Vector3(x, 0.08, 0.008), 0.05 * w, 0.056 * w, boot, [Kn]),
+	]
+	b.layer = MAT_LEATHER
+	b.loft(shaft, 8, -1.0, 0.4)
+	var sole := boots_color.darkened(0.45)
+	var foot_col := func(p: Vector3) -> Color:
+		return sole if p.y < 0.024 else boot.call(p)
+	var foot := [
+		_ring(Vector3(x, 0.058, 0.07), 0.046 * w, 0.048, foot_col, [Kn]),
+		_ring(Vector3(x, 0.058, 0.03), 0.052 * w, 0.056, foot_col, [Kn]),
+		_ring(Vector3(x, 0.048, -0.04), 0.054 * w, 0.046, foot_col, [Kn]),
+		_ring(Vector3(x, 0.038, -0.11), 0.051 * w, 0.036, foot_col, [Kn]),
+		_ring(Vector3(x, 0.032, -0.15), 0.043 * w, 0.028, foot_col, [Kn]),
+	]
+	b.loft(foot, 8, 0.6, 0.7, Vector3.UP)
+	b.layer = MAT_CLOTH
 
 
 # --- Apparence ------------------------------------------------------------------
@@ -293,36 +554,111 @@ func set_equipment(head_id: String, body_id: String, legs_id: String, back_id: S
 		build()
 
 
-func _build_headgear(b: MeshBuilder, id: String, col: Color) -> void:
+func _build_headgear(b: MeshBuilder, bn: Dictionary, id: String, col: Color) -> void:
+	var Hd: int = bn["head"]
+	b.set_bone(Hd)
 	match id:
 		"gas_mask":
-			b.box(Vector3(0, 0.14, -0.12), Vector3(0.18, 0.16, 0.06), col)
-			b.cylinder(Vector3(0, 0.08, -0.17), 0.05, 0.045, 0.08, 6, Color("3a3a36"), true, Vector3(PI / 2, 0, 0))
-			b.box(Vector3(-0.045, 0.19, -0.155), Vector3(0.06, 0.05, 0.01), Color("2a3a3a"))
-			b.box(Vector3(0.045, 0.19, -0.155), Vector3(0.06, 0.05, 0.01), Color("2a3a3a"))
+			b.layer = MAT_LEATHER
+			var dark := Color("2e302c")
+			b.loft([
+				_ring(Vector3(0, 1.703, -0.045), 0.08, 0.085, col, [Hd]),
+				_ring(Vector3(0, 1.7, -0.092), 0.074, 0.078, col, [Hd]),
+				_ring(Vector3(0, 1.69, -0.114), 0.056, 0.058, col.darkened(0.1), [Hd]),
+			], 10, -1.0, 0.5, Vector3.UP)
+			b.loft([
+				_ring(Vector3(0, 1.728, 0.0), 0.088, 0.106, dark, [Hd]),
+				_ring(Vector3(0, 1.748, 0.0), 0.088, 0.106, dark, [Hd]),
+			], 12)
+			b.cylinder(Vector3(0, 1.665, -0.172), 0.032, 0.028, 0.06, 8, Color("3a3a36"), true, Vector3(PI / 2, 0, 0))
+			b.layer = MAT_METAL
+			for sx in [-1.0, 1.0]:
+				b.box(Vector3(0.034 * sx, 1.735, -0.118), Vector3(0.036, 0.032, 0.008), Color("2a3a3a"))
 		"military_helmet", "hard_hat":
-			b.tapered_box(Vector3(0, 0.25, 0.0), Vector2(0.27, 0.29), Vector2(0.2, 0.22), 0.13, col)
-			b.box(Vector3(0, 0.25, -0.02), Vector3(0.3, 0.025, 0.32), col.darkened(0.1))
+			var hard := id == "hard_hat"
+			b.layer = MAT_LEATHER if hard else MAT_METAL
+			var rim := 0.122 if hard else 0.108
+			b.loft([
+				_ring(Vector3(0, 1.768, 0.004), rim, rim + 0.014, col.darkened(0.12), [Hd]),
+				_ring(Vector3(0, 1.776, 0.004), rim, rim + 0.014, col.darkened(0.06), [Hd]),
+				_ring(Vector3(0, 1.782, 0.004), 0.1, 0.116, col, [Hd]),
+				_ring(Vector3(0, 1.84, 0.006), 0.096, 0.111, col, [Hd]),
+				_ring(Vector3(0, 1.895, 0.008), 0.072, 0.085, col, [Hd]),
+			], 14, -1.0, 0.75)
+			if hard:
+				b.box(Vector3(0, 1.86, 0.004), Vector3(0.02, 0.07, 0.22), col.lightened(0.08))
 		_:
-			b.tapered_box(Vector3(0, 0.24, 0.0), Vector2(0.24, 0.26), Vector2(0.16, 0.18), 0.12, col)
-			b.box(Vector3(0, 0.25, 0), Vector3(0.245, 0.04, 0.265), col.darkened(0.15))
+			b.layer = MAT_CLOTH
+			var wool := _cloth(col, 0.18)
+			b.loft([
+				_ring(Vector3(0, 1.762, 0.004), 0.092, 0.108, col.darkened(0.15), [Hd]),
+				_ring(Vector3(0, 1.80, 0.004), 0.093, 0.109, col.darkened(0.15), [Hd]),
+				_ring(Vector3(0, 1.806, 0.004), 0.089, 0.105, wool, [Hd]),
+				_ring(Vector3(0, 1.85, 0.007), 0.085, 0.1, wool, [Hd]),
+				_ring(Vector3(0, 1.888, 0.01), 0.06, 0.072, wool, [Hd]),
+			], 12, -1.0, 0.65)
+	b.layer = MAT_CLOTH
 
 
-func _build_backpack(b: MeshBuilder, id: String) -> void:
+func _build_backpack(b: MeshBuilder, bn: Dictionary, id: String) -> void:
+	var S: int = bn["spine"]
+	b.set_bone(S)
 	var def := Database.get_item(id)
 	var col := Color(str(def.wear.get("color", "5a3a2a"))) if def else Color.SADDLE_BROWN
-	var size := 1.0 if id == "fiber_bag" else (1.25 if id == "backpack" else 1.4)
-	b.box(Vector3(0, 0.28, 0.2 * bulk), Vector3(0.3, 0.36, 0.16) * size, col)
-	b.box(Vector3(0, 0.15, 0.27 * bulk), Vector3(0.24, 0.12, 0.06) * size, col.darkened(0.12))
-	b.box(Vector3(0, 0.48 * size, 0.2 * bulk), Vector3(0.28, 0.06, 0.14) * size, col.lightened(0.06))
+	var size := 1.0 if id == "fiber_bag" else (1.2 if id == "backpack" else 1.35)
+	var bottom := 1.1
+	var top := bottom + 0.34 * size
+	var hw := 0.14 * size
+	var hd := 0.07 * size
+	var zc := 0.108 * bulk + hd
+	var fabric := _cloth(col, 0.16)
+	b.layer = MAT_CLOTH if id == "fiber_bag" else MAT_LEATHER
+	b.loft([
+		_ring(Vector3(0, bottom, zc), hw * 0.92, hd * 0.85, fabric, [S]),
+		_ring(Vector3(0, bottom + 0.05, zc), hw, hd, fabric, [S]),
+		_ring(Vector3(0, top - 0.06, zc), hw, hd, fabric, [S]),
+		_ring(Vector3(0, top, zc - 0.005), hw * 0.9, hd * 0.85, fabric, [S]),
+	], 10, 0.35, 0.45)
+	# Rabat, poche frontale, sangles d'épaules.
+	b.box(Vector3(0, top - 0.04, zc + hd * 0.55), Vector3(hw * 1.7, 0.09, hd * 1.0), col.darkened(0.12))
+	b.box(Vector3(0, bottom + 0.1 * size, zc + hd + 0.02), Vector3(hw * 1.3, 0.12 * size, 0.05), col.darkened(0.08))
+	var strap := col.darkened(0.35)
+	for sx in [-1.0, 1.0]:
+		var px: float = 0.1 * bulk * sx
+		var t := _torso_at(1.3)
+		var zf: float = t[2] - t[1] * sqrt(maxf(0.0, 1.0 - pow(px / t[0], 2.0)))
+		b.box(Vector3(px, 1.3, zf - 0.006), Vector3(0.035, 0.3, 0.012), strap, Vector3(0.12, 0, 0))
+		b.box(Vector3(px, 1.488, 0.0), Vector3(0.04, 0.012, 0.2 * bulk), strap)
+	b.layer = MAT_CLOTH
 
 
-func _build_vest(b: MeshBuilder, id: String) -> void:
+func _build_vest(b: MeshBuilder, bn: Dictionary, id: String) -> void:
+	var S: int = bn["spine"]
+	var H: int = bn["hips"]
+	b.set_bone(S)
 	var col := Color("4a4c44") if id == "makeshift_armor" else Color("3a4430")
-	b.tapered_box(Vector3(0, 0.1, 0), Vector2(0.36 * bulk, 0.23 * bulk), Vector2(0.46 * bulk, 0.28 * bulk), 0.36, col)
+	var fabric := _cloth(col, 0.16)
+	b.layer = MAT_CLOTH
+	b.loft([
+		_torso_ring(1.05, fabric, [H, S], [0.3, 0.7], 0.016),
+		_torso_ring(1.12, fabric, [S], [1.0], 0.018),
+		_torso_ring(1.25, fabric, [S], [1.0], 0.02),
+		_torso_ring(1.36, fabric, [S], [1.0], 0.02),
+		_torso_ring(1.44, fabric, [S], [1.0], 0.018),
+		_torso_ring(1.475, col.darkened(0.15), [S], [1.0], 0.006),
+	], 12)
+	var t := _torso_at(1.24)
+	var front: float = t[2] - t[1] - 0.02
 	if id == "makeshift_armor":
+		b.layer = MAT_METAL
 		for i in 3:
-			b.box(Vector3(-0.1 + i * 0.1, 0.28, -0.145 * bulk), Vector3(0.09, 0.09, 0.02), Color("6a4a30"))
+			b.box(Vector3(-0.1 + i * 0.1, 1.27, front - 0.006), Vector3(0.085, 0.1, 0.014), Color("6a5a48").darkened(i * 0.06), Vector3(0, 0, (i - 1) * 0.08))
+		b.box(Vector3(0, 1.15, front - 0.004), Vector3(0.22, 0.05, 0.012), Color("5a4a3a"))
+	else:
+		b.layer = MAT_CLOTH
+		for i in 3:
+			b.box(Vector3(-0.08 + i * 0.08, 1.15, front - 0.012), Vector3(0.06, 0.08, 0.03), col.darkened(0.1))
+	b.layer = MAT_CLOTH
 
 
 # --- Animation ------------------------------------------------------------------
@@ -405,14 +741,20 @@ func _process(delta: float) -> void:
 		var v: Vector3 = (_pose[j] as Vector3).lerp(target.get(j, Vector3.ZERO), k)
 		_pose[j] = v
 		skeleton.set_bone_pose_rotation(_bones[j], Quaternion.from_euler(v * DEG))
-	_hips_offset = lerpf(_hips_offset, float(target.get("hips", Vector3.ZERO).y), k)
-	skeleton.set_bone_pose_position(_hips_bone, Vector3(0, 0.93 + _hips_offset, 0))
+	_hips_offset = _hips_offset.lerp(target.get("hips", Vector3.ZERO), k)
+	_pelvis = _pelvis.lerp(target.get("pelvis", Vector3.ZERO), k)
+	skeleton.set_bone_pose_position(_hips_bone, Vector3(_hips_offset.x, 0.93 + _hips_offset.y, 0))
+	skeleton.set_bone_pose_rotation(_hips_bone, Quaternion.from_euler(_pelvis * DEG))
 	if _dead:
-		_death_t = minf(_death_t + delta * 2.2, 1.0)
-		var e := 1.0 - pow(1.0 - _death_t, 3.0)
-		rotation.x = deg_to_rad(82.0) * e * _death_dir
-		position.y = 0.12 * e
-		position.z = 0.55 * e * _death_dir
+		_death_t = minf(_death_t + delta * 1.35, 1.0)
+		# Les genoux lâchent d'abord, puis le corps bascule (chute accélérée) et rebondit à peine.
+		var fall := clampf((_death_t - 0.22) / 0.58, 0.0, 1.0)
+		var e := fall * fall
+		var settle := clampf((_death_t - 0.8) / 0.2, 0.0, 1.0)
+		e += sin(settle * PI) * 0.06
+		rotation.x = deg_to_rad(84.0) * e * _death_dir
+		position.y = 0.12 * minf(e, 1.0)
+		position.z = 0.55 * minf(e, 1.0) * _death_dir
 
 
 func _compute_pose(delta: float) -> Dictionary:
@@ -420,7 +762,22 @@ func _compute_pose(delta: float) -> Dictionary:
 	for j in JOINTS:
 		pose[j] = Vector3.ZERO
 	pose["hips"] = Vector3.ZERO
+	pose["pelvis"] = Vector3.ZERO
 	if _dead:
+		if _death_t < 0.3:
+			# Effondrement : genoux qui plient, buste qui se tord.
+			pose["hips"] = Vector3(0, -0.16, 0)
+			pose["hip_l"] = Vector3(40, 0, -6)
+			pose["hip_r"] = Vector3(30, 0, 8)
+			pose["knee_l"] = Vector3(-60, 0, 0)
+			pose["knee_r"] = Vector3(-45, 0, 0)
+			pose["spine"] = Vector3(18 * _death_dir, 12, 0)
+			pose["head"] = Vector3(25 * _death_dir, 0, 10)
+			pose["shoulder_l"] = Vector3(40, 0, -30)
+			pose["shoulder_r"] = Vector3(30, 0, 35)
+			pose["elbow_l"] = Vector3(30, 0, 0)
+			pose["elbow_r"] = Vector3(25, 0, 0)
+			return pose
 		pose["shoulder_l"] = Vector3(160, 0, -40)
 		pose["shoulder_r"] = Vector3(150, 0, 50)
 		pose["elbow_l"] = Vector3(30, 0, 0)
@@ -437,42 +794,65 @@ func _compute_pose(delta: float) -> Dictionary:
 	var forward := -local_v.z
 	var side := local_v.x
 	var zombie := style == Style.ZOMBIE
+	var moving := speed > 0.15
+	var dt := maxf(delta, 0.0001)
+	_run_blend = lerpf(_run_blend, 1.0 if sprinting and moving else 0.0, 1.0 - exp(-5.0 * delta))
+	# Inclinaison à l'accélération et au freinage, inclinaison dans les virages.
+	var acc_v := (move_velocity - _prev_velocity) / dt
+	_prev_velocity = move_velocity
+	var acc_f := -(global_transform.basis.inverse() * acc_v).z
+	_acc_lean = lerpf(_acc_lean, clampf(-acc_f * 0.9, -9.0, 9.0) if moving or absf(acc_f) > 0.5 else 0.0, 1.0 - exp(-5.0 * delta))
+	var yaw := global_rotation.y
+	var yaw_rate := wrapf(yaw - _prev_yaw, -PI, PI) / dt
+	_prev_yaw = yaw
+	_bank = lerpf(_bank, clampf(yaw_rate * speed * 0.8, -10.0, 10.0) if moving else 0.0, 1.0 - exp(-6.0 * delta))
 
 	# Respiration au repos
 	var breath := sin(_time * 1.8 + _seed) * 1.5
-	pose["spine"] = Vector3(breath - hunch, 0, 0)
+	pose["spine"] = Vector3(breath - hunch + _acc_lean, 0, _bank)
 	pose["head"] = Vector3(-breath * 0.5 + hunch * 0.6, 0, 0)
-	pose["shoulder_l"] = Vector3(0, 0, -6)
-	pose["shoulder_r"] = Vector3(0, 0, 6)
+	pose["shoulder_l"] = Vector3(breath * 0.6, 0, -6)
+	pose["shoulder_r"] = Vector3(breath * 0.6, 0, 6)
 	pose["elbow_l"] = Vector3(8, 0, 0)
 	pose["elbow_r"] = Vector3(8, 0, 0)
 	if zombie:
 		pose["head"] += Vector3(0, sin(_time * 0.7 + _seed) * 12.0, sin(_time * 0.9 + _seed) * 10.0 + 8.0)
 
-	# Locomotion
-	if speed > 0.15:
-		var stride := 1.0 if not sprinting else 1.35
-		var rate := 7.2 if sprinting else (5.0 if sneaking else 6.0)
-		if zombie:
-			rate *= 0.8
-		_phase += delta * rate * clampf(speed / 2.0, 0.5, 2.2)
-		var amp := clampf(speed / 4.0, 0.35, 1.0) * stride
+	# Locomotion : la cadence découle de la longueur du pas (les pieds ne glissent pas),
+	# le genou plie pendant que la jambe revient vers l'avant, le bassin tourne et se
+	# balance, le buste et la tête compensent.
+	if moving:
+		var leg_deg := clampf(12.0 + speed * 6.5, 16.0, 44.0) * (0.8 if zombie else 1.0)
+		var flight := clampf((speed - 2.5) / 4.0, 0.0, 0.5)
+		var step_len := 1.7 * sin(leg_deg * DEG) * (1.0 + flight)
+		_phase += delta * PI * speed / maxf(step_len, 0.2)
+		var step := floori((_phase - PI * 0.5) / PI)
+		if step != _step_index:
+			_step_index = step
+			if speed > 0.8:
+				footstep.emit()
+		var amp := clampf(speed / 4.0, 0.35, 1.0)
 		var dir_sign := 1.0 if forward >= -0.2 else -1.0
 		var s := sin(_phase) * dir_sign
 		var c := cos(_phase)
-		var leg_amp := 38.0 * amp
 		var limp_l := 1.0 - limp * 0.5
-		pose["hip_l"] = Vector3(s * leg_amp * limp_l, 0, -side * 3.0)
-		pose["hip_r"] = Vector3(-s * leg_amp, 0, -side * 3.0)
-		pose["knee_l"] = Vector3(-maxf(0.0, -c) * 55.0 * amp - 5.0, 0, 0)
-		pose["knee_r"] = Vector3(-maxf(0.0, c) * 55.0 * amp - 5.0, 0, 0)
-		pose["hips"] = Vector3(0, -absf(sin(_phase)) * 0.045 * amp - (0.18 if sneaking else 0.0), 0)
-		var lean := -forward * (5.0 if not sprinting else 9.0)
-		pose["spine"] += Vector3(lean - (14.0 if sneaking else 0.0), s * 4.0, side * -3.0)
-		pose["shoulder_l"] += Vector3(-s * 32.0 * amp, 0, 0)
-		pose["shoulder_r"] += Vector3(s * 32.0 * amp, 0, 0)
-		pose["elbow_l"] += Vector3(15.0 + (35.0 if sprinting else 0.0), 0, 0)
-		pose["elbow_r"] += Vector3(15.0 + (35.0 if sprinting else 0.0), 0, 0)
+		var lift := 30.0 + leg_deg * 0.9 + _run_blend * 25.0
+		var roll := c * 3.0 * amp
+		pose["pelvis"] = Vector3(0, -s * 5.0 * amp, roll)
+		pose["hip_l"] = Vector3(s * leg_deg * limp_l, 0, -side * 3.0 - roll)
+		pose["hip_r"] = Vector3(-s * leg_deg, 0, -side * 3.0 - roll)
+		pose["knee_l"] = Vector3(-maxf(0.0, c) * lift * limp_l - maxf(0.0, -c) * 8.0 - 4.0, 0, 0)
+		pose["knee_r"] = Vector3(-maxf(0.0, -c) * lift - maxf(0.0, c) * 8.0 - 4.0, 0, 0)
+		pose["hips"] = Vector3(c * 0.018 * amp, -absf(sin(_phase)) * (0.04 + 0.03 * _run_blend) * amp - (0.18 if sneaking else 0.0), 0)
+		var lean := -clampf(forward, -3.0, 7.0) * (2.0 + 1.2 * _run_blend)
+		pose["spine"] += Vector3(lean - (14.0 if sneaking else 0.0), s * (5.0 * amp + 4.0), side * -3.0 - roll)
+		pose["head"] += Vector3(0, -s * 4.0 * amp, 0)
+		var arm := (28.0 + 14.0 * _run_blend) * amp
+		var sa := sin(_phase - 0.35) * dir_sign
+		pose["shoulder_l"] += Vector3(-sa * arm, 0, 0)
+		pose["shoulder_r"] += Vector3(sa * arm, 0, 0)
+		pose["elbow_l"] += Vector3(14.0 + 45.0 * _run_blend + maxf(0.0, -sa) * 18.0, 0, 0)
+		pose["elbow_r"] += Vector3(14.0 + 45.0 * _run_blend + maxf(0.0, sa) * 18.0, 0, 0)
 		if limp > 0.0:
 			pose["spine"] += Vector3(0, 0, sin(_phase) * 8.0 * limp)
 	elif sneaking:
@@ -482,6 +862,21 @@ func _compute_pose(delta: float) -> Dictionary:
 		pose["hip_r"] = Vector3(20, 0, 0)
 		pose["knee_r"] = Vector3(-45, 0, 0)
 		pose["spine"] += Vector3(-15, 0, 0)
+	else:
+		# Au repos : le poids passe d'une jambe à l'autre (pieds immobiles), regard qui erre.
+		var t := _time * 0.45 + _seed
+		var shift := sin(t) * 0.014
+		var roll := sin(t) * 1.6
+		pose["hips"] = Vector3(shift, 0, 0)
+		pose["pelvis"] = Vector3(0, 0, roll)
+		var keep := -rad_to_deg(asin(shift / 0.85)) - roll
+		pose["hip_l"] = Vector3(0, 0, keep)
+		pose["hip_r"] = Vector3(0, 0, keep)
+		pose["knee_l"] = Vector3(-maxf(0.0, sin(t)) * 6.0, 0, 0)
+		pose["knee_r"] = Vector3(-maxf(0.0, -sin(t)) * 6.0, 0, 0)
+		pose["spine"] += Vector3(0, 0, -roll * 1.3)
+		if not zombie and not aiming:
+			pose["head"] += Vector3(sin(_time * 0.21 + _seed * 2.0) * 3.0, sin(_time * 0.31 + _seed) * 9.0 + sin(_time * 0.13 + _seed) * 6.0, 0)
 
 	# Posture des bras
 	if zombie:

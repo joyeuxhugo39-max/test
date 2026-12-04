@@ -34,8 +34,15 @@ func bone(bone_name: String, parent_name: String, pos: Vector3) -> int:
 	return idx
 
 
+## Position de repos d'un os dans le repère du squelette.
+func rest(bone_name: String) -> Vector3:
+	return _rest[bone_name]
+
+
 ## Pièce de maillage rattachée à un os ; `builder` reçoit un MeshBuilder dont le
 ## repère est celui de l'os au repos. `seed_name` fixe la variation de teinte.
+## Avec un os vide (""), le repère est celui du squelette et chaque sommet porte ses
+## propres os (MeshBuilder.loft) ; les pièces à os unique appellent set_bone().
 func part(bone_name: String, seed_name: String, builder: Callable) -> void:
 	_parts.append([bone_name, seed_name, builder])
 
@@ -48,10 +55,17 @@ func finish(cache_key: String, material: Material, jitter: float) -> MeshInstanc
 		b.color_jitter = jitter
 		for p in _parts:
 			b.rng.seed = hash(p[1])
-			b.set_bone(bones[p[0]])
-			b.set_transform(Transform3D(Basis(), _rest[p[0]]))
+			if p[0] == "":
+				# Pièce décrite dans le repère du squelette (corps lissé, poids par sommet).
+				b.set_bone(0)
+				b.reset_transform()
+			else:
+				b.set_bone(bones[p[0]])
+				b.set_transform(Transform3D(Basis(), _rest[p[0]]))
 			(p[2] as Callable).call(b)
 		b.reset_transform()
+		# Sommets partagés (corps lissé) : indexation, 3 à 5 fois moins de sommets à animer.
+		b.st.index()
 		mesh = b.commit()
 		if cache_key != "":
 			if _mesh_cache.size() >= CACHE_LIMIT:
