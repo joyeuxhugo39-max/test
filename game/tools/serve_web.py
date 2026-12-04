@@ -28,6 +28,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 socketserver.TCPServer.allow_reuse_address = True
-with socketserver.ThreadingTCPServer(("127.0.0.1", port), Handler) as server:
+try:
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", port), Handler)
+except OSError as err:
+    sys.exit(f"Impossible d'écouter sur le port {port} ({err.strerror}) : un autre serveur l'occupe-t-il déjà ?")
+with server:
     print(f"Version Web servie sur http://127.0.0.1:{port}/ (Ctrl+C pour arrêter)")
     server.serve_forever()

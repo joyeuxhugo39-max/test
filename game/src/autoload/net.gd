@@ -45,6 +45,8 @@ var _rtc: WebRTCMultiplayerPeer
 var _invites: Dictionary = {}
 var _next_rtc_id := 2
 var _guest_entry: Dictionary = {}
+## Version navigateur : derniers messages de discussion, pour l'état exposé à la page.
+var _web_chat: Array = []
 
 
 func _ready() -> void:
@@ -57,6 +59,28 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
+	if OS.has_feature("web"):
+		players_changed.connect(_publish_web_status)
+		Events.chat_message.connect(func(author: String, text: String) -> void:
+			_web_chat.append([author, text])
+			if _web_chat.size() > 5:
+				_web_chat.pop_front()
+			_publish_web_status())
+
+
+## Version navigateur : expose l'état de la session dans `window.cendresStatus` (texte JSON),
+## lu par le test de bout en bout (tools/web_coop_test.js). Simple propriété, aucun eval.
+func _publish_web_status() -> void:
+	var window: Variant = JavaScriptBridge.get_interface("window")
+	if window == null:
+		return
+	var names: Array = []
+	for id in players:
+		names.append(player_name(int(id)))
+	var role_name := "hôte" if is_host() else ("invité" if is_guest() else "")
+	(window as Object).set("cendresStatus", JSON.stringify({
+		"role": role_name, "me": local_name, "players": names, "chat": _web_chat,
+	}))
 
 
 # --- État ---------------------------------------------------------------------------

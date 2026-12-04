@@ -135,7 +135,16 @@ func _run_host() -> void:
 	var host_pos := world.player.global_position
 	_check("Invité : arrive à côté de l'hôte", Vector2(gp[0], gp[1]).distance_to(Vector2(host_pos.x, host_pos.z)) < 4.0, "%.1f m" % Vector2(gp[0], gp[1]).distance_to(Vector2(host_pos.x, host_pos.z)))
 	_check("Invité : même nombre de ressources générées", int(ready["resources"]) == world.zone.resources_root.get_child_count(), "%d / %d" % [int(ready["resources"]), world.zone.resources_root.get_child_count()])
-	_check("Invité : voit l'avatar de l'hôte", bool(ready["sees_host"]), "")
+	# L'avatar de l'hôte apparaît au premier paquet de position reçu (15 par seconde) :
+	# la réponse « state » peut le précéder de quelques images.
+	var sees_host := bool(ready["sees_host"])
+	var waited := 0.0
+	while not sees_host and waited < 5.0:
+		await _wait(0.2)
+		waited += 0.2
+		var again: Variant = await _ask("state")
+		sees_host = again is Dictionary and bool(again["sees_host"])
+	_check("Invité : voit l'avatar de l'hôte", sees_host, "après %.1f s" % waited)
 
 	# Avatars : l'invité se déplace, l'hôte le voit arriver.
 	var target := host_pos + Vector3(4.0, 0.0, 3.0)

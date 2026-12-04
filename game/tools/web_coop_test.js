@@ -72,13 +72,19 @@ const wait = (p, ms) => p.waitForTimeout(ms);
   await shot(host, 'w5_host_chat');
   await shot(guest, 'w6_guest_chat');
   // Verdict : codes échangés, invité accueilli par l'hôte, message reçu par l'hôte.
+  // Le jeu expose l'état de la session dans window.cendresStatus (version navigateur).
+  const status = (p) => p.evaluate(() => window.cendresStatus ? JSON.parse(window.cendresStatus) : {});
+  const hs = await status(host);
+  const gs = await status(guest);
+  console.log('état hôte :', JSON.stringify(hs));
+  console.log('état invité :', JSON.stringify(gs));
   const all = [...host.logs, ...guest.logs];
   const checks = [
     ['code d\'invitation produit', invite.startsWith('CENDRES-')],
     ['code de réponse produit', answer.startsWith('CENDRES-') && answer !== invite],
-    ['invité accueilli par l\'hôte', host.logs.some(l => l.includes('a rejoint la partie'))],
-    ['invité connecté', guest.logs.some(l => l.includes('Connecté à l\'hôte'))],
-    ['message reçu par l\'hôte', host.logs.some(l => l.includes('[Discussion]') && l.includes('Salut depuis le navigateur'))],
+    ['hôte : deux joueurs dans la session', hs.role === 'hôte' && (hs.players || []).length === 2],
+    ['invité : connecté à l\'hôte', gs.role === 'invité' && (gs.players || []).length === 2],
+    ['message de l\'invité reçu par l\'hôte', (hs.chat || []).some(([a, t]) => a === gs.me && t === 'Salut depuis le navigateur')],
     ['aucune erreur de page', !all.some(l => l.includes('pageerror'))],
   ];
   let failed = 0;

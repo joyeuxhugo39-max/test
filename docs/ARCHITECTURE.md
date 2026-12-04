@@ -194,7 +194,9 @@ l'image : plusieurs changements dans la même image partent en un seul message.
 
 `tests/net_test.gd` lance deux instances (`tools/run_net_test.sh`) reliées par ENet. L'hôte envoie
 des commandes de test à l'invité (`Net.send_test`) et vérifie le résultat des deux côtés.
-`tools/web_coop_test.js` vérifie la connexion par codes entre deux onglets Chromium.
+`tools/web_coop_test.js` vérifie la connexion par codes entre deux onglets Chromium. Dans la version
+navigateur, `Net` expose l'état de la session (rôle, joueurs, derniers messages) dans la propriété
+`window.cendresStatus` (texte JSON), que le test lit.
 
 ## Couches physiques
 
