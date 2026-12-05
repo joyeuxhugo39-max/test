@@ -91,13 +91,30 @@ anciennes sauvegardes.
   une machine à états (libre, attaque, récolte, action chronométrée, rechargement, esquive, sommeil,
   mort). Ses données persistantes sont dans `Game.player`.
 - `Enemy` est une machine à états partagée par tous les ennemis : repos, errance, enquête, poursuite,
-  attaque, récupération, étourdissement, fuite, repositionnement, rechargement, cri, mort.
+  attaque, récupération, étourdissement, fuite, repositionnement, rechargement, cri, mort, au sol.
   - Perception : vue (distance, champ de vision, ligne de vue, nuit, discrétion) avec une vigilance
     qui monte progressivement, et ouïe via `Events.noise_emitted`.
   - Déplacement : en ligne droite si le chemin est dégagé, sinon par A*.
   - Bloqué par une construction pendant une poursuite, l'ennemi attaque le mur ou la porte.
   - Le champ `behavior` de `enemies.json` active les comportements spéciaux : bond, démolition,
     explosion, cri d'alerte, meute, esquive, tir à distance.
+  - Attaques à tour de rôle : `Enemy.TOKEN_BUDGET` jetons par cible (le colosse en prend deux). Un
+    ennemi au corps à corps sans jeton tourne autour de sa cible (`_encircle`) à `_ring_radius()`,
+    face à elle ; il ne frappe que si le joueur vient au contact. Après une attaque, il cède son
+    jeton si un autre attend. Les jetons sont rangés par cible dans un dictionnaire statique.
+  - Lisibilité : au début d'une attaque (signal `action_started`, donc aussi chez les invités), la
+    zone touchée est dessinée au sol (`Effects.telegraph_mesh`, `telegraph.gdshader`) et se
+    remplit jusqu'à l'impact.
+  - Coups reçus : `take_hit` reçoit la classe de l'arme, l'arrêt sur image, la mise à terre et
+    l'interruption ; `_hit_fx` choisit giclée, son et étincelles (protection) selon la classe. La
+    chute à la mort suit la direction du dernier coup (diffusée aux invités).
+- Combat du joueur (`Player`) : verrouillage doux (`_soft_lock`) et pas vers la cible pendant la
+  préparation ; enchaînement de trois coups (`_combo_anim`, le dernier est un coup final) ;
+  identité des armes dans `_damage_enemy` (saignement, mise à terre, perforation, interruption,
+  attaque surprise `backstab`) ; esquive possible après l'impact d'un coup ou pendant un
+  rechargement, mémorisée si demandée avant l'impact. Un coup qui arrive pendant l'invulnérabilité
+  d'une esquive et qui aurait touché le joueur là où elle a commencé (`dodge_origin`) est une
+  esquive parfaite : `NetSync.expose_enemy` déséquilibre l'attaquant chez l'hôte.
 - `HumanoidModel` et `WolfModel` sont des squelettes articulés générés par code. Ils ont la même
   interface (`play_action`, `hit_reaction`, `die`…) : l'IA ne fait pas de différence entre un loup et
   un infecté. Ils sont construits par `SkinnedRig` (`src/render/skinned_rig.gd`) : un `Skeleton3D`
@@ -119,6 +136,11 @@ anciennes sauvegardes.
     virages. Au repos, le poids passe d'une jambe à l'autre et le regard erre. À la mort, les genoux
     lâchent avant la chute. Le signal `footstep` cale le son des pas sur les appuis (joueur et
     coéquipiers) ; le bruit entendu par les ennemis garde son propre rythme.
+  - **Actions à images-clés** (`ACTIONS`) : coups (dont revers, coup final, fente), récolte,
+    soins, roulade, titubation et mise à terre. La clé `pelvis` fait pivoter tout le corps autour
+    du bassin : roulade (un tour complet, ramené à zéro ensuite) et chute sur le dos.
+    `hit_reaction` penche le buste dans le sens du coup, `hitstop` fige brièvement l'animation à
+    l'impact.
 - Évitement entre ennemis : `Zone.refresh_crowd()` relève une fois par pas de physique les positions
   et rayons des ennemis vivants ; chaque ennemi les parcourt (un pas sur deux, en alternance).
   `GameWorld.players()` est calculé une fois par image.

@@ -29,6 +29,17 @@ const ACTIONS := {
 		[0.25, {"body": Vector3(12, 0, 0), "neck": Vector3(55, 0, 0), "jaw": Vector3(-28, 0, 0), "hip_bl": Vector3(15, 0, 0), "hip_br": Vector3(15, 0, 0), "drop": Vector3(0, 0.05, 0)}],
 		[0.8, {"body": Vector3(14, 0, 0), "neck": Vector3(60, 0, 0), "jaw": Vector3(-32, 0, 0), "hip_bl": Vector3(15, 0, 0), "hip_br": Vector3(15, 0, 0), "drop": Vector3(0, 0.05, 0)}],
 		[1.0, {}]]},
+	"stagger": {"impact": 0.0, "keys": [
+		[0.0, {}],
+		[0.3, {"body": Vector3(-12, 0, -14), "neck": Vector3(25, 0, -15), "drop": Vector3(0, 0.1, 0), "lunge": Vector3(0, 0, 0.18), "knee_bl": Vector3(-30, 0, 0), "knee_br": Vector3(-30, 0, 0)}],
+		[1.0, {}]]},
+	# Renversé sur le flanc (impact = contact avec le sol), puis se relève.
+	"knockdown": {"impact": 0.22, "keys": [
+		[0.0, {}],
+		[0.2, {"body": Vector3(0, 0, 72), "drop": Vector3(0, 0.36, 0), "neck": Vector3(-10, 0, 25), "tail": Vector3(-20, 0, 0), "hip_fl": Vector3(30, 0, 0), "hip_fr": Vector3(-20, 0, 0), "hip_bl": Vector3(-30, 0, 0), "hip_br": Vector3(20, 0, 0)}],
+		[0.62, {"body": Vector3(0, 0, 70), "drop": Vector3(0, 0.36, 0), "neck": Vector3(5, 0, 30), "jaw": Vector3(-20, 0, 0), "tail": Vector3(-15, 0, 0), "hip_fl": Vector3(20, 0, 0), "hip_fr": Vector3(-10, 0, 0), "hip_bl": Vector3(-25, 0, 0), "hip_br": Vector3(15, 0, 0)}],
+		[0.85, {"body": Vector3(0, 0, 10), "drop": Vector3(0, 0.15, 0), "knee_fl": Vector3(-40, 0, 0), "knee_fr": Vector3(-40, 0, 0), "knee_bl": Vector3(-40, 0, 0), "knee_br": Vector3(-40, 0, 0)}],
+		[1.0, {}]]},
 	"dodge": {"impact": 0.0, "keys": [
 		[0.0, {}],
 		[0.3, {"body": Vector3(-5, 0, 15), "drop": Vector3(0, 0.12, 0), "knee_fl": Vector3(-40, 0, 0), "knee_fr": Vector3(-40, 0, 0), "knee_bl": Vector3(-40, 0, 0), "knee_br": Vector3(-40, 0, 0)}],
@@ -58,6 +69,8 @@ var _action_dur := 1.0
 var _action_impact := 0.5
 var _impact_sent := false
 var _hit := 0.0
+var _hit_side := 0.0
+var _freeze := 0.0
 var _flash := 0.0
 var _dead := false
 var _death_t := 0.0
@@ -237,9 +250,16 @@ func flash(amount: float = 1.0) -> void:
 	_flash = maxf(_flash, amount)
 
 
-func hit_reaction(strength: float = 1.0) -> void:
+func hit_reaction(strength: float = 1.0, push: Vector3 = Vector3.ZERO) -> void:
 	_hit = clampf(strength, 0.3, 1.5)
+	_hit_side = 0.0
+	if push.length_squared() > 0.0001:
+		_hit_side = clampf((global_transform.basis.inverse() * push).normalized().x, -1.0, 1.0)
 	flash(1.0)
+
+
+func hitstop(duration: float) -> void:
+	_freeze = maxf(_freeze, duration)
 
 
 func set_held_item(_item_id: String) -> void:
@@ -261,6 +281,9 @@ func set_dissolve(v: float) -> void:
 # --- Animation ----------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if _freeze > 0.0:
+		_freeze -= delta
+		delta *= 0.06
 	_time += delta
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 6.0)
@@ -340,7 +363,7 @@ func _compute_pose(delta: float) -> Dictionary:
 		if _action != "":
 			_apply_keys(pose, ACTIONS[_action]["keys"], _action_t)
 	if _hit > 0.0:
-		pose["body"] += Vector3(-10.0 * _hit, 0, 8.0 * _hit)
+		pose["body"] += Vector3(-10.0 * _hit, 0, (8.0 - 14.0 * _hit_side) * _hit)
 		pose["neck"] += Vector3(20.0 * _hit, 0, 0)
 		pose["jaw"] += Vector3(-25.0 * _hit, 0, 0)
 	return pose

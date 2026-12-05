@@ -155,9 +155,21 @@ func describe_stats() -> PackedStringArray:
 			lines.append("Dégâts : %d%s" % [int(weapon.get("damage", 0)), (" x%d" % int(weapon.get("pellets", 1))) if int(weapon.get("pellets", 1)) > 1 else ""])
 			lines.append("Chargeur : %d  ·  Munitions : %s" % [int(weapon.get("mag", 0)), Database.item_name(str(weapon.get("ammo", "")))])
 			lines.append("Portée : %d m" % int(weapon.get("range", 0)))
+			if int(weapon.get("pellets", 1)) > 1:
+				lines.append("Renverse les ennemis à bout portant")
+			elif float(weapon.get("damage", 0)) >= 60.0:
+				lines.append("La balle traverse un premier ennemi")
 		else:
 			lines.append("Dégâts : %d  ·  Cadence : %.1f/s" % [int(weapon.get("damage", 0)), 1.0 / maxf(0.1, float(weapon.get("cooldown", 1.0)))])
 			lines.append("Allonge : %.1f m  ·  Endurance : %d" % [float(weapon.get("range", 1.5)), int(weapon.get("stamina", 0))])
+			match str(weapon.get("class", "")):
+				"blade":
+					lines.append("Tranchant : fait saigner" if float(weapon.get("bleed", 0.0)) > 0.0 else "Tranchant")
+				"blunt":
+					lines.append("Contondant : le 3e coup renverse")
+				"thrust":
+					lines.append("Estoc : perce et interrompt les attaques")
+			lines.append("Attaque surprise : dégâts x%s" % str(float(weapon.get("backstab", 1.5))))
 	if not tool.is_empty():
 		lines.append("Outil : %s (niveau %d)" % [_tool_label(str(tool.get("kind", ""))), int(tool.get("tier", 1))])
 	if not wear.is_empty():

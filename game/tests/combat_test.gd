@@ -2,7 +2,8 @@ extends Node
 ## Test de combat de bout en bout : le joueur est piloté comme par un humain
 ## (souris déplacée sur la cible, bouton d'attaque maintenu) contre chaque
 ## famille d'ennemis. Vérifie détection, poursuite, attaques, mort, butin,
-## expérience, explosions, tirs, démolition de murs, mort et réapparition.
+## expérience, explosions, tirs, démolition de murs, attaques à tour de rôle d'une horde,
+## enchaînement qui renverse, esquive parfaite, mort et réapparition.
 ## Usage : xvfb-run godot --path . res://tests/combat_test.tscn -- <dossier captures>
 
 var out_dir := ""
@@ -19,7 +20,7 @@ func _ready() -> void:
 		DirAccess.make_dir_recursive_absolute(out_dir)
 	Game.new_game(8, "survival")
 	Game.world_minutes = (12.0 - Game.START_HOUR) * 60.0
-	for e in [["machete", 1], ["pistol", 1], ["ammo_9mm", 60], ["bandage", 3]]:
+	for e in [["machete", 1], ["pistol", 1], ["ammo_9mm", 60], ["bandage", 3], ["steel_pipe", 1]]:
 		Game.player.give(e[0], e[1])
 	world = load("res://scenes/game.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(world)
@@ -50,7 +51,7 @@ func _run() -> void:
 	_check("Rôdeur : rejoint et blesse le joueur", Game.player.stats.health < hp0, "PV %.1f -> %.1f" % [hp0, Game.player.stats.health])
 
 	# B. Le joueur le tue à la machette (souris sur la cible, clic maintenu).
-	_select("machete")
+	await _select("machete")
 	var xp0 := Game.player.progression.xp + Game.player.progression.level * 100000
 	var kills0 := int(Game.player.counters.get("kills", 0))
 	var killed := await _fight(walker, 15.0)
@@ -61,7 +62,7 @@ func _run() -> void:
 	_heal()
 
 	# C. Meute de loups : alerte collective, puis combat au pistolet.
-	_select("pistol")
+	await _select("pistol")
 	_refill_ammo()
 	var wolves: Array = []
 	for i in 3:
@@ -151,6 +152,56 @@ func _run() -> void:
 	_clear_enemies()
 	await _wait(0.5)
 
+	# H. Horde : quelques infectés attaquent à la fois, les autres encerclent le joueur.
+	player.global_position = Vector3(1, 0, 20)
+	_heal()
+	await _select("steel_pipe")
+	var horde: Array = []
+	for i in 6:
+		var a := TAU * i / 6.0
+		horde.append(_spawn("walker", Vector3(sin(a), 0, cos(a)) * 4.5))
+	await _wait(0.2)
+	for z in horde:
+		z._alert(player, false)
+	var most := 0
+	var waited := 0.0
+	while waited < 6.0:
+		Game.player.stats.health = maxf(Game.player.stats.health, 60.0)
+		var busy := horde.filter(func(z: Enemy) -> bool: return z.is_alive() and z.state == Enemy.State.ATTACK).size()
+		most = maxi(most, busy)
+		await get_tree().physics_frame
+		waited += get_physics_process_delta_time()
+	await _shot("horde")
+	_check("Horde : attaques à tour de rôle", most >= 1 and most <= Enemy.TOKEN_BUDGET + 1, "au plus %d attaquant(s) à la fois sur 6" % most)
+	_clear_enemies()
+	await _wait(0.4)
+
+	# I. Enchaînement au tuyau : le 3e coup (contondant) renverse l'ennemi.
+	_heal()
+	var dummy := _spawn("walker", Vector3(0, 0, -1.7))
+	dummy.max_hp = 5000.0
+	dummy.hp = 5000.0
+	await _wait(0.2)
+	dummy._alert(player, false)
+	var downed := await _hold_attack(dummy, 5.0, func() -> bool: return dummy.state == Enemy.State.KNOCKDOWN)
+	await _shot("knockdown")
+	_check("Coup final contondant : ennemi renversé", downed, Enemy.State.keys()[dummy.state])
+	_clear_enemies()
+	await _wait(0.4)
+
+	# J. Esquive au dernier moment : l'attaquant est déséquilibré, riposte possible.
+	_heal()
+	var biter := _spawn("walker", Vector3(0, 0, -1.5))
+	await _wait(0.2)
+	biter._alert(player, false)
+	var windup := float(biter.def["windup"])
+	await _until(func() -> bool: return biter.state == Enemy.State.ATTACK and biter._state_t >= windup - 0.1, 6.0)
+	player.dodge()
+	await _wait(0.45)
+	_check("Esquive parfaite : attaquant déséquilibré", player._riposte_t > 0.0 and biter.state == Enemy.State.STAGGER, "riposte %.2f s, ennemi %s" % [player._riposte_t, Enemy.State.keys()[biter.state]])
+	_clear_enemies()
+	await _wait(0.4)
+
 	# G. Mort du joueur, écran de mort, réapparition.
 	player.global_position = Vector3(1, 0, 20)
 	Game.player.stats.health = 6.0
@@ -182,6 +233,8 @@ func _clear_enemies() -> void:
 
 
 func _select(item_id: String) -> void:
+	# On ne change pas d'arme au milieu d'un coup : attendre la fin de l'action en cours.
+	await _until(func() -> bool: return player.state == Player.State.FREE, 2.0)
 	var inv := Game.player.inventory
 	for i in PlayerData.HOTBAR_SIZE:
 		var s := inv.get_slot(i)
@@ -235,6 +288,25 @@ func _fight(enemy: Enemy, timeout: float, keep_alive: bool = false) -> bool:
 	Input.action_release("attack")
 	await _wait(0.2)
 	return is_instance_valid(enemy) and not enemy.is_alive()
+
+
+## Bouton d'attaque maintenu sur `enemy` jusqu'à ce que `cond` soit vraie.
+func _hold_attack(enemy: Enemy, timeout: float, cond: Callable) -> bool:
+	var t := 0.0
+	var cam := world.camera_rig.camera
+	var ok := false
+	while t < timeout and is_instance_valid(enemy) and enemy.is_alive():
+		if cond.call():
+			ok = true
+			break
+		get_viewport().warp_mouse(cam.unproject_position(enemy.global_position + Vector3.UP * 0.9))
+		Input.action_press("attack")
+		Game.player.stats.health = maxf(Game.player.stats.health, 60.0)
+		Game.player.stats.stamina = Game.player.stats.max_stamina()
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+	Input.action_release("attack")
+	return ok
 
 
 func _until(cond: Callable, timeout: float) -> void:

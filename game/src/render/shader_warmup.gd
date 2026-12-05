@@ -142,6 +142,14 @@ static func _effect_samples(root: Node3D, center: Vector3) -> void:
 		ghost.material_override = Materials.ghost(valid)
 		root.add_child(ghost)
 		ghost.global_position = p
+	# Zone d'attaque des ennemis dessinée au sol.
+	var tele := MeshInstance3D.new()
+	tele.mesh = Effects.telegraph_mesh("sector", 2.0, 65.0)
+	var tele_mat := ShaderMaterial.new()
+	tele_mat.shader = Effects.telegraph_shader()
+	tele.material_override = tele_mat
+	root.add_child(tele)
+	tele.global_position = center + Vector3(0, 0.04, 0)
 	for priority in [0, 1]:
 		var bar := MeshInstance3D.new()
 		var quad := QuadMesh.new()

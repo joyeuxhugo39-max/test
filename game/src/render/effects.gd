@@ -270,3 +270,54 @@ static func _flame_texture() -> Texture2D:
 		_flame_tex = t
 	return _flame_tex
 
+
+
+static var _telegraph_meshes: Dictionary = {}
+static var _telegraph_shader: Shader
+
+
+static func telegraph_shader() -> Shader:
+	if _telegraph_shader == null:
+		_telegraph_shader = load("res://assets/shaders/telegraph.gdshader")
+	return _telegraph_shader
+
+
+## Forme d'une zone d'attaque au sol, tournée vers -Z : « sector » (demi-angle en degrés),
+## « disc » (cercle de rayon `size`) ou « line » (couloir de longueur `size`).
+## UV.x va du centre (0) au bord (1), UV.y parcourt l'arc ou la largeur (voir telegraph.gdshader).
+static func telegraph_mesh(shape: String, size: float, half_angle: float = 180.0) -> ArrayMesh:
+	var key := "%s_%.2f_%.0f" % [shape, size, half_angle]
+	if _telegraph_meshes.has(key):
+		return _telegraph_meshes[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var grid: Array = []  # [rangée radiale][colonne] -> [position, uv]
+	if shape == "line":
+		var w := 0.11
+		for i in 2:
+			var row: Array = []
+			for j in 2:
+				row.append([Vector3(-w + 2.0 * w * j, 0.0, -size * i), Vector2(float(i), float(j))])
+			grid.append(row)
+	else:
+		var a := deg_to_rad(minf(half_angle, 180.0))
+		var cols := maxi(6, ceili(rad_to_deg(a) * 2.0 / 10.0))
+		var rings := 6
+		for i in rings + 1:
+			var u := float(i) / rings
+			var row: Array = []
+			for j in cols + 1:
+				var v := float(j) / cols
+				var ang := -a + 2.0 * a * v
+				row.append([Vector3(-sin(ang), 0.0, -cos(ang)) * size * u, Vector2(u, v)])
+			grid.append(row)
+	for i in grid.size() - 1:
+		for j in (grid[i] as Array).size() - 1:
+			var quad := [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
+			for k in [0, 1, 2, 0, 2, 3]:
+				st.set_uv(quad[k][1])
+				st.add_vertex(quad[k][0])
+	var mesh := st.commit()
+	_telegraph_meshes[key] = mesh
+	return mesh

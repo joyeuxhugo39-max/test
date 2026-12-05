@@ -24,7 +24,8 @@ const DEG := PI / 180.0
 const JOINTS := ["spine", "head", "shoulder_l", "elbow_l", "shoulder_r", "elbow_r", "hand_r", "hip_l", "knee_l", "hip_r", "knee_r"]
 
 ## Actions à images-clés : [instant normalisé, {articulation: rotation en degrés}].
-## « hips » est un décalage vertical du bassin (Vector3.y).
+## « hips » est un décalage du bassin (mètres), « pelvis » sa rotation (degrés) : tout
+## le corps pivote autour du bassin (roulade, chute au sol).
 const ACTIONS := {
 	"swing": {"impact": 0.52, "keys": [
 		[0.0, {}],
@@ -109,6 +110,56 @@ const ACTIONS := {
 		[0.0, {}],
 		[0.3, {"spine": Vector3(-35, 0, 0), "hips": Vector3(0, -0.3, 0), "hip_l": Vector3(70, 0, 0), "knee_l": Vector3(-110, 0, 0), "hip_r": Vector3(-20, 0, 0), "knee_r": Vector3(-60, 0, 0), "shoulder_r": Vector3(40, 0, 30), "shoulder_l": Vector3(40, 0, -30), "head": Vector3(-15, 0, 0)}],
 		[1.0, {}]]},
+	# Revers horizontal (2e coup d'un enchaînement) : l'arme part de la gauche vers la droite.
+	"swing_b": {"impact": 0.48, "keys": [
+		[0.0, {}],
+		[0.32, {"shoulder_r": Vector3(95, 0, -45), "elbow_r": Vector3(100, 0, 0), "hand_r": Vector3(-30, 0, 0), "spine": Vector3(4, 35, 0), "shoulder_l": Vector3(30, 0, -20), "head": Vector3(0, -15, 0)}],
+		[0.5, {"shoulder_r": Vector3(85, 0, 55), "elbow_r": Vector3(8, 0, 0), "hand_r": Vector3(-70, 0, 0), "spine": Vector3(-10, -35, 0), "shoulder_l": Vector3(10, 0, -30), "hips": Vector3(0, -0.04, 0)}],
+		[1.0, {}]]},
+	# Coup final d'un enchaînement : frappe à deux mains par-dessus la tête, en fente.
+	"overhead": {"impact": 0.56, "keys": [
+		[0.0, {}],
+		[0.42, {"shoulder_r": Vector3(175, 0, 10), "elbow_r": Vector3(60, 0, 0), "hand_r": Vector3(20, 0, 0), "shoulder_l": Vector3(165, 0, -15), "elbow_l": Vector3(60, 0, 0), "spine": Vector3(14, 0, 0), "head": Vector3(8, 0, 0), "hips": Vector3(0, 0.02, 0)}],
+		[0.58, {"shoulder_r": Vector3(40, 0, -8), "elbow_r": Vector3(5, 0, 0), "hand_r": Vector3(-80, 0, 0), "shoulder_l": Vector3(45, 0, 12), "elbow_l": Vector3(10, 0, 0), "spine": Vector3(-32, 0, 0), "head": Vector3(-10, 0, 0), "hips": Vector3(0, -0.14, 0), "hip_l": Vector3(45, 0, 0), "knee_l": Vector3(-55, 0, 0), "hip_r": Vector3(-15, 0, 0), "knee_r": Vector3(-25, 0, 0)}],
+		[1.0, {}]]},
+	"slash": {"impact": 0.44, "keys": [
+		[0.0, {}],
+		[0.28, {"shoulder_r": Vector3(80, 0, -30), "elbow_r": Vector3(90, 0, 0), "hand_r": Vector3(-40, 0, 0), "spine": Vector3(0, 25, 0)}],
+		[0.46, {"shoulder_r": Vector3(80, 0, 45), "elbow_r": Vector3(10, 0, 0), "hand_r": Vector3(-80, 0, 0), "spine": Vector3(-8, -28, 0)}],
+		[1.0, {}]]},
+	"punch_l": {"impact": 0.45, "keys": [
+		[0.0, {}],
+		[0.3, {"shoulder_l": Vector3(40, 0, -25), "elbow_l": Vector3(120, 0, 0), "spine": Vector3(0, -30, 0), "shoulder_r": Vector3(60, 0, 30), "elbow_r": Vector3(110, 0, 0)}],
+		[0.48, {"shoulder_l": Vector3(90, 0, 0), "elbow_l": Vector3(5, 0, 0), "spine": Vector3(-10, 30, 0), "shoulder_r": Vector3(50, 0, 30), "elbow_r": Vector3(120, 0, 0)}],
+		[1.0, {}]]},
+	# Fente à la lance (coup final) : grand pas en avant, bras tendu.
+	"lunge": {"impact": 0.53, "keys": [
+		[0.0, {}],
+		[0.38, {"shoulder_r": Vector3(10, 0, 15), "elbow_r": Vector3(85, 0, 0), "hand_r": Vector3(-90, 0, 0), "spine": Vector3(8, 35, 0), "shoulder_l": Vector3(55, 0, -20), "elbow_l": Vector3(60, 0, 0), "hips": Vector3(0, -0.05, 0), "hip_r": Vector3(-20, 0, 0), "knee_r": Vector3(-20, 0, 0)}],
+		[0.55, {"shoulder_r": Vector3(95, 0, 0), "elbow_r": Vector3(0, 0, 0), "hand_r": Vector3(-95, 0, 0), "spine": Vector3(-25, -20, 0), "shoulder_l": Vector3(85, 0, -30), "elbow_l": Vector3(5, 0, 0), "hips": Vector3(0, -0.16, 0), "hip_l": Vector3(55, 0, 0), "knee_l": Vector3(-60, 0, 0), "hip_r": Vector3(-25, 0, 0), "knee_r": Vector3(-15, 0, 0)}],
+		[1.0, {}]]},
+	# Roulade avant : le bassin fait un tour complet, corps groupé (voir _process).
+	"roll": {"impact": 0.0, "keys": [
+		[0.0, {}],
+		[0.15, {"pelvis": Vector3(-40, 0, 0), "hips": Vector3(0, -0.3, 0), "spine": Vector3(-45, 0, 0), "head": Vector3(-35, 0, 0), "hip_l": Vector3(80, 0, 0), "knee_l": Vector3(-110, 0, 0), "hip_r": Vector3(70, 0, 0), "knee_r": Vector3(-110, 0, 0), "shoulder_l": Vector3(70, 0, -20), "elbow_l": Vector3(90, 0, 0), "shoulder_r": Vector3(70, 0, 20), "elbow_r": Vector3(90, 0, 0)}],
+		[0.5, {"pelvis": Vector3(-190, 0, 0), "hips": Vector3(0, -0.45, 0), "spine": Vector3(-60, 0, 0), "head": Vector3(-45, 0, 0), "hip_l": Vector3(110, 0, 0), "knee_l": Vector3(-140, 0, 0), "hip_r": Vector3(110, 0, 0), "knee_r": Vector3(-140, 0, 0), "shoulder_l": Vector3(90, 0, -15), "elbow_l": Vector3(110, 0, 0), "shoulder_r": Vector3(90, 0, 15), "elbow_r": Vector3(110, 0, 0)}],
+		[0.8, {"pelvis": Vector3(-330, 0, 0), "hips": Vector3(0, -0.32, 0), "spine": Vector3(-45, 0, 0), "head": Vector3(-20, 0, 0), "hip_l": Vector3(90, 0, 0), "knee_l": Vector3(-120, 0, 0), "hip_r": Vector3(60, 0, 0), "knee_r": Vector3(-100, 0, 0), "shoulder_l": Vector3(50, 0, -20), "elbow_l": Vector3(60, 0, 0), "shoulder_r": Vector3(50, 0, 20), "elbow_r": Vector3(60, 0, 0)}],
+		[1.0, {"pelvis": Vector3(-360, 0, 0)}]]},
+	# Titubation après un coup qui déséquilibre : recul, bras qui battent l'air.
+	"stagger": {"impact": 0.0, "keys": [
+		[0.0, {}],
+		[0.25, {"spine": Vector3(22, 0, 8), "head": Vector3(25, 0, 0), "shoulder_l": Vector3(60, 0, -55), "elbow_l": Vector3(40, 0, 0), "shoulder_r": Vector3(50, 0, 60), "elbow_r": Vector3(40, 0, 0), "hips": Vector3(0, -0.06, 0), "hip_l": Vector3(-15, 0, 0), "knee_l": Vector3(-25, 0, 0), "hip_r": Vector3(25, 0, 0), "knee_r": Vector3(-35, 0, 0)}],
+		[0.6, {"spine": Vector3(10, 0, -5), "head": Vector3(8, 0, 0), "shoulder_l": Vector3(30, 0, -25), "shoulder_r": Vector3(25, 0, 25), "hips": Vector3(0, -0.03, 0), "hip_l": Vector3(10, 0, 0), "knee_l": Vector3(-15, 0, 0)}],
+		[1.0, {}]]},
+	# Mise à terre : chute sur le dos (impact = contact avec le sol), puis relevé.
+	"knockdown": {"impact": 0.3, "keys": [
+		[0.0, {}],
+		[0.12, {"pelvis": Vector3(25, 0, 0), "hips": Vector3(0, -0.15, 0), "spine": Vector3(25, 0, 0), "head": Vector3(30, 0, 0), "shoulder_l": Vector3(70, 0, -50), "shoulder_r": Vector3(70, 0, 50), "hip_l": Vector3(35, 0, 0), "knee_l": Vector3(-50, 0, 0), "hip_r": Vector3(20, 0, 0), "knee_r": Vector3(-40, 0, 0)}],
+		[0.3, {"pelvis": Vector3(85, 0, 0), "hips": Vector3(0, -0.76, 0), "spine": Vector3(8, 0, 0), "head": Vector3(-25, 0, 0), "shoulder_l": Vector3(150, 0, -30), "shoulder_r": Vector3(145, 0, 30), "elbow_l": Vector3(20, 0, 0), "elbow_r": Vector3(20, 0, 0), "hip_l": Vector3(5, 0, -8), "hip_r": Vector3(-5, 0, 8), "knee_l": Vector3(-25, 0, 0), "knee_r": Vector3(-10, 0, 0)}],
+		[0.62, {"pelvis": Vector3(85, 0, 0), "hips": Vector3(0, -0.76, 0), "spine": Vector3(4, 0, 0), "head": Vector3(-30, 0, 10), "shoulder_l": Vector3(140, 0, -35), "shoulder_r": Vector3(150, 0, 25), "elbow_l": Vector3(30, 0, 0), "elbow_r": Vector3(15, 0, 0), "hip_l": Vector3(5, 0, -8), "hip_r": Vector3(-5, 0, 8), "knee_l": Vector3(-35, 0, 0), "knee_r": Vector3(-10, 0, 0)}],
+		[0.78, {"pelvis": Vector3(35, 0, 0), "hips": Vector3(0, -0.62, 0), "spine": Vector3(-45, 0, 0), "head": Vector3(-10, 0, 0), "hip_l": Vector3(90, 0, 0), "knee_l": Vector3(-100, 0, 0), "hip_r": Vector3(75, 0, 0), "knee_r": Vector3(-120, 0, 0), "shoulder_l": Vector3(40, 0, -20), "shoulder_r": Vector3(30, 0, 40), "elbow_l": Vector3(30, 0, 0), "elbow_r": Vector3(50, 0, 0)}],
+		[0.9, {"hips": Vector3(0, -0.38, 0), "spine": Vector3(-30, 0, 0), "hip_l": Vector3(95, 0, 0), "knee_l": Vector3(-120, 0, 0), "hip_r": Vector3(50, 0, 0), "knee_r": Vector3(-85, 0, 0), "shoulder_l": Vector3(50, 0, -15), "shoulder_r": Vector3(45, 0, 15)}],
+		[1.0, {}]]},
 	"sleep": {"impact": 0.0, "loop": true, "keys": [
 		[0.0, {"spine": Vector3(-10, 0, 0), "head": Vector3(-30, 0, 0)}],
 		[1.0, {"spine": Vector3(-12, 0, 0), "head": Vector3(-32, 0, 0)}]]},
@@ -164,6 +215,11 @@ var _action_impact := 0.5
 var _impact_sent := false
 var _action_loop := false
 var _hit := 0.0
+## Direction du dernier coup reçu dans le repère du personnage : x = poussé vers
+## l'arrière (+1) ou l'avant (-1), y = poussé vers sa droite (+1) ou sa gauche (-1).
+var _hit_dir := Vector2(1, 0)
+## Arrêt sur image : l'animation est presque figée pendant ce temps (impact d'un coup).
+var _freeze := 0.0
 var _flash := 0.0
 var _dead := false
 var _death_t := 0.0
@@ -711,10 +767,19 @@ func flash(amount: float = 1.0) -> void:
 	_flash = maxf(_flash, amount)
 
 
-## Réaction aux dégâts (recul du buste).
-func hit_reaction(strength: float = 1.0) -> void:
+## Réaction aux dégâts : le buste part dans le sens du coup (`push`, repère du monde).
+func hit_reaction(strength: float = 1.0, push: Vector3 = Vector3.ZERO) -> void:
 	_hit = clampf(strength, 0.3, 1.5)
+	_hit_dir = Vector2(1, 0)
+	if push.length_squared() > 0.0001:
+		var l := (global_transform.basis.inverse() * push).normalized()
+		_hit_dir = Vector2(clampf(l.z, -1.0, 1.0), clampf(l.x, -1.0, 1.0))
 	flash(1.0)
+
+
+## Fige brièvement l'animation (impact d'un coup : poids de l'arme).
+func hitstop(duration: float) -> void:
+	_freeze = maxf(_freeze, duration)
 
 
 func die(backward: bool = true) -> void:
@@ -738,6 +803,9 @@ func set_dissolve(v: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _freeze > 0.0:
+		_freeze -= delta
+		delta *= 0.06
 	_time += delta
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 6.0)
@@ -747,6 +815,9 @@ func _process(delta: float) -> void:
 	if skeleton == null:
 		return
 	var target := _compute_pose(delta)
+	if _action != "roll" and absf(_pelvis.x) > 180.0:
+		# Fin (ou interruption) de roulade : un tour complet vaut la pose de départ.
+		_pelvis.x = wrapf(_pelvis.x, -180.0, 180.0)
 	var k := 1.0 - exp(-(28.0 if _action != "" else 14.0) * delta)
 	for j in JOINTS:
 		var v: Vector3 = (_pose[j] as Vector3).lerp(target.get(j, Vector3.ZERO), k)
@@ -954,12 +1025,15 @@ func _compute_pose(delta: float) -> Dictionary:
 		if _action != "":
 			_apply_keys(pose, ACTIONS[_action]["keys"], _action_t)
 
-	# Recul suite à un coup
+	# Recul suite à un coup, dans le sens où il a été porté.
 	if _hit > 0.0:
-		pose["spine"] += Vector3(18.0 * _hit, 0, 6.0 * _hit)
-		pose["head"] += Vector3(22.0 * _hit, 0, 0)
+		var back := _hit_dir.x
+		var lateral := _hit_dir.y
+		pose["spine"] += Vector3(20.0 * back * _hit, -12.0 * lateral * _hit, (4.0 - 16.0 * lateral) * _hit)
+		pose["head"] += Vector3(24.0 * back * _hit, -10.0 * lateral * _hit, -10.0 * lateral * _hit)
 		pose["shoulder_l"] += Vector3(-15.0 * _hit, 0, -20.0 * _hit)
 		pose["shoulder_r"] += Vector3(-15.0 * _hit, 0, 20.0 * _hit)
+		pose["hips"] += Vector3(0.05 * lateral * _hit, -0.03 * _hit, 0)
 	return pose
 
 

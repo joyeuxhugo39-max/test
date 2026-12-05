@@ -102,10 +102,10 @@ Toutes les touches principales se réassignent dans *Paramètres > Commandes*.
 |---|---|
 | Se déplacer | ZQSD / WASD / flèches |
 | Viser, orienter le personnage | Souris |
-| Attaquer, récolter, tirer | Clic gauche (maintenir pour enchaîner) |
+| Attaquer, récolter, tirer | Clic gauche (maintenir pour enchaîner : le 3e coup est un coup final) |
 | Épauler (arme à feu, plus précis) | Clic droit |
 | Courir / se faufiler (moins de bruit, moins visible) | Maj / Ctrl |
-| Esquiver (roulade) | Espace |
+| Esquiver : roulade (avec une direction) ou bond en arrière | Espace |
 | Interagir : fouiller, ouvrir, boire, dormir, voyager | E (maintenir pour récolter) |
 | Recharger / pivoter une construction | R |
 | Lampe torche | F |
@@ -169,6 +169,23 @@ la lampe torche et le feu deviennent précieux.
 
   Tous voient (champ de vision, obstacles, nuit), entendent (pas, coups, tirs) et se déplacent avec
   un vrai calcul de chemin.
+- **Combat** :
+  - chaque attaque ennemie dessine sa zone au sol pendant sa préparation (arc devant un infecté,
+    cercle autour du colosse ou du boursouflé, ligne de visée d'un pillard armé) ;
+  - au corps à corps, quelques ennemis frappent à la fois ; les autres encerclent le joueur en
+    attendant leur tour, et les loups cherchent à passer dans son dos ;
+  - les coups ont du poids : arrêt sur image selon l'arme, recul dans le sens du coup, giclées et
+    sons différents pour une lame, une masse, une pointe ou une balle, chute dans le sens du dernier
+    coup ;
+  - le coup visé s'oriente vers l'ennemi le plus proche du curseur et fait un pas vers lui ; trois
+    coups enchaînés finissent par un coup final plus lourd ;
+  - chaque arme a son usage : les lames font saigner, les armes contondantes renversent au coup
+    final, la lance perce deux ennemis et interrompt une attaque, le couteau triple presque ses
+    dégâts par surprise ou dans le dos, la chevrotine renverse à bout portant, la balle de fusil
+    traverse un premier ennemi ;
+  - l'esquive peut annuler la fin d'un coup ou un rechargement. Esquiver au dernier moment est une
+    **esquive parfaite** : endurance rendue, attaquant déséquilibré, et le coup suivant est une
+    riposte renforcée.
 - **7 zones** générées de façon procédurale mais stable d'une partie à l'autre :
 
   | Zone | Niveau requis | Condition d'accès |
@@ -273,7 +290,7 @@ Le script lance successivement :
 | Chargement des données | Les 8 fichiers JSON se chargent et les références entre eux (objets, tables de butin, ennemis, ressources) sont valides. |
 | Parcours menu/sauvegarde (9) | Nouvelle partie, pause, sauvegarde en quittant, « Continuer », position restaurée. |
 | Boucle de jeu (45) | Déplacements, récolte, inventaire, poids, fabrication, construction et amélioration, coffres, jauges et effets, sommeil, voyage entre zones, niveaux et compétences, sauvegarde et rechargement. |
-| Combat et ennemis (19) | Détection, poursuite, attaques, mêlée et tir, meute de loups, explosion, pillard armé, démolition de murs, mort, réapparition et sac de mort. |
+| Combat et ennemis (22) | Détection, poursuite, attaques, mêlée et tir, meute de loups, explosion, pillard armé, démolition de murs, horde qui attaque à tour de rôle, coup final qui renverse, esquive parfaite, mort, réapparition et sac de mort. |
 
 Les tests pilotent le personnage comme un joueur : ils simulent les touches, déplacent la souris et
 cliquent. Ils écrivent dans leurs propres emplacements de sauvegarde (`saves_test/`) et ne touchent

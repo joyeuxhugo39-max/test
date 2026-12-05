@@ -23,6 +23,11 @@ const ACCEL := 16.0
 const DODGE_SPEED := 9.5
 const DODGE_TIME := 0.3
 const DODGE_COST := 22.0
+## Délai après un coup pendant lequel le suivant continue l'enchaînement (3e = coup final).
+const COMBO_WINDOW := 0.5
+## Bonus de dégâts du coup qui suit une esquive parfaite (riposte), et sa durée.
+const RIPOSTE_BONUS := 1.5
+const RIPOSTE_TIME := 1.5
 const FIST_WEAPON := {"type": "melee", "class": "blunt", "damage": 7, "cooldown": 0.55, "range": 1.4, "arc": 80, "stamina": 5, "knockback": 1.5, "stagger": 0, "anim": "punch"}
 
 var data: PlayerData
@@ -65,6 +70,18 @@ var _focus_timer := 0.0
 var flashlight: SpotLight3D
 var flashlight_on := false
 var _last_pos := Vector3.ZERO
+var _combo := 0
+var _combo_t := 99.0
+var _finisher := false
+var _impact_done := false
+var _lock: Node3D = null
+var _lunge := Vector3.ZERO
+var _lunge_t := 0.0
+var _buffer := ""
+var _buffer_t := 0.0
+var _perfect_ready := false
+var _riposte_t := 0.0
+var _dodge_from := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -135,6 +152,17 @@ func _physics_process(delta: float) -> void:
 		return
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_invulnerable = maxf(0.0, _invulnerable - delta)
+	_riposte_t = maxf(0.0, _riposte_t - delta)
+	if state != State.ATTACK:
+		_combo_t += delta
+	if _buffer != "":
+		_buffer_t -= delta
+		if _buffer_t <= 0.0:
+			_buffer = ""
+		elif state == State.FREE or (state == State.ATTACK and _impact_done):
+			# Esquive demandée pendant la préparation d'un coup : elle part dès l'impact.
+			_buffer = ""
+			dodge()
 	if camera_rig:
 		aim_point = camera_rig.mouse_ground_point(1.0)
 
@@ -197,6 +225,10 @@ func _physics_process(delta: float) -> void:
 			if state == State.ATTACK:
 				target_v *= 0.55
 			velocity = velocity.lerp(target_v, 1.0 - exp(-ACCEL * delta))
+			if _lunge_t > 0.0:
+				# Pas en avant vers l'ennemi visé pendant la préparation du coup.
+				_lunge_t -= delta
+				velocity += _lunge
 
 	velocity += _knockback
 	_knockback = _knockback.lerp(Vector3.ZERO, 1.0 - exp(-10.0 * delta))
@@ -206,7 +238,9 @@ func _physics_process(delta: float) -> void:
 
 	# Orientation : vers la visée quand on combat, sinon vers le déplacement.
 	var face := Vector3.ZERO
-	if state in [State.ATTACK, State.RELOAD] or aiming:
+	if state == State.ATTACK and is_instance_valid(_lock) and _lock.is_alive():
+		face = _lock.global_position - global_position
+	elif state in [State.ATTACK, State.RELOAD] or aiming:
 		face = aim_point - global_position
 	elif state in [State.HARVEST, State.TIMED] and is_instance_valid(_harvest_target if state == State.HARVEST else _timed_target):
 		var t: Interactable = _harvest_target if state == State.HARVEST else _timed_target
@@ -469,21 +503,87 @@ func attack() -> void:
 		Events.notify.emit("Trop épuisé pour frapper", "warn")
 		_attack_cd = 0.4
 		return
+	# Enchaînement : un coup lancé juste après le précédent continue la série ; le
+	# troisième est un coup final, plus lent mais plus lourd.
+	_combo = (_combo + 1) % 3 if _combo_t < COMBO_WINDOW else 0
+	_finisher = _combo == 2
 	_attack_weapon = weapon
 	state = State.ATTACK
-	var cooldown := float(weapon.get("cooldown", 0.8))
+	_impact_done = false
+	var cooldown := float(weapon.get("cooldown", 0.8)) * (1.2 if _finisher else 1.0)
 	_attack_cd = cooldown
-	var anim := str(weapon.get("anim", "swing"))
+	var anim := _combo_anim(str(weapon.get("anim", "swing")), _combo)
 	model.play_action(anim, cooldown * 0.95)
-	Audio.play_3d("swing", global_position + Vector3.UP, -6.0, 0.12)
+	_soft_lock(weapon, cooldown * 0.95 * model.impact_fraction(anim))
+	var heavy := _finisher or float(weapon.get("damage", 10)) >= 28.0
+	Audio.play_3d("swing_heavy" if heavy else "swing", global_position + Vector3.UP, -6.0, 0.12)
+
+
+## Animation du coup selon son rang dans l'enchaînement.
+static func _combo_anim(base: String, rank: int) -> String:
+	match base:
+		"swing":
+			return ["swing", "swing_b", "overhead"][rank]
+		"stab":
+			return ["stab", "slash", "thrust"][rank]
+		"thrust":
+			return ["thrust", "thrust", "lunge"][rank]
+		"punch":
+			return ["punch", "punch_l", "punch"][rank]
+	return base
+
+
+## Verrouillage doux : l'ennemi le plus proche dans la direction visée attire le coup.
+## Le personnage se tourne vers lui et, s'il est un peu loin, avance d'un pas pendant
+## la préparation (`windup` secondes).
+func _soft_lock(weapon: Dictionary, windup: float) -> void:
+	_lock = null
+	_lunge_t = 0.0
+	var reach := float(weapon.get("range", 1.5))
+	var aim := aim_point - global_position
+	aim.y = 0.0
+	var aim_dir := aim.normalized() if aim.length() > 0.2 else _facing
+	var best := INF
+	if zone:
+		for e in zone.get_enemies():
+			if not e.is_alive():
+				continue
+			var to: Vector3 = e.global_position - global_position
+			to.y = 0.0
+			var dist := to.length()
+			if dist > reach + e.body_radius() + 1.3:
+				continue
+			var ang := aim_dir.angle_to(to.normalized()) if dist > 0.05 else 0.0
+			if ang > deg_to_rad(60.0):
+				continue
+			var score := dist + ang * 2.0
+			if score < best:
+				best = score
+				_lock = e
+	var step := 0.35 if _finisher else 0.0
+	var dir := _facing
+	if _lock:
+		var to := _lock.global_position - global_position
+		to.y = 0.0
+		if to.length() > 0.05:
+			dir = to.normalized()
+			_facing = dir
+			model.rotation.y = atan2(-dir.x, -dir.z)
+		step = clampf(to.length() - (reach * 0.7 + _lock.body_radius()), 0.0, 1.3)
+	if step > 0.0 and windup > 0.05:
+		_lunge = dir * step / (windup * 0.8)
+		_lunge_t = windup * 0.8
 
 
 func _melee_impact() -> void:
+	_impact_done = true
 	var weapon := _attack_weapon
-	var reach := float(weapon.get("range", 1.5))
-	var arc := deg_to_rad(float(weapon.get("arc", 90))) * 0.5
+	var cls := str(weapon.get("class", "blunt"))
+	var reach := float(weapon.get("range", 1.5)) + (0.5 if _finisher and cls == "thrust" else 0.0)
+	var arc := deg_to_rad(float(weapon.get("arc", 90))) * 0.5 * (1.25 if _finisher and cls != "thrust" else 1.0)
 	var forward := _facing
-	var hits := 0
+	# Les plus proches d'abord ; la lance perce : deux ennemis alignés au plus.
+	var targets: Array = []
 	if zone:
 		for e in zone.get_enemies():
 			var to: Vector3 = e.global_position - global_position
@@ -493,15 +593,27 @@ func _melee_impact() -> void:
 				continue
 			if dist > 0.3 and forward.angle_to(to.normalized()) > arc:
 				continue
-			_damage_enemy(e, weapon, false)
-			hits += 1
-			if hits >= 3:
-				break
+			targets.append([dist, e])
+	targets.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var max_hits := 2 if cls == "thrust" else 3
+	var hits := 0
+	var crit := false
+	for t in targets.slice(0, max_hits):
+		var w := weapon
+		if hits > 0 and cls == "thrust":
+			w = weapon.duplicate()
+			w["damage"] = float(weapon.get("damage", 10)) * 0.7
+		var info := _damage_enemy(t[1], w, false)
+		crit = crit or bool(info.get("crit", false))
+		hits += 1
 	var held := data.held_stack()
 	if hits > 0:
 		if held:
 			wear_item(held, 1.0)
-		Events.camera_shake.emit(0.18)
+		# Impact : arrêt sur image selon le poids de l'arme, à-coup de caméra.
+		model.hitstop(_hitstop(weapon, crit))
+		Events.camera_shake.emit(0.18 + (0.14 if _finisher or crit else 0.0))
+		Events.camera_kick.emit(forward, 0.1 + (0.1 if _finisher else 0.0))
 		return
 	# Aucun ennemi touché : frappe sur une ressource devant soi (récolte à la souris).
 	if is_instance_valid(focus) and focus is Harvestable and _in_range(focus):
@@ -519,28 +631,69 @@ func _melee_impact() -> void:
 				Events.notify.emit(h.get_block_reason(self) if h.get_block_reason(self) != "" else "Outil inadapté", "warn")
 
 
-## Inflige les dégâts d'une arme à un ennemi.
-func _damage_enemy(enemy: Node, weapon: Dictionary, ranged: bool) -> void:
+## Durée de l'arrêt sur image à l'impact : plus longue pour une arme lourde.
+func _hitstop(weapon: Dictionary, crit: bool) -> float:
+	return clampf(0.035 + float(weapon.get("damage", 10)) * 0.0016, 0.04, 0.095) + (0.03 if _finisher else 0.0) + (0.02 if crit else 0.0)
+
+
+## Inflige les dégâts d'une arme à un ennemi ; renvoie les détails du coup.
+## Identité des armes : la lame fait saigner, le contondant renverse au coup final,
+## la lance interrompt une attaque en préparation, le couteau excelle par surprise,
+## la chevrotine renverse à bout portant.
+func _damage_enemy(enemy: Node, weapon: Dictionary, ranged: bool) -> Dictionary:
 	var dmg := float(weapon.get("damage", 5))
 	var prog := data.progression
+	var cls := "bullet" if ranged else str(weapon.get("class", "blunt"))
+	var crit_chance := 0.05 + prog.bonus("crit_chance")
 	if ranged:
 		dmg *= 1.0 + prog.bonus("firearm_damage")
+		if aiming:
+			crit_chance += 0.08
 	else:
 		dmg *= 1.0 + prog.bonus("melee_damage")
 		if data.stats.has_effect("exhausted"):
 			dmg *= 0.75
 	dmg *= randf_range(0.9, 1.1)
-	var crit := randf() < 0.05 + prog.bonus("crit_chance")
+	var crit := randf() < crit_chance
+	var label := ""
+	if not ranged:
+		# Attaque surprise : ennemi qui ne vous a pas repéré, ou frappé dans le dos.
+		var from_me: Vector3 = global_position - enemy.global_position
+		from_me.y = 0.0
+		var behind := from_me.length() > 0.05 and (enemy.facing_dir() as Vector3).angle_to(from_me.normalized()) > deg_to_rad(110.0)
+		if not enemy.is_alerted() or behind:
+			dmg *= float(weapon.get("backstab", 1.5))
+			label = "Attaque surprise"
+		if _riposte_t > 0.0:
+			_riposte_t = 0.0
+			dmg *= RIPOSTE_BONUS
+			crit = true
+			label = "Riposte"
 	if crit:
 		dmg *= 1.6
+	if _finisher and not ranged:
+		dmg *= 1.3
+	var dist := (enemy.global_position as Vector3).distance_to(global_position)
+	var knock := float(weapon.get("knockback", 2.0)) * (1.5 if _finisher and not ranged else 1.0)
+	var knockdown := false
+	if not ranged:
+		knockdown = (_finisher and cls == "blunt") or (crit and knock >= 4.0)
+	elif int(weapon.get("pellets", 1)) > 1 and dist < 4.0:
+		knockdown = true
 	var info := {
-		"knockback": float(weapon.get("knockback", 2.0)),
-		"stagger": int(weapon.get("stagger", 1)),
+		"knockback": knock,
+		"stagger": int(weapon.get("stagger", 1)) + (1 if _finisher and not ranged else 0),
 		"bleed": float(weapon.get("bleed", 0.0)),
 		"crit": crit,
-		"class": str(weapon.get("class", "blunt")),
+		"class": cls,
+		"hitstop": _hitstop(weapon, crit) if not ranged else (0.06 if float(weapon.get("damage", 10)) >= 60.0 else 0.03),
+		"knockdown": knockdown,
+		"interrupt": (cls == "thrust" or _finisher) and not ranged,
 	}
 	enemy.take_hit(dmg, global_position, info, self)
+	if label != "" and zone:
+		Effects.float_text(zone.effects_root, (enemy.global_position as Vector3) + Vector3.UP * 2.5, label, Color("ffd36a"), 34)
+	return info
 
 
 func _shoot() -> void:
@@ -559,6 +712,10 @@ func _shoot() -> void:
 	held.ammo -= 1
 	_attack_cd = float(weapon.get("cooldown", 0.5))
 	_attack_weapon = weapon
+	_finisher = false
+	_impact_done = true
+	_lock = null
+	_lunge_t = 0.0
 	state = State.ATTACK
 	model.play_action("shoot", minf(0.25, _attack_cd * 0.9))
 	var muzzle := global_position + Vector3.UP * 1.35 + _facing * 0.8
@@ -573,27 +730,35 @@ func _shoot() -> void:
 	base_dir = base_dir.normalized() if base_dir.length() > 0.1 else _facing
 	var space := get_world_3d().direct_space_state
 	var pellets := int(weapon.get("pellets", 1))
+	# Une balle de fusil de chasse traverse un premier ennemi et peut en toucher un second.
+	var pierce := 2 if float(weapon.get("damage", 10)) >= 60.0 else 1
 	var hit_any := false
 	var ends := PackedVector3Array()
 	for i in pellets:
 		var dir := base_dir.rotated(Vector3.UP, deg_to_rad(randf_range(-spread, spread) * 0.5))
 		var to := muzzle + dir * float(weapon.get("range", 20))
-		var q := PhysicsRayQueryParameters3D.create(muzzle, to, 1 | 4 | 16)
-		q.exclude = [get_rid()]
-		var hit := space.intersect_ray(q)
+		var exclude: Array[RID] = [get_rid()]
 		var end := to
-		if not hit.is_empty():
+		var power := 1.0
+		for k in pierce:
+			var q := PhysicsRayQueryParameters3D.create(muzzle, to, 1 | 4 | 16)
+			q.exclude = exclude
+			var hit := space.intersect_ray(q)
+			if hit.is_empty():
+				end = to
+				break
 			end = hit["position"]
-			var collider: Object = hit["collider"]
-			var enemy := _find_enemy(collider)
-			if enemy:
-				var falloff := clampf(1.2 - muzzle.distance_to(end) / float(weapon.get("range", 20)), 0.45, 1.0)
-				var w := weapon.duplicate()
-				w["damage"] = float(weapon.get("damage", 10)) * falloff
-				_damage_enemy(enemy, w, true)
-				hit_any = true
-			else:
+			var enemy := _find_enemy(hit["collider"])
+			if enemy == null:
 				Effects.burst(zone.effects_root if zone else get_parent(), end, "dust", 4, (muzzle - end).normalized())
+				break
+			var falloff := clampf(1.2 - muzzle.distance_to(end) / float(weapon.get("range", 20)), 0.45, 1.0)
+			var w := weapon.duplicate()
+			w["damage"] = float(weapon.get("damage", 10)) * falloff * power
+			_damage_enemy(enemy, w, true)
+			hit_any = true
+			exclude.append(hit["rid"])
+			power = 0.6
 		Effects.tracer(zone.effects_root if zone else get_parent(), muzzle, end)
 		ends.append(end)
 	Effects.muzzle_flash(zone.effects_root if zone else get_parent(), muzzle)
@@ -649,29 +814,66 @@ func _complete_reload() -> void:
 	data.inventory.changed.emit()
 
 
+## Esquive : roulade dans la direction de déplacement, ou bond en arrière sans direction.
+## Possible aussi après l'impact d'un coup (annule sa fin) et pendant un rechargement ;
+## demandée pendant la préparation d'un coup, elle part dès l'impact.
 func dodge() -> void:
-	if state != State.FREE:
+	if state == State.ATTACK and not _impact_done:
+		_buffer = "dodge"
+		_buffer_t = 0.4
+		return
+	if not state in [State.FREE, State.ATTACK, State.RELOAD]:
 		return
 	var cost := DODGE_COST * maxf(0.4, 1.0 - data.progression.bonus("dodge_cost"))
 	if not data.stats.use_stamina(cost):
 		Events.notify.emit("Trop épuisé pour esquiver", "warn")
 		return
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	_dodge_dir = Vector3(input.x, 0, input.y).normalized() if input.length() > 0.1 else -_facing
+	if state == State.RELOAD:
+		action_progress.emit(-1.0, "")
+	_lunge_t = 0.0
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") if not input_blocked else Vector2.ZERO
+	var rolling := input.length() > 0.1
+	_dodge_dir = Vector3(input.x, 0, input.y).normalized() if rolling else -_facing
 	state = State.DODGE
 	_dodge_t = DODGE_TIME
 	_invulnerable = DODGE_TIME * 0.8
-	model.play_action("dodge", DODGE_TIME * 1.3)
+	_perfect_ready = true
+	_dodge_from = global_position
+	if rolling:
+		_facing = _dodge_dir
+		model.rotation.y = atan2(-_facing.x, -_facing.z)
+		model.play_action("roll", DODGE_TIME * 1.45)
+	else:
+		model.play_action("dodge", DODGE_TIME * 1.3)
 	Audio.play_3d("dodge", global_position, -6.0)
+
+
+## Coup évité de justesse pendant une esquive : endurance rendue, l'attaquant est
+## déséquilibré et le prochain coup est une riposte renforcée.
+func _perfect_dodge(info: Dictionary) -> void:
+	_perfect_ready = false
+	_riposte_t = RIPOSTE_TIME
+	data.stats.stamina = minf(data.stats.max_stamina(), data.stats.stamina + DODGE_COST * 0.6)
+	Audio.play("perfect_dodge", -5.0, 0.03)
+	if zone:
+		Effects.float_text(zone.effects_root, global_position + Vector3.UP * 2.3, "Esquive parfaite", Color("a8dcff"), 36)
+	Net.sync.expose_enemy(int(info.get("src", 0)))
+	Events.player_stats_changed.emit()
 
 
 ## Dégâts reçus. info : bleed_chance, infection_chance, knockback.
 func take_damage(amount: float, source_pos: Vector3, info: Dictionary = {}) -> void:
-	if state == State.DEAD or _invulnerable > 0.0:
+	if state == State.DEAD:
+		return
+	if _invulnerable > 0.0:
+		if _perfect_ready and state == State.DODGE:
+			_perfect_dodge(info)
 		return
 	amount *= 1.0 - data.armor()
 	data.stats.take_damage(amount)
-	model.hit_reaction(clampf(amount / 15.0, 0.4, 1.4))
+	var from_dir := global_position - source_pos
+	from_dir.y = 0.0
+	model.hit_reaction(clampf(amount / 15.0, 0.4, 1.4), from_dir)
 	Events.player_damaged.emit(amount)
 	Events.camera_shake.emit(clampf(amount / 25.0, 0.2, 0.8))
 	Audio.play_3d("player_hurt", global_position, -2.0)
@@ -680,6 +882,7 @@ func take_damage(amount: float, source_pos: Vector3, info: Dictionary = {}) -> v
 	push.y = 0
 	if push.length() > 0.01:
 		_knockback = push.normalized() * float(info.get("knockback", 2.0))
+		Events.camera_kick.emit(push, clampf(amount / 60.0, 0.06, 0.25))
 	if randf() < float(info.get("bleed_chance", 0.0)):
 		if not data.stats.effects.has("bleeding"):
 			Events.notify.emit("Vous saignez ! Utilisez un bandage.", "bad")
@@ -729,6 +932,15 @@ func is_dead() -> bool:
 ## Cible valable pour les ennemis.
 func is_targetable() -> bool:
 	return state != State.DEAD and is_inside_tree()
+
+
+## Esquive en cours, encore invulnérable : un coup qui arrive maintenant est évité de justesse.
+func evading() -> bool:
+	return state == State.DODGE and _invulnerable > 0.0 and _perfect_ready
+
+
+func dodge_origin() -> Vector3:
+	return _dodge_from
 
 
 func is_attacking() -> bool:
@@ -920,6 +1132,8 @@ func _on_action_finished(_action: String) -> void:
 	match state:
 		State.ATTACK:
 			state = State.FREE
+			_combo_t = 0.0
+			_lock = null
 		State.HARVEST:
 			# Récolte continue tant que E est maintenu.
 			if is_instance_valid(_harvest_target) and not input_blocked and Input.is_action_pressed("interact") and _in_range(_harvest_target) and _harvest_target.get_block_reason(self) == "":

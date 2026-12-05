@@ -518,6 +518,64 @@ def gen_music():
     save("music_menu", loopable(x, 4.0), 0.55, is_loop=True)
 
 
+# --- Combat : impacts selon l'arme, chutes, esquive parfaite ------------------------------------
+# Générés en dernier : les tirages aléatoires des autres sons restent identiques.
+
+def gen_combat():
+    for i in range(1, 4):
+        # Contondant : coup sourd, craquement, petit claquement d'os.
+        t = 0.4
+        x = thump(58 + 7 * i, t, 0.09) * 1.0
+        x += band(noise(t), 180, 1600) * env(secs(t), 0.0008, 0.035) * 0.9
+        place(x, click(0.03, 1400, 5200, 0.004), 0.012 + 0.004 * i, 0.55)
+        save("impact_blunt_%d" % i, x, 0.85)
+    for i in range(1, 4):
+        # Tranchant : déchirure aiguë puis bruit humide.
+        t = 0.32
+        rip = band(noise(t), 1800 + 300 * i, 9000) * env(secs(t), 0.0004, 0.028)
+        wet = band(noise(t), 260, 1300) * (0.55 + 0.45 * lfo(t, 40)) * env(secs(t), 0.003, 0.07)
+        x = rip * 0.9 + wet * 0.8 + thump(105 + 10 * i, t, 0.025) * 0.45
+        save("impact_blade_%d" % i, x, 0.8)
+    for i in range(1, 3):
+        # Estoc : pointe qui perce, choc mat.
+        t = 0.3
+        x = click(0.02, 2500, 9000, 0.003)
+        x = pad(x, t) + thump(130 + 15 * i, t, 0.04) * 0.8
+        x += band(noise(t), 350, 1600) * env(secs(t), 0.004, 0.05) * 0.6
+        save("impact_pierce_%d" % i, x, 0.8)
+    for i in range(1, 4):
+        # Balle dans la chair : claquement bref.
+        t = 0.22
+        x = band(noise(t), 400 + 100 * i, 3200) * env(secs(t), 0.0003, 0.018) + thump(120 + 12 * i, t, 0.028) * 0.7
+        save("impact_flesh_%d" % i, x, 0.75)
+    for i in range(1, 3):
+        # Protection métallique (casque, gilet) : tintement et étincelles.
+        t = 0.5
+        x = metal_hit(620 + 180 * i, t, 0.12) * 0.8 + thump(90, t, 0.04) * 0.6
+        save("impact_armor_%d" % i, x, 0.75)
+    # Coup critique ou coup final d'un enchaînement : accent grave et claquement.
+    t = 0.55
+    x = thump(48, t, 0.16) * 1.1 + band(noise(t), 1200, 8000) * env(secs(t), 0.0004, 0.012) * 0.9
+    x += band(brown(t), hi=400) * env(secs(t), 0.002, 0.12) * 0.6
+    save("impact_crit", reverb(x, 0.5, 0.15, 3000), 0.9)
+    # Corps qui tombe au sol.
+    for i in range(1, 3):
+        t = 0.6
+        x = band(brown(t), hi=260) * env(secs(t), 0.002, 0.09) * 1.0 + thump(52 + 8 * i, t, 0.08) * 0.8
+        place(x, band(noise(0.2), 120, 600) * env(secs(0.2), 0.002, 0.05) * 0.5, 0.11 + 0.03 * i)
+        x += rustle(t, 900, 4000, 50) * 0.25
+        save("body_fall_%d" % i, x, 0.75)
+    # Esquive parfaite : souffle montant et éclat clair.
+    t = 0.8
+    x = whoosh(0.35, 400, 4000, 0.85)
+    x = pad(x, t)
+    place(x, bell(1760, 0.45, 0.18, ((1, 1), (2.0, 0.4), (3.01, 0.2))) * 0.35, 0.3)
+    save("perfect_dodge", reverb(x, 0.9, 0.3, 5000), 0.6)
+    # Arme lourde fendant l'air.
+    for i in range(1, 3):
+        save("swing_heavy_%d" % i, whoosh(0.4 + 0.04 * i, 160 + 30 * i, 1500, 0.55), 0.6)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for f in os.listdir(OUT):
@@ -530,6 +588,7 @@ def main():
     gen_enemies()
     gen_ambience()
     gen_music()
+    gen_combat()
     files = sorted(f for f in os.listdir(OUT) if f.endswith(".wav"))
     print("%d sons générés dans %s" % (len(files), OUT))
 
