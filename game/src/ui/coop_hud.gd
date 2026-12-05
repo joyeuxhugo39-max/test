@@ -38,8 +38,8 @@ func _ready() -> void:
 	_chat_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_chat_panel.offset_left = 24
 	_chat_panel.offset_right = 24 + 620
-	_chat_panel.offset_top = -120
-	_chat_panel.offset_bottom = -120
+	_chat_panel.offset_top = -200
+	_chat_panel.offset_bottom = -200
 	_input = LineEdit.new()
 	_input.max_length = 160
 	_input.placeholder_text = "Message aux autres joueurs (Entrée pour envoyer, Échap pour annuler)"

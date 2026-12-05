@@ -52,6 +52,11 @@ run "Chargement des données"   res://tests/smoke_test.tscn    headless
 run "Parcours menu/sauvegarde" res://tests/flow_test.tscn     window
 run "Boucle de jeu"            res://tests/gameplay_test.tscn window
 run "Combat et ennemis"        res://tests/combat_test.tscn   window
+# Avec un dossier de captures : aussi le menu principal et chaque écran de l'interface en jeu.
+if [ -n "$SHOTS" ]; then
+	run "Captures du menu"         res://tests/menu_shot.tscn     window
+	run "Captures de l'interface"  res://tests/ui_shot.tscn       window
+fi
 
 echo
 if [ "$FAILED" -eq 0 ]; then

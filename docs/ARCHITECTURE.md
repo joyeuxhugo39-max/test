@@ -153,6 +153,17 @@ anciennes sauvegardes.
   les commandes de jeu sont bloquées. Les écrans héritent de `UIScreen` : inventaire, fabrication,
   construction, carte, personnage, multijoueur, pause, sommeil et mort. `CoopHud` affiche le
   groupe et la discussion en multijoueur.
+- Animations : `UIScreen.open()` et `request_close()` font un fondu avec une légère mise à
+  l'échelle (0,18 s / 0,11 s). La fermeture est logiquement immédiate (signal `closed`, souris
+  rendue au jeu) ; seul le fondu se poursuit. Passer d'un écran à l'autre par les onglets
+  (`UITheme.NAV_SCREENS`) ne refait pas le fondu du fond.
+- `ItemSlot` se dessine lui-même (`_draw`) : dégradé, teinte de catégorie, ombre de l'icône. Une
+  case s'éclaire au survol (`lift`) et brille brièvement quand son contenu augmente (`pulse()`).
+  `ItemTooltip.build()` produit l'infobulle et le panneau de détails : les lignes de
+  `ItemDef.describe_stats()` deviennent un tableau, avec l'écart par rapport à l'objet porté au même
+  emplacement ou à l'arme en main.
+- Le HUD redessine ses jauges (`VitalBar`, `RingGauge`, `DayTrack`) uniquement quand la valeur
+  affichée change. Il ne refait pas tout le tracé à chaque image.
 - `SettingsPanel` est partagé par le menu principal et le menu pause. Chaque changement s'applique et
   s'enregistre immédiatement.
 - La fenêtre de référence fait 1920x1080, avec un étirement `canvas_items` et `expand` :

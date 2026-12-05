@@ -122,7 +122,18 @@ Toutes les touches principales se réassignent dans *Paramètres > Commandes*.
 
 Dans l'inventaire : glisser-déposer pour déplacer, Ctrl + glisser pour prendre la moitié d'une pile,
 Maj + clic pour un transfert rapide vers ou depuis un coffre, clic droit pour utiliser ou équiper,
-et glisser hors du panneau pour jeter.
+et glisser hors du panneau pour jeter. Le panneau de détails suit le survol et compare l'objet à celui
+qui est porté ou tenu en main ; un clic le sélectionne pour l'utiliser, le diviser ou le jeter.
+
+### Interface
+
+- **HUD** : santé (avec traîne qui montre la perte récente) et endurance en bas à gauche, faim, soif et
+  énergie en jauges circulaires qui rougissent sous 20 %. Les effets actifs s'annoncent par leur nom
+  puis se réduisent à une icône. L'heure et le jour s'affichent sur une frise de 24 heures. Le
+  compteur de munitions apparaît à côté de la ceinture quand une arme à feu est en main.
+- **Écrans** : inventaire, fabrication, construction, carte et personnage sont reliés par des onglets
+  (avec leur touche). Ils s'ouvrent et se ferment en fondu. L'équipement est disposé autour d'une
+  silhouette. Les onglets de fabrication indiquent combien de recettes sont réalisables.
 
 ## Le jeu
 
@@ -295,7 +306,9 @@ Le script lance successivement :
 Les tests pilotent le personnage comme un joueur : ils simulent les touches, déplacent la souris et
 cliquent. Ils écrivent dans leurs propres emplacements de sauvegarde (`saves_test/`) et ne touchent
 jamais aux parties du joueur. Sous Linux sans écran, ils passent par `xvfb-run`. Pour obtenir aussi
-des captures d'écran, passez un dossier en argument : `tools/run_tests.sh /tmp/captures`.
+des captures d'écran, passez un dossier en argument : `tools/run_tests.sh /tmp/captures`. Le menu
+principal et chaque écran de l'interface en jeu (HUD, inventaire avec coffre, fabrication,
+construction, carte, personnage, pause, sommeil, mort) sont alors capturés eux aussi.
 
 ### Multijoueur
 

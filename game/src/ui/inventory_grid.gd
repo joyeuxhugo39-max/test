@@ -11,6 +11,8 @@ var from := 0
 var to := -1   ## exclusif ; -1 = jusqu'au bout
 var slot_size := ItemSlot.SIZE
 var show_hotkeys := false
+## Info-bulles au survol des cases.
+var rich_tooltips := true
 var slots: Array[ItemSlot] = []
 
 
@@ -48,6 +50,7 @@ func _rebuild() -> void:
 		var s := ItemSlot.new().setup(inventory, i, slot_size)
 		if show_hotkeys and i < PlayerData.HOTBAR_SIZE:
 			s.hotkey = i + 1
+		s.rich_tooltip = rich_tooltips
 		s.clicked.connect(func(slot: ItemSlot, button: int, shift: bool) -> void: slot_clicked.emit(slot, button, shift))
 		s.hovered.connect(func(slot: ItemSlot, on: bool) -> void: slot_hovered.emit(slot, on))
 		add_child(s)
@@ -66,3 +69,14 @@ func refresh() -> void:
 	for s in slots:
 		s.active = inventory == Game.player.inventory and s.index == Game.player.active_slot
 		s.refresh()
+
+
+## Apparition en cascade des cases (ouverture d'un écran).
+func intro(base_delay: float = 0.0) -> void:
+	if slots.is_empty() or not is_inside_tree():
+		return
+	var tw := create_tween().set_parallel()
+	for i in slots.size():
+		var s := slots[i]
+		s.modulate.a = 0.0
+		tw.tween_property(s, "modulate:a", 1.0, 0.16).set_delay(base_delay + i * 0.009)

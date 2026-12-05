@@ -10,6 +10,7 @@ var _info: VBoxContainer
 
 func _init() -> void:
 	super._init()
+	open_time_scale = 4.0
 	screen_id = "death"
 	title = "Vous êtes mort"
 
@@ -19,8 +20,9 @@ func build() -> void:
 	_info.add_theme_constant_override("separation", 10)
 	_info.custom_minimum_size = Vector2(620, 0)
 	body.add_child(_info)
-	# Pas de bouton « Fermer » : il faut choisir une option.
-	header.get_child(header.get_child_count() - 1).visible = false
+	# Pas de fermeture : il faut choisir une issue (touche et bouton masqués).
+	for i in range(1, header.get_child_count()):
+		header.get_child(i).visible = false
 
 
 func on_open() -> void:

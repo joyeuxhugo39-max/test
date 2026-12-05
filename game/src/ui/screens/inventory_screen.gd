@@ -18,6 +18,16 @@ var _slots_label: Label
 var _armor_label: Label
 var _details: VBoxContainer
 var _hovered: ItemSlot = null
+var _doll: Control
+var _shown_key := ""
+
+const DOLL_SLOT := 64.0
+const DOLL_SIL := Rect2(61, 18, 150, 300)
+## Coin haut-gauche de chaque emplacement et point visé sur la silhouette.
+const DOLL_POS := {"head": Vector2(4, 14), "body": Vector2(4, 104), "legs": Vector2(4, 206),
+	"back": Vector2(204, 74), "feet": Vector2(204, 260)}
+const DOLL_TARGET := {"head": Vector2(122, 48), "body": Vector2(116, 130), "legs": Vector2(124, 232),
+	"back": Vector2(160, 104), "feet": Vector2(150, 300)}
 var _selected_inv: Inventory = null
 var _selected_index := -1
 
@@ -35,38 +45,60 @@ func build() -> void:
 	row.add_theme_constant_override("separation", 22)
 	body.add_child(row)
 
-	# --- Équipement -----------------------------------------------------------------
+	# --- Équipement : silhouette entourée des emplacements --------------------------
 	var eq_col := VBoxContainer.new()
-	eq_col.custom_minimum_size = Vector2(250, 0)
+	eq_col.custom_minimum_size = Vector2(272, 0)
 	eq_col.add_theme_constant_override("separation", 8)
 	row.add_child(eq_col)
 	eq_col.add_child(UITheme.label("ÉQUIPEMENT", "SubHeaderLabel"))
+	_doll = Control.new()
+	_doll.custom_minimum_size = Vector2(272, 336)
+	_doll.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_doll.draw.connect(_draw_doll)
+	eq_col.add_child(_doll)
+	var sil := TextureRect.new()
+	sil.texture = UITheme.ui_icon("silhouette")
+	sil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sil.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	sil.position = DOLL_SIL.position
+	sil.size = DOLL_SIL.size
+	sil.modulate = Color(1, 1, 1, 0.075)
+	sil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_doll.add_child(sil)
 	for i in PlayerData.EQUIP_SLOTS.size():
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 10)
-		var slot := ItemSlot.new().setup(data.equipment, i, 70.0)
+		var slot_name: String = PlayerData.EQUIP_SLOTS[i]
+		var slot := ItemSlot.new().setup(data.equipment, i, DOLL_SLOT)
+		slot.rich_tooltip = false
+		slot.placeholder_icon = UITheme.ui_icon("equip_" + slot_name)
+		slot.position = DOLL_POS[slot_name]
+		slot.tooltip_text = ""
 		slot.clicked.connect(_on_slot_clicked)
 		slot.hovered.connect(_on_slot_hovered)
-		line.add_child(slot)
-		var info := VBoxContainer.new()
-		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		info.add_child(UITheme.label(PlayerData.EQUIP_SLOT_NAMES[PlayerData.EQUIP_SLOTS[i]].to_upper(), "SmallLabel"))
-		var name_label := UITheme.label("—")
-		name_label.name = "Name"
-		info.add_child(name_label)
-		line.add_child(info)
-		eq_col.add_child(line)
+		_doll.add_child(slot)
 		_equip_slots.append(slot)
-	eq_col.add_child(UITheme.separator())
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 14)
+	eq_col.add_child(stats)
+	var armor_box := HBoxContainer.new()
+	armor_box.add_theme_constant_override("separation", 6)
+	armor_box.add_child(UITheme.icon_rect(UITheme.ui_icon("armor"), 24))
 	_armor_label = UITheme.label("")
-	eq_col.add_child(_armor_label)
+	armor_box.add_child(_armor_label)
+	armor_box.tooltip_text = "Protection : réduit les dégâts subis"
+	armor_box.mouse_filter = Control.MOUSE_FILTER_PASS
+	stats.add_child(armor_box)
 	_slots_label = UITheme.label("", "SmallLabel")
-	eq_col.add_child(_slots_label)
-	eq_col.add_child(UITheme.label("POIDS", "SmallLabel"))
-	_weight_bar = UITheme.progress_bar(UITheme.ACCENT, 10.0)
+	_slots_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	stats.add_child(_slots_label)
+	var wrow := HBoxContainer.new()
+	var wl := UITheme.label("CHARGE", "SmallLabel")
+	wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wrow.add_child(wl)
+	_weight_label = UITheme.label("", "SmallLabel")
+	wrow.add_child(_weight_label)
+	eq_col.add_child(wrow)
+	_weight_bar = UITheme.progress_bar(UITheme.ACCENT, 8.0)
 	eq_col.add_child(_weight_bar)
-	_weight_label = UITheme.label("")
-	eq_col.add_child(_weight_label)
 
 	# --- Ceinture et sac --------------------------------------------------------------
 	var inv_col := VBoxContainer.new()
@@ -79,6 +111,7 @@ func build() -> void:
 	belt_head.add_child(UITheme.label("touches 1 à 6", "SmallLabel"))
 	inv_col.add_child(belt_head)
 	_belt = InventoryGrid.new()
+	_belt.rich_tooltips = false
 	_belt.show_hotkeys = true
 	_belt.bind(data.inventory, 0, PlayerData.HOTBAR_SIZE, 6)
 	_belt.slot_clicked.connect(_on_slot_clicked)
@@ -98,6 +131,7 @@ func build() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	inv_col.add_child(scroll)
 	_bag = InventoryGrid.new()
+	_bag.rich_tooltips = false
 	_bag.bind(data.inventory, PlayerData.HOTBAR_SIZE, -1, 6)
 	_bag.slot_clicked.connect(_on_slot_clicked)
 	_bag.slot_hovered.connect(_on_slot_hovered)
@@ -132,6 +166,7 @@ func build() -> void:
 	cscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_container_box.add_child(cscroll)
 	_container_grid = InventoryGrid.new()
+	_container_grid.rich_tooltips = false
 	_container_grid.slot_clicked.connect(_on_slot_clicked)
 	_container_grid.slot_hovered.connect(_on_slot_hovered)
 	cscroll.add_child(_container_grid)
@@ -159,7 +194,12 @@ func on_open() -> void:
 	_container_label.text = container_title.to_upper()
 	_selected_inv = null
 	_selected_index = -1
+	_shown_key = ""
 	_refresh()
+	_belt.intro(0.02)
+	_bag.intro(0.06)
+	if container:
+		_container_grid.intro(0.04)
 
 
 func on_close() -> void:
@@ -178,9 +218,9 @@ func _refresh() -> void:
 	for s in _equip_slots:
 		s.refresh()
 		var st := s.stack()
-		var lbl: Label = s.get_parent().get_child(1).get_node("Name")
-		lbl.text = st.def().name if st else "—"
-		lbl.add_theme_color_override("font_color", UITheme.TEXT if st else UITheme.TEXT_DARK)
+		var slot_name: String = PlayerData.EQUIP_SLOT_NAMES[PlayerData.EQUIP_SLOTS[s.index]]
+		s.tooltip_text = "%s : %s" % [slot_name, st.def().name if st else "vide"]
+	_doll.queue_redraw()
 	_belt.refresh()
 	_bag.refresh()
 	var w := data.carried_weight()
@@ -188,14 +228,15 @@ func _refresh() -> void:
 	_weight_bar.max_value = cap
 	_weight_bar.value = minf(w, cap)
 	_weight_bar.add_theme_stylebox_override("fill", UITheme.flat_box(UITheme.BAD if w > cap else (UITheme.WARN if w > cap * 0.85 else UITheme.ACCENT), Color.TRANSPARENT, 0, 1, 0.0))
-	_weight_label.text = "%.1f / %.0f kg%s" % [w, cap, "  — SURCHARGE" if w > cap else ""]
-	_weight_label.add_theme_color_override("font_color", UITheme.BAD if w > cap else UITheme.TEXT)
+	_weight_label.text = "%.1f / %.0f kg%s" % [w, cap, "  ·  SURCHARGE" if w > cap else ""]
+	_weight_label.add_theme_color_override("font_color", UITheme.BAD if w > cap else (UITheme.WARN if w > cap * 0.85 else UITheme.TEXT))
 	var used := 0
 	for st in data.inventory.slots:
 		if st != null:
 			used += 1
-	_slots_label.text = "Emplacements : %d / %d" % [used, data.inventory.size()]
-	_armor_label.text = "Protection : %d %%" % int(data.armor() * 100)
+	_slots_label.text = "Sac : %d / %d cases" % [used, data.inventory.size()]
+	_armor_label.text = "%d %%" % int(data.armor() * 100)
+	_shown_key = ""
 	_update_details()
 
 
@@ -204,8 +245,26 @@ func _refresh() -> void:
 func _on_slot_hovered(slot: ItemSlot, on: bool) -> void:
 	if on:
 		_hovered = slot
+		_update_details()
 	elif _hovered == slot:
 		_hovered = null
+		# Différé : passer d'une case à la voisine ne fait pas clignoter le panneau.
+		_update_details.call_deferred()
+
+
+## Traits reliant chaque emplacement à la partie du corps qu'il habille.
+func _draw_doll() -> void:
+	for i in PlayerData.EQUIP_SLOTS.size():
+		var slot_name: String = PlayerData.EQUIP_SLOTS[i]
+		var p: Vector2 = DOLL_POS[slot_name]
+		var t: Vector2 = DOLL_TARGET[slot_name]
+		var filled := Game.player.equipment.get_slot(i) != null
+		var from := p + Vector2(DOLL_SLOT if p.x < t.x else 0.0, DOLL_SLOT * 0.5)
+		var col := Color(UITheme.ACCENT, 0.55) if filled else Color(UITheme.BORDER_LIGHT, 0.4)
+		var knee := Vector2(lerpf(from.x, t.x, 0.35), from.y)
+		_doll.draw_line(from, knee, col, 1.0, true)
+		_doll.draw_line(knee, t, col, 1.0, true)
+		_doll.draw_circle(t, 3.0, col)
 
 
 func _on_slot_clicked(slot: ItemSlot, button: int, shift: bool) -> void:
@@ -393,22 +452,40 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 # --- Détails de l'objet sélectionné --------------------------------------------------
 
+## Les détails suivent le survol ; à défaut, l'objet sélectionné (clic).
 func _update_details() -> void:
+	if not is_inside_tree():
+		return
+	var src_inv := _selected_inv
+	var src_index := _selected_index
+	if _hovered and is_instance_valid(_hovered) and _hovered.stack():
+		src_inv = _hovered.inventory
+		src_index = _hovered.index
+	var s: ItemStack = src_inv.get_slot(src_index) if src_inv else null
+	var key := "%d:%d:%s:%d:%d" % [src_inv.get_instance_id() if src_inv else 0, src_index, s.id if s else "", s.count if s else 0,
+		int(src_inv == _selected_inv and src_index == _selected_index)]
+	if key == _shown_key:
+		return
+	_shown_key = key
 	for c in _details.get_children():
 		c.queue_free()
-	var s: ItemStack = _selected_inv.get_slot(_selected_index) if _selected_inv else null
 	if s == null:
 		var l := UITheme.label("Sélectionnez un objet pour voir ses détails.", "NoteLabel")
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_details.add_child(l)
 		return
 	var def := s.def()
-	_details.add_child(ItemTooltip.build(s))
+	_details.add_child(ItemTooltip.build(s, 410.0))
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
 	_details.add_child(actions)
-	var inv := _selected_inv
-	var idx := _selected_index
+	var inv := src_inv
+	var idx := src_index
+	if inv != _selected_inv or idx != _selected_index:
+		var h := UITheme.label("Clic : sélectionner pour agir sur cet objet", "SmallLabel")
+		h.add_theme_color_override("font_color", UITheme.TEXT_DARK)
+		actions.add_child(h)
+		return
 	if inv == Game.player.equipment:
 		var b := UITheme.button("Retirer")
 		b.pressed.connect(func() -> void: _unequip(idx))
