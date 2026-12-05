@@ -64,9 +64,14 @@ func _ready() -> void:
 	model.hair_color = colors[1]
 	model.shirt_color = colors[2]
 	add_child(model)
+	model.footstep.connect(func() -> void:
+		var z: Zone = Game.world.zone if Game.world else null
+		var surf := z.footstep_surface(global_position) if z else "dirt"
+		Audio.footstep(global_position, surf, -16.0 if model.sneaking else (-8.0 if model.sprinting else -11.0)))
 	_light = SpotLight3D.new()
 	_light.light_color = Color("fff1c8")
-	_light.light_energy = 0.0
+	_light.light_energy = 2.6
+	_light.visible = false
 	_light.spot_range = 16.0
 	_light.spot_angle = 32.0
 	_light.position = Vector3(0.15, 1.35, -0.3)
@@ -145,7 +150,7 @@ func apply_state(state_zone: String, d: PackedFloat32Array, same_zone: bool) -> 
 	model.sneaking = sneaking
 	model.aiming = flags & 4 != 0
 	flashlight_on = flags & 8 != 0
-	_light.light_energy = 2.6 if flashlight_on else 0.0
+	_light.visible = flashlight_on
 	var is_dead_now := flags & 16 != 0
 	if is_dead_now != dead:
 		if is_dead_now:

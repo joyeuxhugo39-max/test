@@ -13,6 +13,12 @@ func setup(water_radius: float, is_toxic: bool = false) -> void:
 	interact_range = 1.2
 
 
+func _ready() -> void:
+	# Clapotis (ou bouillonnement de la mare toxique) audible en s'approchant.
+	# Volume de référence au bord de l'eau (unit_size ~ rayon), pas au centre.
+	Audio.attach_loop(self, "loop_toxic" if toxic else "loop_water", -7.0 if toxic else -6.0, 16.0 + radius, Vector3(0, 0.3, 0), radius + 1.5)
+
+
 func interaction_radius() -> float:
 	return radius
 

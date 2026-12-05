@@ -26,7 +26,10 @@ const wait = (p, ms) => p.waitForTimeout(ms);
   const host = await mk('hôte');
   const guest = await mk('invité');
   await wait(host, 40000);
-  const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.png` });
+  // Deux onglets en rendu logiciel partagent le même processus graphique : pendant que l'un
+  // charge une zone et précompile ses shaders, la capture de l'autre peut attendre bien
+  // au-delà des 30 s par défaut de Playwright (42 s mesurées pour l'invité).
+  const shot = (p, n) => p.screenshot({ path: `${OUT}/${n}.png`, timeout: 120000 });
   const clip = (p) => p.evaluate(() => navigator.clipboard.readText());
   const paste = async (p, text, x, y) => {
     await p.bringToFront();

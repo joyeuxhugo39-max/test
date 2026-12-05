@@ -11,6 +11,12 @@ const TITLES := {
 	"toolbox": "Servante d'atelier", "cabinet": "Armoire", "fridge": "Réfrigérateur",
 	"medical": "Armoire à pharmacie", "locker": "Casiers", "car": "Épave de voiture",
 }
+## Bruit d'ouverture selon le conteneur (couvercle cloué, loquets, porte de casier...).
+const OPEN_SOUNDS := {
+	"crate": "open_crate", "hunter_box": "open_crate", "military": "open_military",
+	"toolbox": "open_toolbox", "cabinet": "open_cabinet", "fridge": "open_fridge",
+	"medical": "open_medical", "locker": "open_locker", "car": "open_car",
+}
 
 var model := "crate"
 var table := ""
@@ -82,11 +88,18 @@ func get_action(_player: Node) -> Dictionary:
 	if searched:
 		return {"kind": "instant"}
 	var speed := 1.0 + Game.player.progression.bonus("search_speed")
-	return {"kind": "timed", "anim": "search", "duration": 1.6 / speed, "noise": 6.0, "sound": "search"}
+	return {"kind": "timed", "anim": "search", "duration": 1.6 / speed, "noise": 6.0, "sound": "search", "open_sound": open_sound()}
+
+
+func open_sound() -> String:
+	return str(OPEN_SOUNDS.get(model, "open_crate"))
 
 
 func interact(_player: Node) -> void:
-	if not searched:
+	if searched:
+		# Déjà fouillé : on rouvre simplement (la première fouille l'a fait au départ).
+		Audio.play_3d(open_sound(), interaction_point(), -7.0, 0.05)
+	else:
 		_generate_loot()
 	Events.container_opened.emit(inventory, get_title())
 

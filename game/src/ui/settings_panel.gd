@@ -80,10 +80,7 @@ func _build_page(id: String) -> Control:
 			_option(v, "Images par seconde max.", fps_names, "display", "max_fps", true)
 			v.add_child(UITheme.label("F11 bascule rapidement entre fenêtré et plein écran.", "SmallLabel"))
 		"graphics":
-			_option(v, "Qualité graphique", Settings.QUALITY_NAMES, "graphics", "quality", false)
-			v.add_child(UITheme.label("Ombres, occlusion ambiante, anticrénelage et densité de végétation.", "SmallLabel"))
-			_slider(v, "Échelle de rendu 3D", "graphics", "render_scale", 0.5, 1.0, 0.05, true, "%d %%", 100.0)
-			_slider(v, "Luminosité", "graphics", "brightness", 0.7, 1.4, 0.05, false, "%d %%", 100.0)
+			_build_graphics(v)
 		"audio":
 			for k in [["master", "Volume général"], ["music", "Musique"], ["sfx", "Effets sonores"], ["ambience", "Ambiance"]]:
 				_slider(v, k[1], "audio", k[0], 0.0, 1.0, 0.05, false, "%d %%", 100.0, true)
@@ -109,6 +106,65 @@ func _build_page(id: String) -> Control:
 				v.add_child(row)
 			v.add_child(UITheme.label("Fixes : clic gauche attaquer/récolter, clic droit viser, 1-6 ceinture, molette zoom, Échap pause, F12 capture.", "SmallLabel"))
 	return scroll
+
+
+func _build_graphics(v: VBoxContainer) -> void:
+	var presets := _choice(v, "Préréglage", Settings.QUALITY_NAMES, Settings.quality(), func(i: int) -> void:
+		if i < Settings.PRESETS.size():
+			Settings.apply_preset(i)
+			Settings.save_settings()
+			_rebuild.call_deferred("graphics"))
+	presets.set_item_disabled(Settings.CUSTOM_QUALITY, true)
+	var hint := UITheme.label("Faible : petites configurations. Moyen : conseillé dans le navigateur. Élevé et Ultra : cartes graphiques plus puissantes.", "SmallLabel")
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(hint)
+	v.add_child(UITheme.separator())
+	for key in Settings.GRAPHICS_OPTIONS:
+		var opt: Dictionary = Settings.GRAPHICS_OPTIONS[key]
+		_choice(v, str(opt["name"]), opt["choices"], Settings.graphics(key), func(i: int) -> void:
+			Settings.set_graphics(key, i)
+			Settings.save_settings()
+			presets.selected = Settings.quality())
+	_slider(v, "Échelle de rendu 3D", "graphics", "render_scale", 0.5, 1.0, 0.05, true, "%d %%", 100.0)
+	_slider(v, "Luminosité", "graphics", "brightness", 0.7, 1.4, 0.05, false, "%d %%", 100.0)
+	var note := UITheme.label("La végétation et la distance d'affichage s'appliquent au prochain chargement de zone.", "SmallLabel")
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(note)
+	v.add_child(UITheme.separator())
+	_check(v, "Afficher les performances (%s)" % Settings.action_label("performance_overlay"), "game", "show_performance", false)
+	if Game.active:
+		v.add_child(UITheme.label("Le banc d'essai se lance depuis le menu principal.", "SmallLabel"))
+	else:
+		var bench := UITheme.button("Lancer le banc d'essai (environ 1 minute)")
+		bench.tooltip_text = "Parcourt trois zones puis un combat, mesure les images par seconde et affiche un rapport. Vos parties ne sont pas modifiées."
+		bench.pressed.connect(func() -> void: Perf.start_benchmark())
+		v.add_child(bench)
+
+
+## Liste déroulante reliée à un rappel (réglages qui ne sont pas une simple valeur).
+func _choice(parent: Control, label_text: String, choices: Array, selected: int, on_select: Callable) -> OptionButton:
+	var row := _row(parent, label_text)
+	var ob := OptionButton.new()
+	ob.custom_minimum_size = Vector2(320, 0)
+	ob.focus_mode = Control.FOCUS_NONE
+	for c in choices:
+		ob.add_item(str(c))
+	ob.selected = selected
+	ob.item_selected.connect(func(i: int) -> void:
+		on_select.call(i)
+		Audio.ui("ui_click"))
+	row.add_child(ob)
+	return ob
+
+
+func _rebuild(id: String) -> void:
+	if _pages.has(id):
+		var old: Control = _pages[id]
+		_pages.erase(id)
+		if old.get_parent():
+			old.get_parent().remove_child(old)
+		old.queue_free()
+	_show_page(id)
 
 
 func _input(event: InputEvent) -> void:

@@ -13,8 +13,10 @@ var _map: Control
 var _info: VBoxContainer
 var _selected := ""
 var _hover := ""
-var _bg: Texture2D
 var _time := 0.0
+## Fond de carte, identique pour toute la session : généré une fois, pendant l'écran
+## noir du chargement (voir background()), et non à la première ouverture.
+static var _bg: Texture2D
 
 
 func _init() -> void:
@@ -46,8 +48,7 @@ func build() -> void:
 
 
 func on_open() -> void:
-	if _bg == null:
-		_bg = _make_background()
+	background()
 	_selected = Game.current_zone
 	_show_info()
 	_map.queue_redraw()
@@ -78,7 +79,7 @@ func _links() -> Array:
 
 
 func _draw_map() -> void:
-	_map.draw_texture_rect(_bg, Rect2(Vector2.ZERO, MAP_SIZE), false)
+	_map.draw_texture_rect(background(), Rect2(Vector2.ZERO, MAP_SIZE), false)
 	var font := UITheme.font_semibold
 	for l in _links():
 		var a := _zone_point(l[0])
@@ -250,8 +251,14 @@ func _travel() -> void:
 		Game.world.travel(target)
 
 
-## Fond de carte « papier usé » généré une fois.
-func _make_background() -> Texture2D:
+## Fond de carte « papier usé » (généré au premier appel).
+static func background() -> Texture2D:
+	if _bg == null:
+		_bg = _make_background()
+	return _bg
+
+
+static func _make_background() -> Texture2D:
 	# Demi-résolution (filtrée à l'affichage) : génération rapide.
 	var w := int(MAP_SIZE.x / 2)
 	var h := int(MAP_SIZE.y / 2)

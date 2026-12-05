@@ -23,6 +23,8 @@ var _side_body: VBoxContainer
 var _side_title: Label
 var _fade: ColorRect
 var _continue_button: Button
+var _title_box: VBoxContainer
+var _side_tween: Tween
 var _busy := false
 
 # Nouvelle partie
@@ -59,6 +61,55 @@ func _ready() -> void:
 	Audio.play_music("music_menu", 2.5)
 	Audio.play_ambience("amb_wind", 2.5)
 	_fade_to(0.0, 1.2)
+	_intro()
+
+
+## Entrée en scène : titre, puis boutons qui glissent l'un après l'autre.
+func _intro() -> void:
+	var items: Array = [_title_box]
+	for b in _menu.get_children():
+		items.append(b)
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	for i in items.size():
+		var c: Control = items[i]
+		c.modulate.a = 0.0
+		var delay := 0.35 + i * 0.07 + (0.25 if i > 0 else 0.0)
+		tw.tween_property(c, "modulate:a", 1.0, 0.5).set_delay(delay)
+	# Les boutons sont placés par leur conteneur : on anime un décalage de marge.
+	for i in range(1, items.size()):
+		var b: Button = items[i]
+		var sb := (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
+		b.add_theme_stylebox_override("normal", sb)
+		var base := sb.content_margin_left
+		sb.content_margin_left = base + 40.0
+		tw.tween_property(sb, "content_margin_left", base, 0.55).set_delay(0.6 + i * 0.07)
+
+
+## Cendres qui dérivent devant le décor.
+func _build_ash() -> CPUParticles2D:
+	var p := CPUParticles2D.new()
+	p.amount = 90
+	p.lifetime = 9.0
+	p.preprocess = 9.0
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(1100, 650)
+	p.position = Vector2(900, 700)
+	p.direction = Vector2(0.35, -1.0)
+	p.spread = 25.0
+	p.gravity = Vector2(14, -6)
+	p.initial_velocity_min = 40.0
+	p.initial_velocity_max = 95.0
+	p.angular_velocity_min = -60.0
+	p.angular_velocity_max = 60.0
+	p.scale_amount_min = 2.0
+	p.scale_amount_max = 5.0
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.75, 0.45, 0.0))
+	g.add_point(0.15, Color(1.0, 0.72, 0.42, 0.8))
+	g.add_point(0.6, Color(0.85, 0.82, 0.78, 0.5))
+	g.set_color(g.get_point_count() - 1, Color(0.8, 0.8, 0.8, 0.0))
+	p.color_ramp = g
+	return p
 
 
 # --- Décor 3D ----------------------------------------------------------------------------
@@ -86,7 +137,7 @@ func _build_backdrop() -> void:
 	_fire_light.light_color = Color("ff9a48")
 	_fire_light.omni_range = 9.0
 	_fire_light.light_energy = 2.4
-	_fire_light.shadow_enabled = true
+	_fire_light.shadow_enabled = Settings.graphics("shadows") >= 2
 	_fire_light.position = _center + Vector3(0, 0.8, 0)
 	add_child(_fire_light)
 	var flames := Effects.make_fire(1.1)
@@ -193,12 +244,31 @@ func _build_ui() -> void:
 	left.offset_top = 120
 	left.offset_right = 110 + 520
 	left.offset_bottom = -60
+	_ui.add_child(_build_ash())
+	_ui.move_child(_ui.get_child(_ui.get_child_count() - 1), 1)
+	_title_box = VBoxContainer.new()
+	_title_box.add_theme_constant_override("separation", 6)
+	left.add_child(_title_box)
 	var title := UITheme.label("CENDRES", "TitleLabel")
 	title.add_theme_font_size_override("font_size", 112)
-	left.add_child(title)
+	title.add_theme_constant_override("outline_size", 14)
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.35))
+	_title_box.add_child(title)
+	var rule := HBoxContainer.new()
+	rule.add_theme_constant_override("separation", 12)
+	_title_box.add_child(rule)
+	var line := ColorRect.new()
+	line.color = UITheme.ACCENT
+	line.custom_minimum_size = Vector2(64, 3)
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule.add_child(line)
+	var tag := UITheme.label("SURVIE  ·  COOPÉRATION  ·  RECONSTRUCTION", "SmallLabel")
+	tag.add_theme_color_override("font_color", UITheme.ACCENT)
+	tag.add_theme_font_override("font", UITheme.font_bold)
+	rule.add_child(tag)
 	var subtitle := UITheme.label("Ce qui reste du monde vous appartient… si vous survivez.", "NoteLabel")
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	left.add_child(subtitle)
+	_title_box.add_child(subtitle)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 60)
 	left.add_child(gap)
@@ -233,6 +303,7 @@ func _build_ui() -> void:
 	_side.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_side.offset_top = -400
 	_side.offset_bottom = 400
+	UITheme.add_corner_frame(_side, UITheme.ACCENT_DIM, 18.0, 3.0)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 22)
@@ -245,7 +316,10 @@ func _build_ui() -> void:
 	_side_title = UITheme.label("", "ScreenTitleLabel")
 	_side_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_side_title)
-	var close := UITheme.button("×  Fermer")
+	var esc := UITheme.keycap(Settings.action_label("pause"), 14)
+	esc.modulate.a = 0.75
+	head.add_child(esc)
+	var close := UITheme.button("Fermer")
 	close.pressed.connect(_close_side)
 	head.add_child(close)
 	v.add_child(UITheme.separator())
@@ -293,6 +367,17 @@ func _open_side(title_text: String) -> void:
 	for c in _side_body.get_children():
 		c.queue_free()
 	_side_title.text = title_text
+	if not _side.visible:
+		if _side_tween:
+			_side_tween.kill()
+		_side.modulate.a = 0.0
+		var base := -110.0
+		_side.offset_right = base + 40.0
+		_side.offset_left = -860.0 + 40.0
+		_side_tween = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_side_tween.tween_property(_side, "modulate:a", 1.0, 0.2)
+		_side_tween.tween_property(_side, "offset_right", base, 0.25)
+		_side_tween.tween_property(_side, "offset_left", -860.0, 0.25)
 	_side.visible = true
 	Audio.ui("ui_open")
 

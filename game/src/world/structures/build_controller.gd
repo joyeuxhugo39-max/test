@@ -250,7 +250,7 @@ func _place() -> void:
 	world.zone.structures_root.add_child(s)
 	Net.sync.struct_added(s)
 	Effects.burst(world.zone.effects_root, s.position + Vector3.UP * 0.4, "dust", 10)
-	Audio.play_3d("build_place", s.position, 0.0)
+	Audio.play_3d(Structure.place_sound(struct_id, 0), s.position, 0.0, 0.04)
 	Game.add_xp(4, "Construction")
 	world.player.emit_noise(8.0)
 	if kit_item != "" and inv.count_item(kit_item) <= 0:

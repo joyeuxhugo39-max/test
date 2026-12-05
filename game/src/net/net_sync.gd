@@ -570,6 +570,27 @@ func _enemy_fx(zone_id: String, id: int, kind: String, args: Array) -> void:
 			e.net_fx(kind, args))
 
 
+## Esquive parfaite contre l'ennemi `id` : il est déséquilibré (chez l'hôte, qui décide).
+func expose_enemy(id: int) -> void:
+	if id <= 0:
+		return
+	if Net.is_guest():
+		_enemy_expose.rpc_id(1, _zone_id(), id)
+		return
+	var e: Variant = _enemies.get(id)
+	if e and is_instance_valid(e):
+		e.expose()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _enemy_expose(zone_id: String, id: int) -> void:
+	if not Net.is_host() or zone_id != _zone_id():
+		return
+	var e: Variant = _enemies.get(id)
+	if e and is_instance_valid(e):
+		e.expose()
+
+
 ## Invité : coup porté à une marionnette, appliqué par l'hôte.
 func send_enemy_hit(e: Enemy, dmg: float, from: Vector3, info: Dictionary) -> void:
 	if Net.is_guest() and e.net_id > 0:
@@ -741,7 +762,7 @@ func _struct_add(zone_id: String, d: Dictionary) -> void:
 		var s := Structure.from_state(d, z)
 		z.structures_root.add_child(s)
 		Effects.burst(z.effects_root, s.position + Vector3.UP * 0.4, "dust", 10)
-		Audio.play_3d("build_place", s.position, -2.0))
+		Audio.play_3d(Structure.place_sound(s.struct_id, s.tier), s.position, -2.0, 0.04))
 
 
 @rpc("any_peer", "call_remote", "reliable")

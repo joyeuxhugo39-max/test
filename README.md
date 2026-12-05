@@ -1,17 +1,15 @@
 # Cendres : Chroniques de Morneval
 
-Jeu de survie post-apocalyptique pour PC (Windows 10/11), en 3D vue plongeante, jouable au
-clavier et à la souris, en solo ou en **coopération jusqu'à 4 joueurs**, en pair-à-pair (sans
-serveur). Il se joue aussi **directement dans le navigateur**, depuis GitHub Pages. Univers,
-graphismes, sons et code originaux.
+Jeu de survie post-apocalyptique en 3D vue plongeante, qui se joue **directement dans le
+navigateur** (GitHub Pages), au clavier et à la souris, en solo ou en **coopération jusqu'à 4
+joueurs**, en pair-à-pair (sans serveur). Univers, graphismes, sons et code originaux.
 
 > Trois ans après la Chute, la vallée de Morneval n'est plus que forêts noires, villes pillées
 > et usines éventrées. Vous bâtissez un abri au bord d'un étang, puis vous vous aventurez
 > toujours plus loin : la carrière, la ville de Vasseur, la zone industrielle Kessel, le
 > cratère toxique et, pour les mieux équipés, le bunker militaire K-7.
 
-- Moteur : **Godot 4.7.2** (GDScript typé, rendu Forward+ avec repli OpenGL, physique Jolt ;
-  rendu Compatibilité WebGL 2 dans le navigateur)
+- Moteur : **Godot 4.7.2** (GDScript typé, rendu Compatibilité WebGL 2, physique Jolt)
 - Version du jeu : 0.1.0
 - Langue : français
 
@@ -27,39 +25,20 @@ Cette adresse fonctionne une fois GitHub Pages activé pour le dépôt (voir
 [Publication automatique](#publication-automatique-github-actions)). Les sauvegardes de la version
 navigateur restent dans le stockage du site : effacer les données du site les supprime.
 
-### Sous Windows, avec la build exportée
-
-1. Récupérez la version Windows : dans l'onglet *Actions* du dépôt GitHub, ouvrez la dernière
-   exécution réussie du workflow *Build* et téléchargez l'artefact `Cendres-windows-x64` (il faut
-   être connecté à GitHub). Décompressez-le : il contient `Cendres.exe`, le jeu complet en un seul
-   fichier.
-2. Double-cliquez sur `Cendres.exe`. Comme l'exécutable n'est pas signé, Windows SmartScreen peut
-   afficher « Windows a protégé votre ordinateur » : cliquez sur « Informations complémentaires »,
-   puis sur « Exécuter quand même ».
-
-Configuration conseillée : carte graphique compatible Vulkan ou Direct3D 12. Sinon, le jeu
-bascule automatiquement sur OpenGL 3.
-
 ### Depuis les sources
 
 1. Installez [Godot 4.7.2](https://godotengine.org/download/archive/4.7.2-stable/), version
    standard (pas la version .NET).
 2. Ouvrez `game/project.godot` dans Godot, puis lancez le jeu avec **F5**.
 
-### Produire soi-même l'exécutable Windows
+### Produire la version Web
 
 1. Dans Godot, ouvrez *Éditeur > Gérer les modèles d'exportation*, puis téléchargez les modèles
    de la version 4.7.2.
-2. Ouvrez *Projet > Exporter*, choisissez le préréglage **Windows** (déjà configuré dans
+2. Ouvrez *Projet > Exporter*, choisissez le préréglage **Web** (déjà configuré dans
    `game/export_presets.cfg`), puis cliquez sur *Exporter le projet*.
 
 En ligne de commande :
-
-```bash
-cd game && godot --headless --export-release "Windows" ../build/windows/Cendres.exe
-```
-
-Des préréglages **Linux** et **Web** sont aussi fournis :
 
 ```bash
 cd game && godot --headless --export-release "Web" ../build/web/index.html
@@ -72,23 +51,46 @@ fonctionne sur n'importe quel hébergement statique, dont GitHub Pages.
 ### Publication automatique (GitHub Actions)
 
 Le workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) s'exécute à chaque push.
-Il installe Godot 4.7.2, vérifie les scripts et les données, puis exporte les trois versions :
+Il installe Godot 4.7.2, vérifie les scripts et les données, puis exporte la version Web :
 
-- **Windows, Linux et Web** sont téléchargeables dans l'onglet *Actions* du dépôt, en bas de la page
-  de chaque exécution (artefacts `Cendres-windows-x64`, `Cendres-linux-x64`, `Cendres-web`) ;
-- sur la branche **main**, la version Web est en plus mise en ligne sur GitHub Pages.
+- elle est téléchargeable dans l'onglet *Actions* du dépôt, en bas de la page de chaque exécution
+  (artefact `Cendres-web`) ;
+- sur la branche **main**, elle est en plus mise en ligne sur GitHub Pages.
 
 Pour activer la mise en ligne, une seule fois : *Settings > Pages > Build and deployment >
 Source : GitHub Actions*. Le jeu est ensuite à jour à chaque push sur `main`.
 
 ### Fichiers du joueur
 
-| Contenu | Emplacement sous Windows |
+Dans le navigateur, les sauvegardes (3 emplacements, plus une copie de secours), le survivant
+utilisé pour rejoindre la partie d'un autre joueur et les paramètres sont enregistrés dans le
+stockage du site (IndexedDB). Effacer les données du site les supprime. Depuis l'éditeur Godot, ils
+sont dans le dossier de données utilisateur du projet (`user://`).
+
+## Graphismes et performances
+
+*Paramètres > Graphismes* propose quatre préréglages, **Faible, Moyen, Élevé et Ultra**, et chaque
+réglage peut aussi être changé séparément (le préréglage affiche alors « Personnalisé ») :
+
+| Réglage | Effet |
 |---|---|
-| Sauvegardes (3 emplacements, plus une copie `.bak` de secours) | `%APPDATA%\Cendres\saves\` |
-| Survivant utilisé quand on rejoint la partie d'un autre joueur | `%APPDATA%\Cendres\saves\coop_character.json` |
-| Paramètres et touches | `%APPDATA%\Cendres\settings.cfg` |
-| Captures d'écran (F12) | `%APPDATA%\Cendres\screenshots\` |
+| Ombres | Désactivées à hautes : portée, finesse et nombre de cascades des ombres du soleil ; ombres des lampes au niveau « Hautes ». |
+| Distance d'affichage | Portée des ombres, et distance à laquelle l'herbe et les petits débris s'effacent quand la caméra est éloignée (appliquée au prochain chargement de zone). Finesse des personnages vus de loin (niveaux de détail). |
+| Densité de la végétation | Quantité d'herbe et de petites plantes (appliquée au prochain chargement de zone). |
+| Effets visuels | Halo lumineux (glow) ; à partir de « Élevés », lumière ambiante venue du ciel (plus claire d'en haut, renvoyée par le sol d'en bas) et reflets des métaux. |
+| Particules | Nombre de particules des impacts, du sang, de la fumée et des étincelles. |
+| Anticrénelage | Désactivé, MSAA 2x ou 4x. |
+| Qualité des textures | Matériaux photographiques des sols et des objets (herbe, terre, route, bois, écorce, roche, béton, brique, métal, tissu…) : couleurs seules en « Basse », relief et rugosité à partir de « Moyenne », filtrage anisotrope (sol net vu de biais) en « Haute ». |
+| Échelle de rendu | Résolution 3D (50 à 100 %) : le levier le plus efficace sur une petite carte graphique. |
+
+- **F3** affiche les performances : images par seconde, temps d'image, temps des scripts, de la
+  physique et du rendu, appels de rendu, triangles et mémoire (aussi dans *Paramètres > Graphismes*).
+- **Banc d'essai** : *Paramètres > Graphismes > Lancer le banc d'essai*, depuis le menu principal.
+  Il parcourt la forêt, la ville et la zone industrielle, puis un combat contre 16 ennemis
+  (environ une minute), et affiche un rapport par séquence (moyenne, 1 % des images les plus
+  lentes, temps CPU, appels de rendu) que l'on peut copier. Aucune sauvegarde n'est modifiée.
+  Il se lance aussi directement avec l'adresse `…/index.html?benchmark` ; le rapport est alors
+  également disponible dans `window.cendresBenchmark` (JSON).
 
 ## Commandes
 
@@ -100,10 +102,10 @@ Toutes les touches principales se réassignent dans *Paramètres > Commandes*.
 |---|---|
 | Se déplacer | ZQSD / WASD / flèches |
 | Viser, orienter le personnage | Souris |
-| Attaquer, récolter, tirer | Clic gauche (maintenir pour enchaîner) |
+| Attaquer, récolter, tirer | Clic gauche (maintenir pour enchaîner : le 3e coup est un coup final) |
 | Épauler (arme à feu, plus précis) | Clic droit |
 | Courir / se faufiler (moins de bruit, moins visible) | Maj / Ctrl |
-| Esquiver (roulade) | Espace |
+| Esquiver : roulade (avec une direction) ou bond en arrière | Espace |
 | Interagir : fouiller, ouvrir, boire, dormir, voyager | E (maintenir pour récolter) |
 | Recharger / pivoter une construction | R |
 | Lampe torche | F |
@@ -120,7 +122,37 @@ Toutes les touches principales se réassignent dans *Paramètres > Commandes*.
 
 Dans l'inventaire : glisser-déposer pour déplacer, Ctrl + glisser pour prendre la moitié d'une pile,
 Maj + clic pour un transfert rapide vers ou depuis un coffre, clic droit pour utiliser ou équiper,
-et glisser hors du panneau pour jeter.
+et glisser hors du panneau pour jeter. Le panneau de détails suit le survol et compare l'objet à celui
+qui est porté ou tenu en main ; un clic le sélectionne pour l'utiliser, le diviser ou le jeter.
+
+### Interface
+
+- **HUD** : santé (avec traîne qui montre la perte récente) et endurance en bas à gauche, faim, soif et
+  énergie en jauges circulaires qui rougissent sous 20 %. Les effets actifs s'annoncent par leur nom
+  puis se réduisent à une icône. L'heure et le jour s'affichent sur une frise de 24 heures. Le
+  compteur de munitions apparaît à côté de la ceinture quand une arme à feu est en main.
+- **Écrans** : inventaire, fabrication, construction, carte et personnage sont reliés par des onglets
+  (avec leur touche). Ils s'ouvrent et se ferment en fondu. L'équipement est disposé autour d'une
+  silhouette. Les onglets de fabrication indiquent combien de recettes sont réalisables.
+
+### Son
+
+- **Ambiance** : chaque zone a un fond de jour et un fond de nuit qui se mêlent selon l'heure (le
+  vent et les oiseaux de la forêt laissent place aux grillons). Autour du joueur, des sons placés
+  en 3D : oiseaux, pic-vert, corbeaux, branche qui casse, chouette et grenouilles la nuit, bois et
+  tôle qui travaillent dans les ruines, gravats, verre, volets qui battent, rafales, éboulis dans la
+  carrière, radio grésillante au bunker, râles d'infectés au loin. Le feu crépite, l'étang clapote,
+  les mares toxiques bouillonnent.
+- **Pas selon le sol** : herbe, terre, gravier, chaussée, plancher (bois, pierre, métal), eau peu
+  profonde, boue. Les loups trottinent, le colosse fait trembler le sol, les infectés traînent les
+  pieds. Les pillards au repos toussent ou reniflent : on les entend avant de les voir.
+- **Armes et objets** : détonation propre à chaque arme à feu, pompe du fusil, culasse de la
+  carabine, douilles qui rebondissent (étouffées dans l'herbe), rechargement propre à chaque arme.
+  Chaque type de caisse s'ouvre avec son bruit (couvercle cloué, loquets militaires, casier
+  métallique, réfrigérateur, coffre de voiture…). On cloue le bois, on pose la pierre, on rive la
+  tôle ; amélioration et démontage ont leur propre bruit.
+- **Volume** réglable séparément pour la musique, les effets et l'ambiance (*Paramètres > Audio*).
+  Une musique discrète accompagne les menus.
 
 ## Le jeu
 
@@ -167,6 +199,23 @@ la lampe torche et le feu deviennent précieux.
 
   Tous voient (champ de vision, obstacles, nuit), entendent (pas, coups, tirs) et se déplacent avec
   un vrai calcul de chemin.
+- **Combat** :
+  - chaque attaque ennemie dessine sa zone au sol pendant sa préparation (arc devant un infecté,
+    cercle autour du colosse ou du boursouflé, ligne de visée d'un pillard armé) ;
+  - au corps à corps, quelques ennemis frappent à la fois ; les autres encerclent le joueur en
+    attendant leur tour, et les loups cherchent à passer dans son dos ;
+  - les coups ont du poids : arrêt sur image selon l'arme, recul dans le sens du coup, giclées et
+    sons différents pour une lame, une masse, une pointe ou une balle, chute dans le sens du dernier
+    coup ;
+  - le coup visé s'oriente vers l'ennemi le plus proche du curseur et fait un pas vers lui ; trois
+    coups enchaînés finissent par un coup final plus lourd ;
+  - chaque arme a son usage : les lames font saigner, les armes contondantes renversent au coup
+    final, la lance perce deux ennemis et interrompt une attaque, le couteau triple presque ses
+    dégâts par surprise ou dans le dos, la chevrotine renverse à bout portant, la balle de fusil
+    traverse un premier ennemi ;
+  - l'esquive peut annuler la fin d'un coup ou un rechargement. Esquiver au dernier moment est une
+    **esquive parfaite** : endurance rendue, attaquant déséquilibré, et le coup suivant est une
+    riposte renforcée.
 - **7 zones** générées de façon procédurale mais stable d'une partie à l'autre :
 
   | Zone | Niveau requis | Condition d'accès |
@@ -237,7 +286,7 @@ en UDP** de sa box vers son PC, et donner son adresse IP publique.
 ```
 game/
   project.godot          configuration (écran 1920x1080 adaptable, touches, physique, rendu)
-  export_presets.cfg     exports Windows, Linux et Web
+  export_presets.cfg     export Web (navigateur)
   data/                  tout le contenu du jeu, en JSON : objets, recettes, ennemis, zones…
   src/
     autoload/            services globaux : événements, données, paramètres, audio, thème, partie, sauvegarde, réseau
@@ -252,7 +301,7 @@ game/
   tests/                 tests automatisés et scènes de capture
   tools/                 générateurs d'icônes et de sons, lanceurs de tests, serveur de la version Web
 docs/ARCHITECTURE.md     architecture détaillée et règles pour faire évoluer le jeu
-.github/workflows/       vérification, exports et mise en ligne automatiques
+.github/workflows/       vérification, export Web et mise en ligne automatiques
 ```
 
 La documentation technique est dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -267,16 +316,26 @@ Le script lance successivement :
 
 | Série | Ce qui est vérifié |
 |---|---|
-| Analyse des scripts | Les 69 scripts se compilent sans erreur. |
-| Chargement des données | Les 8 fichiers JSON se chargent et les références entre eux (objets, tables de butin, ennemis, ressources) sont valides. |
+| Analyse des scripts | Tous les scripts se compilent sans erreur. |
+| Chargement des données | Les 8 fichiers JSON se chargent et les références entre eux (objets, tables de butin, ennemis, ressources) sont valides. Chaque son cité par les données ou le code existe. |
 | Parcours menu/sauvegarde (9) | Nouvelle partie, pause, sauvegarde en quittant, « Continuer », position restaurée. |
-| Boucle de jeu (45) | Déplacements, récolte, inventaire, poids, fabrication, construction et amélioration, coffres, jauges et effets, sommeil, voyage entre zones, niveaux et compétences, sauvegarde et rechargement. |
-| Combat et ennemis (19) | Détection, poursuite, attaques, mêlée et tir, meute de loups, explosion, pillard armé, démolition de murs, mort, réapparition et sac de mort. |
+| Boucle de jeu (58) | Déplacements, récolte, inventaire, poids, fabrication, construction et amélioration, coffres, jauges et effets, son (surfaces des pas, fonds jour/nuit, événements d'ambiance, feu et étang), sommeil, voyage entre zones, niveaux et compétences, sauvegarde et rechargement. |
+| Combat et ennemis (22) | Détection, poursuite, attaques, mêlée et tir, meute de loups, explosion, pillard armé, démolition de murs, horde qui attaque à tour de rôle, coup final qui renverse, esquive parfaite, mort, réapparition et sac de mort. |
 
 Les tests pilotent le personnage comme un joueur : ils simulent les touches, déplacent la souris et
 cliquent. Ils écrivent dans leurs propres emplacements de sauvegarde (`saves_test/`) et ne touchent
 jamais aux parties du joueur. Sous Linux sans écran, ils passent par `xvfb-run`. Pour obtenir aussi
-des captures d'écran, passez un dossier en argument : `tools/run_tests.sh /tmp/captures`.
+des captures d'écran, passez un dossier en argument : `tools/run_tests.sh /tmp/captures`. Le menu
+principal et chaque écran de l'interface en jeu (HUD, inventaire avec coffre, fabrication,
+construction, carte, personnage, pause, sommeil, mort) sont alors capturés eux aussi.
+
+Le parcours sonore enregistre ce que le joueur entend (étang et oiseaux, pas sur l'herbe, le bois
+et le métal, tombée de la nuit, rue de la ville, horde qui approche, deux tirs au fusil à pompe et
+rechargement) dans `sound_tour.wav`, avec l'horodatage des étapes dans `sound_tour.txt` :
+
+```bash
+cd game && xvfb-run godot --path . res://tests/sound_tour.tscn -- /tmp/son
+```
 
 ### Multijoueur
 
@@ -307,8 +366,8 @@ Tout est original et produit par le code du dépôt :
 - **Modèles 3D** (personnages, ennemis, décors, bâtiments, mobilier) : générés au lancement par
   `src/render/model_factory.gd`. Animations procédurales.
 - **Icônes** (74 SVG) : `python3 tools/gen_icons.py`
-- **Sons** (95 effets, voix, ambiances et musiques) : synthétisés par `python3 tools/gen_sounds.py`
-  (nécessite numpy).
+- **Sons** (269 fichiers : effets, pas, voix, ambiances, boucles et musique) : synthétisés par
+  `python3 tools/gen_sounds.py` (nécessite numpy), sans aucun échantillon enregistré.
 - **Polices** sous licence libre, avec leurs licences dans `assets/fonts/` : Barlow Condensed et
   Black Ops One (SIL Open Font License), Special Elite (Apache 2.0).
 
@@ -332,7 +391,7 @@ Général :
 
 - Une seule langue (français) et pas de manette : le jeu est conçu pour le clavier et la souris.
 - Pas de PNJ amicaux, de commerce ni de quêtes scénarisées dans cette version.
-- La build Windows a été produite avec les modèles d'export officiels et vérifiée à l'export. La même
-  build en version Linux a été jouée de bout en bout (menu, partie, inventaire, sauvegarde). En
-  revanche, l'exécutable Windows n'a pas pu être lancé dans l'environnement de développement, qui
-  tourne sous Linux.
+- Le jeu est publié uniquement en version navigateur.
+- L'environnement de développement n'a pas de carte graphique (rendu logiciel) : les gains de
+  performances ont été mesurés en appels de rendu et en temps CPU, pas en images par seconde sur une
+  vraie carte. Le banc d'essai intégré donne ces chiffres sur votre machine.

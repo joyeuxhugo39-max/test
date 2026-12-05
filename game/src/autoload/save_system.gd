@@ -20,6 +20,8 @@ const AUTOSAVE_INTERVAL := 180.0   ## secondes réelles
 var _autosave_timer := 0.0
 ## Suspend la sauvegarde automatique (écran de mort...).
 var cancel_autosave := false
+## Désactive toute écriture (banc d'essai) : ni sauvegarde ni sauvegarde automatique.
+var disabled := false
 var save_dir := SAVE_DIR
 
 
@@ -39,7 +41,7 @@ func _process(delta: float) -> void:
 	_autosave_timer += delta
 	if _autosave_timer >= AUTOSAVE_INTERVAL:
 		_autosave_timer = 0.0
-		if not cancel_autosave and Game.world.has_method("can_autosave") and Game.world.can_autosave():
+		if not cancel_autosave and not disabled and Game.world.has_method("can_autosave") and Game.world.can_autosave():
 			save_game()
 
 
@@ -52,7 +54,7 @@ func has_save(slot: int) -> bool:
 
 
 func save_game(slot: int = -1) -> bool:
-	if not Game.active:
+	if not Game.active or disabled:
 		return false
 	# Invité : le monde appartient à l'hôte ; seul son survivant est enregistré ici.
 	if Net.is_guest() or Game.slot < 0:

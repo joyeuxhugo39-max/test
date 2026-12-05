@@ -11,10 +11,10 @@ extends RefCounted
 
 const BARK := Color("4a3a2c")
 const BARK_DARK := Color("3a2e24")
-const PINE := [Color("2c3a28"), Color("33422c"), Color("3a4630"), Color("2a3527")]
+const PINE := [Color("2e4429"), Color("35502f"), Color("3b5532"), Color("2b4026")]
 const PINE_DYING := Color("4f4a2e")
 const BIRCH_BARK := Color("b5ae9b")
-const BIRCH_LEAVES := [Color("7a7136"), Color("6c6a34"), Color("857a3c")]
+const BIRCH_LEAVES := [Color("6f7234"), Color("5f6a30"), Color("857a3c"), Color("767a3a")]
 const DEAD_WOOD := Color("54493d")
 const ROCK := [Color("66645e"), Color("5d5b56"), Color("6f6b62")]
 const MOSS := Color("4b5636")
@@ -84,6 +84,12 @@ static func get_model(model: String, variant: int = 0) -> Dictionary:
 		"sandbags": _sandbags(result, seed_value)
 		"machinery": _machinery(result, seed_value)
 		"hunter_stand": _hunter_stand(result, seed_value)
+		"shipping_container": _shipping_container(result, seed_value, variant)
+		"pallets": _pallets(result, seed_value, variant)
+		"pipes": _pipes(result, seed_value)
+		"dumpster": _dumpster(result, seed_value, variant)
+		"trash": _trash(result, seed_value)
+		"planks": _planks(result, seed_value)
 		_:
 			if model.begins_with("held_"):
 				_held(result, seed_value, model.substr(5))
@@ -150,47 +156,62 @@ static func _box_shape(result: Dictionary, size: Vector3, offset: Vector3 = Vect
 static func _pine(r: Dictionary, s: int, variant: int) -> void:
 	var trunk := MeshBuilder.new(s)
 	var leaves := MeshBuilder.new(s + 1)
-	leaves.color_jitter = 0.035
+	leaves.color_jitter = 0.04
+	trunk.layer = MeshBuilder.BARK
+	leaves.layer = MeshBuilder.FOLIAGE
 	var rng := trunk.rng
 	var h_scale := rng.randf_range(0.9, 1.15)
-	trunk.cylinder(Vector3.ZERO, 0.24, 0.1, 3.4 * h_scale, 6, BARK, true, Vector3.ZERO, 0.12)
+	trunk.cylinder(Vector3.ZERO, 0.24, 0.07, 4.9 * h_scale, 7, BARK, true, Vector3.ZERO, 0.12)
 	# Racines
 	for i in 3:
 		var a := rng.randf() * TAU
 		trunk.limb(Vector3(0, 0.25, 0), Vector3(cos(a) * 0.55, -0.05, sin(a) * 0.55), 0.1, 0.03, 4, BARK_DARK)
-	var layers := 4 + (variant % 2)
+	# Étages de branches en étoile, de plus en plus petits vers la cime.
+	var tiers := 6 + (variant % 2)
 	var base_col: Color = PINE[variant % PINE.size()]
 	if variant == 3:
 		base_col = base_col.lerp(PINE_DYING, 0.45)
-	for i in layers:
-		var t := float(i) / float(layers)
-		var y := (1.25 + i * 0.95) * h_scale
-		var radius := lerpf(1.75, 0.55, t) * rng.randf_range(0.92, 1.08)
-		var col := base_col.lightened(t * 0.08)
-		leaves.cylinder(Vector3(rng.randf_range(-0.05, 0.05), y, rng.randf_range(-0.05, 0.05)), radius, 0.0, 1.75 * h_scale, 7, col, true, Vector3(rng.randf_range(-0.05, 0.05), 0, rng.randf_range(-0.05, 0.05)), 0.12)
+	var top := 4.7 * h_scale
+	for i in tiers:
+		var t := float(i) / float(tiers - 1)
+		var y := lerpf(1.0, top - 0.9, t)
+		var radius := lerpf(1.95, 0.5, pow(t, 0.85)) * rng.randf_range(0.9, 1.1)
+		var col := base_col.lightened(t * 0.1 + rng.randf_range(-0.03, 0.03))
+		var center := Vector3(rng.randf_range(-0.06, 0.06), y, rng.randf_range(-0.06, 0.06))
+		leaves.star_cone(center, radius, radius * 0.55, lerpf(1.2, 0.85, t) * h_scale, 8 + rng.randi() % 3, col, radius * 0.3, rng.randf() * TAU)
+	leaves.cylinder(Vector3(0, top - 0.25, 0), 0.32, 0.0, 1.1 * h_scale, 6, base_col.lightened(0.12))
 	_add(r, trunk, Materials.prop(true))
 	_add(r, leaves, Materials.prop(true, 1.0, 0.9))
 	_cyl_shape(r, 0.32, 3.0)
-	r["height"] = 6.0 * h_scale
+	r["height"] = top + 0.8
 
 
 static func _birch(r: Dictionary, s: int) -> void:
 	var trunk := MeshBuilder.new(s)
 	var leaves := MeshBuilder.new(s + 1)
+	# Écorce de bouleau claire : grain fin du crépi plutôt que l'écorce brune.
+	trunk.layer = MeshBuilder.CONCRETE
+	leaves.layer = MeshBuilder.FOLIAGE
 	var rng := trunk.rng
 	var h := rng.randf_range(4.2, 5.2)
 	trunk.cylinder(Vector3.ZERO, 0.17, 0.08, h, 6, BIRCH_BARK, true, Vector3(rng.randf_range(-0.06, 0.06), 0, rng.randf_range(-0.06, 0.06)))
 	for i in 7:
 		var y := rng.randf_range(0.3, h * 0.8)
 		var a := rng.randf() * TAU
+		trunk.layer = MeshBuilder.PLAIN
 		trunk.box(Vector3(cos(a) * 0.13, y, sin(a) * 0.13), Vector3(0.09, 0.04, 0.09), Color("2a2622"), Vector3(0, a, 0))
+		trunk.layer = MeshBuilder.CONCRETE
 	for i in 3:
 		var a := rng.randf() * TAU
 		trunk.limb(Vector3(0, h * 0.55 + i * 0.4, 0), Vector3(cos(a) * 0.9, h * 0.75 + i * 0.3, sin(a) * 0.9), 0.05, 0.02, 4, BIRCH_BARK.darkened(0.1))
-	for i in 5:
+	# Couronne : grappes de feuillage réparties dans un ellipsoïde, plus denses au centre.
+	var crown := Vector3(0, h * 0.8, 0)
+	for i in 11:
 		var c: Color = BIRCH_LEAVES[rng.randi() % BIRCH_LEAVES.size()]
-		var off := Vector3(rng.randf_range(-0.9, 0.9), h * 0.72 + rng.randf_range(-0.3, 0.9), rng.randf_range(-0.9, 0.9))
-		leaves.blob(off, Vector3(1.0, 0.8, 1.0) * rng.randf_range(0.65, 1.0), c, 1, 0.22)
+		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.55, 0.9), rng.randf_range(-1, 1)).normalized()
+		var off := crown + dir * Vector3(1.05, 0.8, 1.05) * rng.randf_range(0.25, 1.0)
+		var size := Vector3(0.62, 0.5, 0.62) * rng.randf_range(0.75, 1.1)
+		leaves.blob(off, size, c.lightened(0.06 if off.y > crown.y else -0.04), 1, 0.25)
 	_add(r, trunk, Materials.prop(true))
 	_add(r, leaves, Materials.prop(true, 1.2, 0.9))
 	_cyl_shape(r, 0.25, 3.0)
@@ -199,6 +220,7 @@ static func _birch(r: Dictionary, s: int) -> void:
 
 static func _dead_tree(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.BARK
 	var rng := b.rng
 	var h := rng.randf_range(3.4, 4.6)
 	var lean := Vector3(rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3))
@@ -220,8 +242,11 @@ static func _dead_tree(r: Dictionary, s: int) -> void:
 
 static func _stump(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.BARK
 	b.cylinder(Vector3.ZERO, 0.26, 0.22, 0.38, 7, BARK)
+	b.layer = MeshBuilder.PLAIN
 	b.cylinder(Vector3(0, 0.37, 0), 0.2, 0.2, 0.02, 7, Color("a08a62"))
+	b.layer = MeshBuilder.BARK
 	b.limb(Vector3(0.1, 0.2, 0), Vector3(0.45, -0.05, 0.1), 0.08, 0.03, 4, BARK_DARK)
 	_add(r, b, Materials.prop())
 	_cyl_shape(r, 0.25, 0.4)
@@ -233,10 +258,12 @@ static func _rock(r: Dictionary, s: int, ore: bool) -> void:
 	var rng := b.rng
 	var base: Color = ROCK[rng.randi() % ROCK.size()]
 	var size := Vector3(rng.randf_range(0.9, 1.2), rng.randf_range(0.6, 0.85), rng.randf_range(0.8, 1.1))
+	b.layer = MeshBuilder.ROCK
 	b.blob(Vector3(0, size.y * 0.35, 0), size, base, 1, 0.22, -0.4)
 	b.blob(Vector3(size.x * 0.7, 0.18, size.z * 0.3), size * 0.45, base.darkened(0.05), 1, 0.25, -0.3)
 	b.blob(Vector3(-size.x * 0.5, 0.25, -size.z * 0.5), size * 0.5, base.lightened(0.03), 1, 0.25, -0.3)
 	# Mousse sur le dessus
+	b.layer = MeshBuilder.MOSS if not ore else MeshBuilder.ROCK
 	b.blob(Vector3(rng.randf_range(-0.2, 0.2), size.y * 0.9, rng.randf_range(-0.2, 0.2)), Vector3(size.x * 0.55, 0.12, size.z * 0.5), MOSS if not ore else base.darkened(0.1), 1, 0.3)
 	_add(r, b, Materials.prop())
 	if ore:
@@ -253,6 +280,7 @@ static func _rock(r: Dictionary, s: int, ore: bool) -> void:
 
 static func _rubble(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.ROCK
 	for i in 5:
 		b.blob(Vector3(b.rng.randf_range(-0.5, 0.5), 0.05, b.rng.randf_range(-0.5, 0.5)), Vector3.ONE * b.rng.randf_range(0.12, 0.25), ROCK[i % 3], 0, 0.3, -0.2)
 	_add(r, b, Materials.prop())
@@ -263,6 +291,7 @@ static func _berry_bush(r: Dictionary, s: int, with_berries: bool) -> void:
 	var b := MeshBuilder.new(s)
 	var rng := b.rng
 	var green := Color("2f4028")
+	b.layer = MeshBuilder.FOLIAGE
 	for i in 4:
 		b.blob(Vector3(rng.randf_range(-0.35, 0.35), 0.45 + rng.randf_range(-0.1, 0.15), rng.randf_range(-0.35, 0.35)), Vector3(0.5, 0.42, 0.5) * rng.randf_range(0.8, 1.1), green.lightened(rng.randf_range(0, 0.08)), 1, 0.2, -0.6)
 	_add(r, b, Materials.prop(false, 0.5))
@@ -304,6 +333,7 @@ static func _mushrooms(r: Dictionary, s: int, full: bool) -> void:
 
 static func _pebbles(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.ROCK
 	for i in 6:
 		b.blob(Vector3(b.rng.randf_range(-0.35, 0.35), 0.02, b.rng.randf_range(-0.35, 0.35)), Vector3(0.12, 0.08, 0.1) * b.rng.randf_range(0.8, 1.6), ROCK[i % 3].lightened(0.05), 0, 0.25, -0.3)
 	_add(r, b, Materials.prop(), false)
@@ -312,6 +342,7 @@ static func _pebbles(r: Dictionary, s: int) -> void:
 
 static func _branches(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.BARK
 	for i in 4:
 		var a := b.rng.randf() * TAU
 		var c := Vector3(b.rng.randf_range(-0.2, 0.2), 0.05, b.rng.randf_range(-0.2, 0.2))
@@ -323,11 +354,13 @@ static func _branches(r: Dictionary, s: int) -> void:
 
 static func _scrap_pile(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.RUST
 	var rng := b.rng
 	for i in 9:
 		var col := RUST if i % 3 else METAL
 		b.box(Vector3(rng.randf_range(-0.5, 0.5), 0.1 + i * 0.05, rng.randf_range(-0.5, 0.5)), Vector3(rng.randf_range(0.3, 0.8), 0.04, rng.randf_range(0.2, 0.6)), col.lightened(rng.randf_range(-0.05, 0.1)), Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-0.4, 0.4)))
 	b.cylinder(Vector3(0.5, 0.0, -0.3), 0.22, 0.22, 0.6, 8, Color("5a3020"), true, Vector3(0, 0, 1.3))
+	b.layer = MeshBuilder.PLAIN
 	b.cylinder(Vector3(-0.4, 0.05, 0.4), 0.32, 0.32, 0.18, 8, Color("1e1e1e"), true, Vector3(0.4, 0, 0.2))
 	_add(r, b, Materials.prop(false, 0.0, 0.7, 0.3))
 	_cyl_shape(r, 0.7, 0.6)
@@ -341,7 +374,9 @@ static func _electronics_pile(r: Dictionary, s: int) -> void:
 		var p := Vector3(rng.randf_range(-0.4, 0.4), 0.0, rng.randf_range(-0.4, 0.4))
 		var sz := Vector3(rng.randf_range(0.35, 0.6), rng.randf_range(0.3, 0.5), rng.randf_range(0.3, 0.45))
 		var rot := Vector3(0, rng.randf() * TAU, rng.randf_range(-0.2, 0.2))
+		b.layer = MeshBuilder.PAINTED
 		b.box(p + Vector3(0, sz.y * 0.5 + i * 0.08, 0), sz, Color("4a4a46") if i % 2 else Color("c8c2b0").darkened(0.35), rot)
+		b.layer = MeshBuilder.PLAIN
 		b.box(p + Vector3(0, sz.y * 0.5 + i * 0.08, 0) + Basis.from_euler(rot) * Vector3(0, 0, -sz.z * 0.51), Vector3(sz.x * 0.75, sz.y * 0.6, 0.02), Color("15191a"), rot)
 	for i in 3:
 		b.limb(Vector3(rng.randf_range(-0.5, 0.5), 0.02, rng.randf_range(-0.5, 0.5)), Vector3(rng.randf_range(-0.6, 0.6), 0.05, rng.randf_range(-0.6, 0.6)), 0.015, 0.015, 3, Color("1a1a1a") if i else Color("7a3020"))
@@ -354,6 +389,7 @@ static func _electronics_pile(r: Dictionary, s: int) -> void:
 
 static func _crate(r: Dictionary, s: int, opened: bool) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.WOOD
 	var size := Vector3(1.0, 0.7, 0.7)
 	b.box(Vector3(0, size.y * 0.5, 0), size * Vector3(0.96, 0.96, 0.96), PLANK)
 	for y in [0.12, 0.58]:
@@ -372,6 +408,7 @@ static func _crate(r: Dictionary, s: int, opened: bool) -> void:
 
 static func _metal_box(r: Dictionary, s: int, col: Color, size: Vector3, opened: bool) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.PAINTED
 	b.box(Vector3(0, size.y * 0.45, 0), Vector3(size.x, size.y * 0.9, size.z), col)
 	b.box(Vector3(0, size.y * (0.92 if not opened else 0.9), 0 if not opened else size.z * 0.45), Vector3(size.x * 1.03, 0.08, size.z * 1.03), col.lightened(0.06), Vector3(0.0 if not opened else 1.1, 0, 0))
 	b.box(Vector3(0, size.y * 0.5, -size.z * 0.51), Vector3(size.x * 0.4, size.y * 0.25, 0.01), col.lightened(0.25))
@@ -386,6 +423,7 @@ static func _metal_box(r: Dictionary, s: int, col: Color, size: Vector3, opened:
 
 static func _tool_chest(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.PAINTED
 	var red := Color("8a2a22")
 	b.box(Vector3(0, 0.5, 0), Vector3(0.9, 1.0, 0.5), red)
 	for i in 4:
@@ -399,6 +437,7 @@ static func _tool_chest(r: Dictionary, s: int) -> void:
 
 static func _cabinet(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.WOOD
 	var wood := Color("5a4232")
 	b.box(Vector3(0, 0.9, 0), Vector3(1.0, 1.8, 0.5), wood)
 	b.box(Vector3(-0.245, 1.25, -0.255), Vector3(0.46, 0.95, 0.02), wood.lightened(0.07))
@@ -413,11 +452,13 @@ static func _cabinet(r: Dictionary, s: int) -> void:
 
 static func _fridge(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.PAINTED
 	var white := Color("a9a69a")
 	b.box(Vector3(0, 0.9, 0), Vector3(0.8, 1.8, 0.7), white)
 	b.box(Vector3(0, 1.45, -0.355), Vector3(0.76, 0.6, 0.02), white.lightened(0.05))
 	b.box(Vector3(0, 0.6, -0.355), Vector3(0.76, 1.05, 0.02), white.lightened(0.03))
 	b.box(Vector3(0.3, 1.2, -0.38), Vector3(0.04, 0.3, 0.04), METAL_DARK)
+	b.layer = MeshBuilder.RUST
 	b.box(Vector3(0.1, 0.4, -0.37), Vector3(0.3, 0.2, 0.01), RUST)
 	_add(r, b, Materials.prop(false, 0.0, 0.5, 0.1))
 	_box_shape(r, Vector3(0.8, 1.8, 0.7))
@@ -426,6 +467,7 @@ static func _fridge(r: Dictionary, s: int) -> void:
 
 static func _medical(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.PAINTED
 	var white := Color("b8b6ac")
 	b.box(Vector3(0, 0.7, 0), Vector3(0.8, 1.4, 0.45), white)
 	b.box(Vector3(0, 1.0, -0.235), Vector3(0.22, 0.07, 0.01), Color("a8241e"))
@@ -438,6 +480,7 @@ static func _medical(r: Dictionary, s: int) -> void:
 
 static func _locker(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.PAINTED
 	var col := Color("4d5a60")
 	for i in 2:
 		var x := -0.3 + i * 0.6
@@ -456,13 +499,16 @@ static func _car(r: Dictionary, s: int, variant: int) -> void:
 	var paints := [Color("4a5560"), Color("6a2e26"), Color("5a5a4a"), Color("3a4a3a")]
 	var paint: Color = paints[variant % paints.size()]
 	paint = paint.lerp(RUST, 0.3)
+	b.layer = MeshBuilder.PAINTED
 	b.box(Vector3(0, 0.62, 0), Vector3(1.8, 0.62, 4.2), paint)
 	b.tapered_box(Vector3(0, 0.93, 0.25), Vector2(1.7, 2.2), Vector2(1.45, 1.6), 0.62, paint.lightened(0.04))
+	b.layer = MeshBuilder.PLAIN
 	# Vitres sombres
 	b.tapered_box(Vector3(0, 0.95, 0.25), Vector2(1.72, 2.1), Vector2(1.47, 1.5), 0.5, Color("16191b"))
 	b.box(Vector3(0, 0.62, -2.11), Vector3(1.6, 0.25, 0.04), METAL_DARK)
 	for p in [Vector3(-0.85, 0.36, -1.3), Vector3(0.85, 0.36, -1.3), Vector3(-0.85, 0.36, 1.35), Vector3(0.85, 0.36, 1.35)]:
 		b.cylinder(p - Vector3(0.12 * signf(p.x), 0, 0), 0.36, 0.36, 0.24, 8, Color("1a1a1a"), true, Vector3(0, 0, PI / 2 * signf(p.x)))
+	b.layer = MeshBuilder.RUST
 	for i in 6:
 		b.box(Vector3(rng.randf_range(-0.85, 0.85), rng.randf_range(0.5, 0.95), rng.randf_range(-2.0, 2.0)), Vector3(0.3, 0.2, 0.4) * rng.randf_range(0.6, 1.3), RUST.lightened(rng.randf_range(0, 0.1)))
 	_add(r, b, Materials.prop(false, 0.0, 0.6, 0.25))
@@ -472,6 +518,7 @@ static func _car(r: Dictionary, s: int, variant: int) -> void:
 
 static func _bag(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.FABRIC
 	b.blob(Vector3(0, 0.2, 0), Vector3(0.38, 0.25, 0.3), Color("4a4232"), 1, 0.12, -0.6)
 	b.box(Vector3(0, 0.42, 0), Vector3(0.12, 0.1, 0.12), Color("2a2520"))
 	b.limb(Vector3(-0.2, 0.3, -0.25), Vector3(0.2, 0.3, -0.25), 0.03, 0.03, 4, Color("2a2520"))
@@ -483,9 +530,11 @@ static func _bag(r: Dictionary, s: int) -> void:
 
 static func _campfire(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.ROCK
 	for i in 9:
 		var a := TAU * i / 9.0
 		b.blob(Vector3(cos(a) * 0.55, 0.08, sin(a) * 0.55), Vector3(0.17, 0.12, 0.15), ROCK[i % 3], 0, 0.25, -0.4)
+	b.layer = MeshBuilder.BARK
 	for i in 4:
 		var a := TAU * i / 4.0 + 0.4
 		b.limb(Vector3(cos(a) * 0.45, 0.05, sin(a) * 0.45), Vector3(0, 0.38, 0), 0.06, 0.04, 5, Color("3a2a1e"))
@@ -499,15 +548,19 @@ static func _campfire(r: Dictionary, s: int) -> void:
 
 static func _workbench(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.WOOD
 	b.box(Vector3(0, 0.88, 0), Vector3(2.0, 0.1, 1.0), PLANK)
 	for x in [-0.9, 0.9]:
 		for z in [-0.4, 0.4]:
 			b.box(Vector3(x, 0.42, z), Vector3(0.1, 0.84, 0.1), PLANK_DARK)
 	b.box(Vector3(0, 0.25, 0), Vector3(1.8, 0.05, 0.8), PLANK_DARK)
+	b.layer = MeshBuilder.PAINTED
 	b.box(Vector3(0.7, 1.0, -0.3), Vector3(0.25, 0.15, 0.2), METAL)
 	b.box(Vector3(-0.4, 0.95, 0.1), Vector3(0.5, 0.04, 0.08), METAL_DARK, Vector3(0, 0.4, 0))
 	b.box(Vector3(-0.2, 0.96, 0.25), Vector3(0.08, 0.06, 0.35), Color("6a3a22"), Vector3(0, -0.3, 0))
+	b.layer = MeshBuilder.WOOD
 	b.box(Vector3(0, 1.4, 0.45), Vector3(1.9, 0.9, 0.05), PLANK.darkened(0.15))
+	b.layer = MeshBuilder.PAINTED
 	for i in 3:
 		b.box(Vector3(-0.6 + i * 0.5, 1.5, 0.41), Vector3(0.06, 0.35, 0.04), METAL)
 	_add(r, b, Materials.prop())
@@ -517,9 +570,11 @@ static func _workbench(r: Dictionary, s: int) -> void:
 
 static func _chest(r: Dictionary, s: int, large: bool) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.WOOD
 	var size := Vector3(1.6, 0.8, 1.0) if large else Vector3(1.2, 0.65, 0.8)
 	b.box(Vector3(0, size.y * 0.45, 0), Vector3(size.x, size.y * 0.9, size.z), PLANK.darkened(0.05))
 	b.tapered_box(Vector3(0, size.y * 0.9, 0), Vector2(size.x * 1.02, size.z * 1.02), Vector2(size.x, size.z * 0.6), size.y * 0.25, PLANK)
+	b.layer = MeshBuilder.PAINTED if large else MeshBuilder.WOOD
 	for x in [-0.35, 0.35]:
 		b.box(Vector3(x * size.x, size.y * 0.6, 0), Vector3(0.08, size.y * 1.05, size.z * 1.03), METAL_DARK if large else PLANK_DARK)
 	b.box(Vector3(0, size.y * 0.8, -size.z * 0.52), Vector3(0.14, 0.16, 0.04), METAL)
@@ -530,10 +585,14 @@ static func _chest(r: Dictionary, s: int, large: bool) -> void:
 
 static func _furnace(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.CONCRETE
 	b.tapered_box(Vector3.ZERO, Vector2(1.4, 1.4), Vector2(1.0, 1.0), 1.3, Color("5f5a52"))
+	b.layer = MeshBuilder.ROCK
 	for i in 10:
 		b.box(Vector3(b.rng.randf_range(-0.55, 0.55), b.rng.randf_range(0.1, 1.1), -0.62 + b.rng.randf_range(-0.05, 0.05)), Vector3(0.25, 0.12, 0.1), ROCK[i % 3].darkened(0.1))
+	b.layer = MeshBuilder.RUST
 	b.cylinder(Vector3(0, 1.3, 0.1), 0.22, 0.18, 1.0, 6, Color("4a4540"))
+	b.layer = MeshBuilder.PLAIN
 	b.box(Vector3(0, 0.45, -0.66), Vector3(0.6, 0.45, 0.1), Color("141210"))
 	_add(r, b, Materials.prop())
 	var e := MeshBuilder.new(s + 2)
@@ -545,7 +604,9 @@ static func _furnace(r: Dictionary, s: int) -> void:
 
 static func _bed(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.WOOD
 	b.box(Vector3(0, 0.12, 0), Vector3(1.0, 0.24, 2.0), PLANK_DARK)
+	b.layer = MeshBuilder.FABRIC
 	b.box(Vector3(0, 0.3, 0.05), Vector3(0.9, 0.14, 1.85), Color("6b6450"))
 	b.box(Vector3(0, 0.39, 0.3), Vector3(0.92, 0.06, 1.2), Color("4a5a4a"))
 	b.box(Vector3(0, 0.4, -0.7), Vector3(0.55, 0.1, 0.3), Color("a49d88"))
@@ -556,9 +617,11 @@ static func _bed(r: Dictionary, s: int) -> void:
 
 static func _rain_collector(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.PAINTED
 	b.cylinder(Vector3.ZERO, 0.42, 0.42, 0.9, 10, Color("3c5a6a"))
 	for y in [0.15, 0.75]:
 		b.cylinder(Vector3(0, y, 0), 0.44, 0.44, 0.05, 10, METAL_DARK)
+	b.layer = MeshBuilder.WOOD
 	for i in 4:
 		var a := TAU * i / 4.0 + PI / 4
 		b.limb(Vector3(cos(a) * 0.6, 0, sin(a) * 0.6), Vector3(cos(a) * 0.6, 1.5, sin(a) * 0.6), 0.04, 0.04, 4, PLANK_DARK)
@@ -569,10 +632,13 @@ static func _rain_collector(r: Dictionary, s: int) -> void:
 
 
 const TIER_COLORS := [Color("6b5039"), Color("6e6a62"), Color("5a6064")]
+## Matériau de surface par palier de construction : bois, pierre, métal.
+const TIER_LAYERS := [MeshBuilder.WOOD, MeshBuilder.ROCK, MeshBuilder.PAINTED]
 
 
 static func _floor(r: Dictionary, s: int, tier: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = TIER_LAYERS[clampi(tier, 0, 2)]
 	var col: Color = TIER_COLORS[clampi(tier, 0, 2)]
 	if tier == 0:
 		for i in 5:
@@ -595,11 +661,14 @@ static func _wall(r: Dictionary, s: int, tier: int) -> void:
 	var col: Color = TIER_COLORS[clampi(tier, 0, 2)]
 	var h := 2.4
 	if tier == 0:
+		b.layer = MeshBuilder.BARK
 		for i in 5:
 			b.cylinder(Vector3(-0.8 + i * 0.4, 0, 0), 0.19, 0.17, h + b.rng.randf_range(-0.15, 0.1), 6, col.lightened(b.rng.randf_range(-0.06, 0.06)))
+		b.layer = MeshBuilder.WOOD
 		b.box(Vector3(0, 1.6, -0.2), Vector3(2.0, 0.12, 0.06), PLANK_DARK)
 		b.box(Vector3(0, 0.6, -0.2), Vector3(2.0, 0.12, 0.06), PLANK_DARK)
 	elif tier == 1:
+		b.layer = MeshBuilder.ROCK
 		for row in 6:
 			var off := 0.25 if row % 2 else 0.0
 			for i in 5:
@@ -608,9 +677,11 @@ static func _wall(r: Dictionary, s: int, tier: int) -> void:
 					continue
 				b.box(Vector3(x + 0.24, 0.2 + row * 0.4, 0), Vector3(0.48, 0.38, 0.32), col.lightened(b.rng.randf_range(-0.08, 0.06)))
 	else:
+		b.layer = MeshBuilder.CORRUGATED
 		b.box(Vector3(0, h * 0.5, 0), Vector3(2.0, h, 0.22), col)
 		for i in 5:
 			b.box(Vector3(-0.8 + i * 0.4, h * 0.5, -0.115), Vector3(0.05, h, 0.02), col.darkened(0.15))
+		b.layer = MeshBuilder.RUST
 		b.box(Vector3(0.3, 1.0, -0.12), Vector3(0.6, 0.4, 0.02), RUST)
 	_add(r, b, Materials.prop(true, 0.0, 0.85 if tier < 2 else 0.55, 0.0 if tier < 2 else 0.4))
 	_box_shape(r, Vector3(2.0, h, 0.35))
@@ -619,6 +690,7 @@ static func _wall(r: Dictionary, s: int, tier: int) -> void:
 
 static func _door_frame(r: Dictionary, s: int, tier: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = TIER_LAYERS[clampi(tier, 0, 2)]
 	var col: Color = TIER_COLORS[clampi(tier, 0, 2)]
 	for x in [-0.85, 0.85]:
 		b.box(Vector3(x, 1.2, 0), Vector3(0.3, 2.4, 0.34), col)
@@ -629,6 +701,7 @@ static func _door_frame(r: Dictionary, s: int, tier: int) -> void:
 
 static func _door_leaf(r: Dictionary, s: int, tier: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = TIER_LAYERS[clampi(tier, 0, 2)]
 	var col: Color = TIER_COLORS[clampi(tier, 0, 2)].lightened(0.05)
 	# Pivot sur le bord gauche : le battant s'étend vers +X.
 	b.box(Vector3(0.7, 1.05, 0), Vector3(1.38, 2.1, 0.1), col)
@@ -643,6 +716,7 @@ static func _door_leaf(r: Dictionary, s: int, tier: int) -> void:
 
 static func _log_wall(r: Dictionary, s: int, variant: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.BARK
 	var rows := 6 if variant == 0 else 3
 	for i in rows:
 		var len := 2.0 if variant == 0 or i < 2 else b.rng.randf_range(1.0, 1.8)
@@ -659,12 +733,16 @@ static func _brick_wall(r: Dictionary, s: int, variant: int) -> void:
 	var h := 2.6
 	if variant == 2:
 		h = b.rng.randf_range(0.8, 1.6)
+	b.layer = MeshBuilder.CONCRETE
 	b.box(Vector3(0, h * 0.5, 0), Vector3(2.0, h, 0.3), plaster)
+	b.layer = MeshBuilder.BRICK
 	for i in 6:
 		b.box(Vector3(b.rng.randf_range(-0.8, 0.8), b.rng.randf_range(0.3, h - 0.3), -0.16), Vector3(0.3, 0.12, 0.02), brick.lightened(b.rng.randf_range(-0.05, 0.08)))
+	b.layer = MeshBuilder.PLAIN
 	if variant == 1:
 		b.box(Vector3(0, 1.45, -0.155), Vector3(1.0, 0.85, 0.02), Color("101214"))
 		b.box(Vector3(0, 1.45, -0.165), Vector3(0.05, 0.85, 0.02), PLANK_DARK)
+	b.layer = MeshBuilder.CONCRETE
 	b.box(Vector3(0, h + 0.04, 0), Vector3(2.02, 0.08, 0.34), plaster.darkened(0.15))
 	_add(r, b, Materials.prop(true))
 	_box_shape(r, Vector3(2.0, h, 0.32))
@@ -675,9 +753,11 @@ static func _metal_wall(r: Dictionary, s: int, variant: int) -> void:
 	var b := MeshBuilder.new(s)
 	var col := Color("4f5a5e") if variant == 0 else Color("5e5a4c")
 	var h := 3.2
+	b.layer = MeshBuilder.CORRUGATED
 	b.box(Vector3(0, h * 0.5, 0), Vector3(2.0, h, 0.18), col)
 	for i in 8:
 		b.box(Vector3(-0.875 + i * 0.25, h * 0.5, -0.1), Vector3(0.06, h, 0.03), col.darkened(0.15))
+	b.layer = MeshBuilder.RUST
 	for i in 3:
 		b.box(Vector3(b.rng.randf_range(-0.7, 0.7), b.rng.randf_range(0.3, 2.5), -0.12), Vector3(0.4, 0.3, 0.01), RUST.lightened(b.rng.randf_range(0, 0.1)))
 	_add(r, b, Materials.prop(true, 0.0, 0.6, 0.35))
@@ -688,6 +768,7 @@ static func _metal_wall(r: Dictionary, s: int, variant: int) -> void:
 static func _fence(r: Dictionary, s: int, variant: int) -> void:
 	var b := MeshBuilder.new(s)
 	if variant == 0:
+		b.layer = MeshBuilder.WOOD
 		for x in [-0.95, 0.0, 0.95]:
 			b.box(Vector3(x, 0.6, 0), Vector3(0.1, 1.2, 0.1), PLANK_DARK)
 		for y in [0.45, 0.95]:
@@ -695,9 +776,28 @@ static func _fence(r: Dictionary, s: int, variant: int) -> void:
 		_add(r, b, Materials.prop())
 		_box_shape(r, Vector3(2.0, 1.2, 0.2))
 	else:
+		b.layer = MeshBuilder.PAINTED
 		for x in [-1.0, 1.0]:
 			b.cylinder(Vector3(x, 0, 0), 0.05, 0.05, 2.4, 6, METAL)
-		b.box(Vector3(0, 1.1, 0), Vector3(2.0, 2.0, 0.02), Color("5d625e").darkened(0.2))
+		b.layer = MeshBuilder.PLAIN
+		# Grillage en losanges : fils en diagonale, découpés au cadre (on voit au travers).
+		var wire := Color("8a8e88")
+		for dir in [1.0, -1.0]:
+			var x0 := -2.9
+			while x0 <= 2.9:
+				var t0 := 0.0
+				var t1 := 1.9
+				if dir > 0.0:
+					t0 = maxf(t0, -1.0 - x0)
+					t1 = minf(t1, 1.0 - x0)
+				else:
+					t0 = maxf(t0, x0 - 1.0)
+					t1 = minf(t1, x0 + 1.0)
+				if t1 - t0 > 0.05:
+					b.limb(Vector3(x0 + dir * t0, 0.15 + t0, 0), Vector3(x0 + dir * t1, 0.15 + t1, 0), 0.008, 0.008, 3, wire)
+				x0 += 0.28
+		for y in [0.15, 1.1, 2.05]:
+			b.limb(Vector3(-1.0, y, 0), Vector3(1.0, y, 0), 0.02, 0.02, 4, METAL)
 		for i in 3:
 			b.limb(Vector3(-1.0, 2.2 + i * 0.12, 0), Vector3(1.0, 2.2 + i * 0.12, 0), 0.015, 0.015, 3, Color("6a6a64"))
 		_add(r, b, Materials.prop(true, 0.0, 0.5, 0.4))
@@ -708,6 +808,7 @@ static func _fence(r: Dictionary, s: int, variant: int) -> void:
 static func _barrel(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
 	var col := [Color("2e4a5a"), RUST, Color("6a5a1e")][b.rng.randi() % 3] as Color
+	b.layer = MeshBuilder.RUST if col == RUST else MeshBuilder.PAINTED
 	b.cylinder(Vector3.ZERO, 0.32, 0.32, 0.95, 10, col)
 	for y in [0.2, 0.75]:
 		b.cylinder(Vector3(0, y, 0), 0.335, 0.335, 0.05, 10, col.darkened(0.25))
@@ -727,6 +828,7 @@ static func _tire_stack(r: Dictionary, s: int) -> void:
 
 static func _pole(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.BARK
 	b.cylinder(Vector3.ZERO, 0.14, 0.1, 6.5, 6, BARK_DARK, true, Vector3(b.rng.randf_range(-0.05, 0.05), 0, b.rng.randf_range(-0.05, 0.05)))
 	b.box(Vector3(0, 6.0, 0), Vector3(1.6, 0.1, 0.1), BARK_DARK)
 	_add(r, b, Materials.prop(true))
@@ -736,14 +838,22 @@ static func _pole(r: Dictionary, s: int) -> void:
 
 static func _tent(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.FABRIC
 	var col := Color("4a5a3a")
 	var w := 1.2
 	var h := 1.3
 	var d := 1.2
-	b.quad(Vector3(-w, 0, -d), Vector3(0, h, -d), Vector3(0, h, d), Vector3(-w, 0, d), col)
-	b.quad(Vector3(w, 0, d), Vector3(0, h, d), Vector3(0, h, -d), Vector3(w, 0, -d), col.darkened(0.08))
-	b.tri(Vector3(-w, 0, d), Vector3(0, h, d), Vector3(w, 0, d), col.darkened(0.15))
-	b.tri(Vector3(w, 0, -d), Vector3(0, h, -d), Vector3(-w * 0.3, 0, -d), Color("1a1c16"))
+	# Faces orientées vers l'extérieur (elles étaient retournées : toit invisible d'en haut).
+	b.quad(Vector3(-w, 0, d), Vector3(0, h, d), Vector3(0, h, -d), Vector3(-w, 0, -d), col)
+	b.quad(Vector3(w, 0, -d), Vector3(0, h, -d), Vector3(0, h, d), Vector3(w, 0, d), col.darkened(0.08))
+	b.tri(Vector3(w, 0, d), Vector3(0, h, d), Vector3(-w, 0, d), col.darkened(0.15))
+	b.tri(Vector3(-w, 0, -d), Vector3(0, h, -d), Vector3(w, 0, -d), col.darkened(0.12))
+	b.layer = MeshBuilder.PLAIN
+	b.tri(Vector3(-w * 0.35, 0, -d - 0.01), Vector3(0, h * 0.75, -d - 0.01), Vector3(w * 0.35, 0, -d - 0.01), Color("1a1c16"))
+	# Tendeur et piquets.
+	b.layer = MeshBuilder.WOOD
+	for z in [-d - 0.35, d + 0.35]:
+		b.box(Vector3(0, 0.1, z), Vector3(0.05, 0.2, 0.05), PLANK_DARK)
 	_add(r, b, Materials.prop())
 	_box_shape(r, Vector3(2.2, 1.2, 2.4))
 	r["height"] = 1.4
@@ -751,6 +861,7 @@ static func _tent(r: Dictionary, s: int) -> void:
 
 static func _sign(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.WOOD
 	b.box(Vector3(0, 0.9, 0), Vector3(0.1, 1.8, 0.1), PLANK_DARK)
 	b.box(Vector3(0.35, 1.55, 0), Vector3(0.9, 0.3, 0.05), PLANK, Vector3(0, 0, -0.08))
 	b.box(Vector3(-0.3, 1.2, 0), Vector3(0.8, 0.26, 0.05), PLANK.darkened(0.1), Vector3(0, 0, 0.1))
@@ -761,15 +872,157 @@ static func _sign(r: Dictionary, s: int) -> void:
 
 static func _concrete_block(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.CONCRETE
 	b.tapered_box(Vector3.ZERO, Vector2(2.0, 0.7), Vector2(2.0, 0.3), 0.85, Color("7a7870"))
+	b.layer = MeshBuilder.PAINTED
 	b.box(Vector3(0.4, 0.5, -0.26), Vector3(0.5, 0.15, 0.02), Color("8a6a2a"))
 	_add(r, b, Materials.prop())
 	_box_shape(r, Vector3(2.0, 0.85, 0.6))
 	r["height"] = 0.9
 
 
+## Conteneur maritime (6 x 2,4 x 2,6 m) : tôle ondulée peinte, montants d'angle, portes
+## à barres de verrouillage, plaques de rouille. Variante = couleur.
+static func _shipping_container(r: Dictionary, s: int, variant: int) -> void:
+	var b := MeshBuilder.new(s)
+	var col: Color = [Color("7a3428"), Color("2c4658"), Color("44543a"), Color("8a6a2a")][variant % 4]
+	var L := 6.0
+	var W := 2.44
+	var H := 2.6
+	b.layer = MeshBuilder.CORRUGATED
+	b.box(Vector3(0, H * 0.5, 0), Vector3(L - 0.1, H - 0.12, W - 0.1), col)
+	# Nervures des flancs : relief visible même sans les textures en relief.
+	for i in 11:
+		var x := -L * 0.5 + 0.5 + i * 0.5
+		for z in [-1, 1]:
+			b.box(Vector3(x, H * 0.5, z * (W * 0.5 - 0.03)), Vector3(0.16, H - 0.3, 0.06), col.darkened(0.06))
+	b.layer = MeshBuilder.PAINTED
+	var frame := col.darkened(0.3)
+	for x in [-1, 1]:
+		for z in [-1, 1]:
+			b.box(Vector3(x * (L * 0.5 - 0.06), H * 0.5, z * (W * 0.5 - 0.06)), Vector3(0.14, H, 0.14), frame)
+	for y in [0.06, H - 0.06]:
+		for z in [-1, 1]:
+			b.box(Vector3(0, y, z * (W * 0.5 - 0.05)), Vector3(L, 0.12, 0.1), frame)
+		for x in [-1, 1]:
+			b.box(Vector3(x * (L * 0.5 - 0.05), y, 0), Vector3(0.1, 0.12, W), frame)
+	# Portes (côté +X) : deux battants, barres verticales.
+	b.box(Vector3(L * 0.5 - 0.02, H * 0.5, 0), Vector3(0.04, H - 0.2, 0.03), frame)
+	for zz in [-0.85, -0.45, 0.45, 0.85]:
+		b.cylinder(Vector3(L * 0.5 + 0.03, 0.15, zz), 0.025, 0.025, H - 0.3, 5, METAL, true)
+	b.layer = MeshBuilder.RUST
+	for i in 5:
+		var side := -1 if b.rng.randf() < 0.5 else 1
+		b.box(Vector3(b.rng.randf_range(-L * 0.4, L * 0.4), b.rng.randf_range(0.3, H - 0.5), side * (W * 0.5 + 0.005)), Vector3(b.rng.randf_range(0.4, 1.2), b.rng.randf_range(0.2, 0.7), 0.01), RUST.lerp(col, 0.25))
+	_add(r, b, Materials.prop(true, 0.0, 0.6, 0.3))
+	_box_shape(r, Vector3(L, H, W))
+	r["height"] = H
+
+
+## Pile de palettes en bois (variante = nombre de palettes - 1, jusqu'à 4).
+static func _pallets(r: Dictionary, s: int, variant: int) -> void:
+	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.WOOD
+	var count := clampi(variant + 1, 1, 4)
+	for k in count:
+		var y := k * 0.15
+		var rot := Vector3(0, b.rng.randf_range(-0.12, 0.12), 0)
+		var off := Vector3(b.rng.randf_range(-0.06, 0.06), 0, b.rng.randf_range(-0.06, 0.06))
+		var basis := Basis.from_euler(rot)
+		var wood := PLANK.lerp(Color("8a7458"), b.rng.randf_range(0.0, 0.5))
+		for z in [-0.35, 0.0, 0.35]:
+			b.box(off + basis * Vector3(0, y + 0.05, z), Vector3(1.2, 0.09, 0.1), wood.darkened(0.15), rot)
+		for i in 5:
+			b.box(off + basis * Vector3(-0.5 + i * 0.25, y + 0.12, 0), Vector3(0.14, 0.025, 0.8), wood.lightened(b.rng.randf_range(-0.04, 0.06)), rot)
+	_add(r, b, Materials.prop())
+	_box_shape(r, Vector3(1.25, count * 0.15, 0.85))
+	r["height"] = count * 0.15
+
+
+## Tuyaux de béton ou d'acier empilés (4 m), calés par deux cales en bois.
+static func _pipes(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	var steel := b.rng.randf() < 0.5
+	var col := Color("5a4a3c") if steel else Color("7c7a72")
+	var radius := 0.32 if steel else 0.42
+	var rows := [[-1.0, 0.0, 1.0], [-0.5, 0.5]]
+	for row in rows.size():
+		for x in rows[row]:
+			var c := Vector3(-2.0, radius + row * radius * 1.72, x * radius * 2.02)
+			b.layer = MeshBuilder.RUST if steel and b.rng.randf() < 0.5 else (MeshBuilder.PAINTED if steel else MeshBuilder.CONCRETE)
+			b.cylinder(c, radius, radius, 4.0, 10, col.lightened(b.rng.randf_range(-0.05, 0.05)), true, Vector3(0, 0, -PI / 2))
+			b.layer = MeshBuilder.PLAIN
+			b.cylinder(c + Vector3(-0.01, 0, 0), radius * 0.8, radius * 0.8, 4.02, 10, Color("1a1a18"), true, Vector3(0, 0, -PI / 2))
+	b.layer = MeshBuilder.WOOD
+	for x in [-1.3, 1.3]:
+		b.box(Vector3(x, 0.06, 0), Vector3(0.18, 0.12, radius * 6.4), PLANK_DARK)
+	_add(r, b, Materials.prop(false, 0.0, 0.7, 0.2 if steel else 0.0))
+	_box_shape(r, Vector3(4.0, radius * 3.7, radius * 6.2))
+	r["height"] = radius * 3.7
+
+
+## Benne à ordures (variante 1 : couvercle arraché, déchets qui débordent).
+static func _dumpster(r: Dictionary, s: int, variant: int) -> void:
+	var b := MeshBuilder.new(s)
+	var col := [Color("2f4a38"), Color("2a3a4e"), Color("5a4a2a")][b.rng.randi() % 3] as Color
+	b.layer = MeshBuilder.PAINTED
+	b.tapered_box(Vector3(0, 0.12, 0), Vector2(1.8, 1.0), Vector2(1.95, 1.2), 1.0, col)
+	b.box(Vector3(0, 0.75, 0.62), Vector3(1.9, 0.1, 0.06), col.darkened(0.2))
+	for x in [-0.75, 0.75]:
+		b.cylinder(Vector3(x, 0.0, -0.35), 0.07, 0.07, 0.12, 6, Color("1a1a1a"))
+		b.cylinder(Vector3(x, 0.0, 0.35), 0.07, 0.07, 0.12, 6, Color("1a1a1a"))
+	b.layer = MeshBuilder.RUST
+	for i in 3:
+		b.box(Vector3(b.rng.randf_range(-0.7, 0.7), b.rng.randf_range(0.3, 0.9), -0.56), Vector3(b.rng.randf_range(0.2, 0.5), b.rng.randf_range(0.1, 0.3), 0.01), RUST)
+	b.layer = MeshBuilder.PLAIN
+	if variant == 1:
+		for i in 4:
+			b.blob(Vector3(b.rng.randf_range(-0.6, 0.6), 1.12, b.rng.randf_range(-0.3, 0.3)), Vector3(0.3, 0.22, 0.28), Color("1c1e1c").lightened(b.rng.randf_range(0, 0.06)), 0, 0.25, -0.5)
+	else:
+		b.box(Vector3(0, 1.16, -0.02), Vector3(1.95, 0.05, 1.18), col.darkened(0.15), Vector3(-0.08, 0, 0))
+	_add(r, b, Materials.prop(false, 0.0, 0.55, 0.3))
+	_box_shape(r, Vector3(1.95, 1.15, 1.2))
+	r["height"] = 1.2
+
+
+## Déchets au sol : sacs-poubelle, cartons écrasés, canettes (sans collision).
+static func _trash(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	var bags := MeshBuilder.new(s + 1)
+	for i in b.rng.randi_range(2, 4):
+		var c := Vector3(b.rng.randf_range(-0.6, 0.6), 0.0, b.rng.randf_range(-0.6, 0.6))
+		var col: Color = [Color("1b1d1b"), Color("23281f"), Color("2a2a30")][i % 3]
+		bags.blob(c + Vector3(0, 0.2, 0), Vector3(0.28, 0.24, 0.26) * b.rng.randf_range(0.8, 1.15), col, 1, 0.22, -0.6)
+		bags.blob(c + Vector3(0, 0.46, 0), Vector3(0.06, 0.07, 0.06), col.lightened(0.05), 0, 0.3)
+	b.layer = MeshBuilder.FABRIC
+	for i in b.rng.randi_range(1, 3):
+		b.box(Vector3(b.rng.randf_range(-0.9, 0.9), 0.015, b.rng.randf_range(-0.9, 0.9)), Vector3(b.rng.randf_range(0.4, 0.7), 0.02, b.rng.randf_range(0.3, 0.5)), Color("8a7252").darkened(b.rng.randf_range(0, 0.25)), Vector3(0, b.rng.randf() * TAU, 0))
+	b.layer = MeshBuilder.PAINTED
+	for i in b.rng.randi_range(2, 5):
+		b.cylinder(Vector3(b.rng.randf_range(-1.0, 1.0), 0.04, b.rng.randf_range(-1.0, 1.0)), 0.035, 0.035, 0.12, 6, [Color("8a2a24"), Color("a8a8a0"), Color("2a5a8a")][i % 3], true, Vector3(PI / 2, b.rng.randf() * TAU, 0))
+	_add(r, bags, Materials.prop(false, 0.0, 0.3), false)
+	_add(r, b, Materials.prop(), false)
+	r["height"] = 0.5
+
+
+## Planches et briques éparses (sans collision).
+static func _planks(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.WOOD
+	for i in b.rng.randi_range(3, 5):
+		var plank_len := b.rng.randf_range(1.2, 2.4)
+		var y := 0.03 + i * 0.03
+		b.box(Vector3(b.rng.randf_range(-0.4, 0.4), y, b.rng.randf_range(-0.4, 0.4)), Vector3(plank_len, 0.04, 0.16), PLANK.lerp(PLANK_DARK, b.rng.randf()), Vector3(0, b.rng.randf() * TAU, b.rng.randf_range(-0.03, 0.03)))
+	b.layer = MeshBuilder.BRICK
+	for i in b.rng.randi_range(2, 5):
+		b.box(Vector3(b.rng.randf_range(-0.9, 0.9), 0.04, b.rng.randf_range(-0.9, 0.9)), Vector3(0.22, 0.07, 0.11), Color("8a4a36").darkened(b.rng.randf_range(0, 0.2)), Vector3(b.rng.randf_range(-0.2, 0.2), b.rng.randf() * TAU, 0))
+	_add(r, b, Materials.prop(), false)
+	r["height"] = 0.2
+
+
 static func _sandbags(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.FABRIC
 	for row in 3:
 		for i in 4:
 			b.blob(Vector3(-0.75 + i * 0.5 + (0.25 if row % 2 else 0.0), 0.14 + row * 0.24, 0), Vector3(0.27, 0.14, 0.22), Color("7a6e50").lightened(b.rng.randf_range(-0.05, 0.05)), 0, 0.1)
@@ -781,13 +1034,17 @@ static func _sandbags(r: Dictionary, s: int) -> void:
 static func _machinery(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
 	var yellow := Color("8a7024").lerp(RUST, 0.35)
+	b.layer = MeshBuilder.PAINTED
 	b.box(Vector3(0, 0.9, 0), Vector3(2.4, 1.2, 4.0), yellow)
 	b.box(Vector3(0, 2.0, 0.6), Vector3(2.0, 1.1, 1.6), yellow.darkened(0.1))
+	b.layer = MeshBuilder.PLAIN
 	b.box(Vector3(0, 2.05, 0.6), Vector3(2.02, 0.7, 1.3), Color("16191b"))
 	for z in [-1.4, 1.4]:
 		b.box(Vector3(-1.3, 0.45, z), Vector3(0.4, 0.9, 1.1), Color("1e1e1e"))
 		b.box(Vector3(1.3, 0.45, z), Vector3(0.4, 0.9, 1.1), Color("1e1e1e"))
+	b.layer = MeshBuilder.PAINTED
 	b.limb(Vector3(0, 1.6, -1.6), Vector3(0, 3.2, -3.2), 0.18, 0.15, 5, yellow)
+	b.layer = MeshBuilder.RUST
 	b.box(Vector3(0, 2.8, -3.4), Vector3(1.2, 0.6, 0.6), RUST)
 	_add(r, b, Materials.prop(true, 0.0, 0.6, 0.3))
 	_box_shape(r, Vector3(2.8, 2.6, 4.2))
@@ -796,12 +1053,15 @@ static func _machinery(r: Dictionary, s: int) -> void:
 
 static func _hunter_stand(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.BARK
 	for x in [-0.7, 0.7]:
 		for z in [-0.7, 0.7]:
 			b.limb(Vector3(x * 1.2, 0, z * 1.2), Vector3(x, 3.0, z), 0.08, 0.07, 5, BARK)
+	b.layer = MeshBuilder.WOOD
 	b.box(Vector3(0, 3.0, 0), Vector3(1.8, 0.12, 1.8), PLANK)
 	b.box(Vector3(0, 3.5, -0.85), Vector3(1.8, 0.9, 0.08), PLANK.darkened(0.1))
 	b.box(Vector3(-0.85, 3.5, 0), Vector3(0.08, 0.9, 1.8), PLANK.darkened(0.05))
+	b.layer = MeshBuilder.ROOF
 	b.tapered_box(Vector3(0, 4.2, 0), Vector2(2.2, 2.2), Vector2(0.2, 0.2), 0.8, Color("3a3a2c"))
 	_add(r, b, Materials.prop(true))
 	_box_shape(r, Vector3(2.0, 3.0, 2.0))

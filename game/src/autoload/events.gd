@@ -50,6 +50,9 @@ signal new_day(day: int)
 ## La caméra doit trembler (intensité 0..1).
 signal camera_shake(strength: float)
 
+## Bref à-coup de la caméra dans une direction (impact d'un coup donné ou reçu), en mètres.
+signal camera_kick(direction: Vector3, strength: float)
+
 ## Le joueur a subi des dégâts (pour les effets d'écran).
 signal player_damaged(amount: float)
 

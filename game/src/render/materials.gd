@@ -7,9 +7,33 @@ const CHARACTER_SHADER := preload("res://assets/shaders/character.gdshader")
 const GROUND_SHADER := preload("res://assets/shaders/ground.gdshader")
 const GRASS_SHADER := preload("res://assets/shaders/grass.gdshader")
 const WATER_SHADER := preload("res://assets/shaders/water.gdshader")
+## Matériaux photographiques CC0 (ambientCG), en couches : voir tools/build_textures.py.
+const PROPS_ALBEDO := preload("res://assets/textures/props_albedo.webp")
+const PROPS_NORMAL := preload("res://assets/textures/props_normal.webp")
+const GROUND_ALBEDO := preload("res://assets/textures/ground_albedo.webp")
+const GROUND_NORMAL := preload("res://assets/textures/ground_normal.webp")
 
 static var _cache: Dictionary = {}
 static var _noise: Texture2D = null
+static var _anisotropic := false
+
+
+## Filtrage anisotrope des matériaux photographiques (textures « Haute ») : sol plus net vu
+## de biais. Le rendu Compatibilité ne le règle que dans le shader (le réglage de la fenêtre
+## n'a pas d'effet) : on réécrit le code des shaders, ce qui recompile leurs matériaux.
+## Coût mesuré en rendu logiciel (640x360) : 5 à 7 ms par image.
+static func set_anisotropic(enabled: bool) -> void:
+	if enabled == _anisotropic:
+		return
+	_anisotropic = enabled
+	var from := "filter_linear_mipmap," if enabled else "filter_linear_mipmap_anisotropic,"
+	var to := "filter_linear_mipmap_anisotropic," if enabled else "filter_linear_mipmap,"
+	for shader: Shader in [PROP_SHADER, GROUND_SHADER]:
+		var lines := shader.code.split("\n")
+		for i in lines.size():
+			if lines[i].begins_with("uniform sampler2DArray"):
+				lines[i] = lines[i].replace(from, to)
+		shader.code = "\n".join(lines)
 
 
 static func noise_texture() -> Texture2D:
@@ -30,8 +54,7 @@ static func noise_texture() -> Texture2D:
 static func prop(cutout: bool = false, sway: float = 0.0, roughness: float = 0.88, metallic: float = 0.0) -> ShaderMaterial:
 	var key := "prop_%s_%.2f_%.2f_%.2f" % [cutout, sway, roughness, metallic]
 	if not _cache.has(key):
-		var m := ShaderMaterial.new()
-		m.shader = PROP_SHADER
+		var m := _prop_material()
 		m.set_shader_parameter("cutout", cutout)
 		m.set_shader_parameter("sway", sway)
 		m.set_shader_parameter("roughness_value", roughness)
@@ -44,12 +67,19 @@ static func prop(cutout: bool = false, sway: float = 0.0, roughness: float = 0.8
 static func emissive(color: Color, energy: float = 2.0) -> ShaderMaterial:
 	var key := "emis_%s_%.2f" % [color.to_html(), energy]
 	if not _cache.has(key):
-		var m := ShaderMaterial.new()
-		m.shader = PROP_SHADER
+		var m := _prop_material()
 		m.set_shader_parameter("emission_color", color)
 		m.set_shader_parameter("emission_energy", energy)
 		_cache[key] = m
 	return _cache[key]
+
+
+static func _prop_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = PROP_SHADER
+	m.set_shader_parameter("albedo_arr", PROPS_ALBEDO)
+	m.set_shader_parameter("normal_arr", PROPS_NORMAL)
+	return m
 
 
 ## Matériau de surbrillance (objet visé) : copie du matériau standard.

@@ -9,7 +9,13 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform float roughness_value = 0.8;
 uniform vec4 eye_glow : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 
+// Liseré de lumière sur les contours (lisibilité de nuit), réglé par DayNight.
+global uniform float character_rim;
+
 varying vec3 local_pos;
+
+const float MAT_ROUGH[5] = float[5](0.8, 0.58, 0.5, 0.38, 0.6);
+const float MAT_SPEC[5] = float[5](0.3, 0.38, 0.4, 0.5, 0.45);
 
 float hash(vec3 p) {
 	p = fract(p * 0.3183099 + 0.1);
@@ -33,8 +39,18 @@ void fragment() {
 	vec3 col = srgb_to_linear(COLOR.rgb) * tint.rgb;
 	// Les sommets « yeux » ont une couleur pure rouge saturée : on les fait briller.
 	float is_eye = step(0.9, COLOR.r) * step(COLOR.g, 0.1) * step(COLOR.b, 0.1);
+	// Matériau codé dans l'alpha des couleurs de sommet (HumanoidModel.MAT_*) :
+	// 0 tissu, 1 peau, 2 cuir, 3 métal, 4 cheveux. Tables plutôt que branches.
+	int mat_id = clamp(int(floor((1.0 - COLOR.a) * 16.0 + 0.5)), 0, 4);
+	float rough = mat_id == 0 ? roughness_value : MAT_ROUGH[mat_id];
+	float spec = MAT_SPEC[mat_id];
+	float metal = mat_id == 3 ? 0.55 : 0.0;
 	ALBEDO = mix(col, flash_color.rgb, flash * 0.55);
-	ROUGHNESS = roughness_value;
-	SPECULAR = 0.3;
-	EMISSION = flash_color.rgb * flash * 0.9 + eye_glow.rgb * is_eye * 3.0;
+	ROUGHNESS = rough;
+	SPECULAR = spec;
+	METALLIC = metal;
+	float fres = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	fres *= fres * sqrt(fres);
+	EMISSION = flash_color.rgb * flash * 0.9 + eye_glow.rgb * is_eye * 3.0
+		+ (col * 0.6 + vec3(0.1, 0.13, 0.18)) * fres * character_rim;
 }

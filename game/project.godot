@@ -16,7 +16,7 @@ config/version="0.1.0"
 run/main_scene="res://scenes/main_menu.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Cendres"
-config/features=PackedStringArray("4.7", "Forward Plus")
+config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.055, 0.06, 0.055, 1)
 boot_splash/show_image=false
 config/icon="res://icon.svg"
@@ -31,6 +31,7 @@ UITheme="*res://src/autoload/ui_theme.gd"
 Game="*res://src/autoload/game.gd"
 SaveSystem="*res://src/autoload/save_system.gd"
 Net="*res://src/autoload/net.gd"
+Perf="*res://src/autoload/perf.gd"
 
 [display]
 
@@ -58,9 +59,8 @@ common/physics_ticks_per_second=60
 
 [rendering]
 
-renderer/rendering_method="forward_plus"
-renderer/rendering_method.web="gl_compatibility"
-rendering_device/fallback_to_opengl3=true
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
 anti_aliasing/quality/msaa_3d=2
 textures/default_filters/anisotropic_filtering_level=2
 lights_and_shadows/directional_shadow/size=4096
@@ -85,4 +85,12 @@ player_position={
 wind_strength={
 "type": "float",
 "value": 1.0
+}
+surface_detail={
+"type": "float",
+"value": 2.0
+}
+character_rim={
+"type": "float",
+"value": 0.15
 }
