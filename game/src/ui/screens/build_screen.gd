@@ -189,7 +189,7 @@ func _build_manage_panel() -> void:
 		b.pressed.connect(func() -> void:
 			inv.remove_all(cost)
 			t.upgrade()
-			Audio.play_3d("build_place", t.global_position, 0.0)
+			Audio.play_3d("build_upgrade", t.global_position, 0.0, 0.03)
 			Game.add_xp(8, "Amélioration")
 			_refresh())
 		actions.add_child(b)
@@ -200,7 +200,7 @@ func _build_manage_panel() -> void:
 		b.pressed.connect(func() -> void:
 			inv.remove_all(rcost)
 			t.repair()
-			Audio.play_3d("build_place", t.global_position, -3.0)
+			Audio.play_3d(Structure.place_sound(t.struct_id, t.tier), t.global_position, -3.0, 0.05)
 			_refresh())
 		actions.add_child(b)
 	var refund := t.refund()
@@ -220,6 +220,6 @@ func _build_manage_panel() -> void:
 			Game.world.player.receive_items(str(r["id"]), int(r["count"]))
 		t.dismantle()
 		_target = null
-		Audio.play_3d("struct_break", t.global_position, -2.0)
+		Audio.play_3d("build_dismantle", t.global_position, -2.0, 0.04)
 		_refresh())
 	actions.add_child(d)

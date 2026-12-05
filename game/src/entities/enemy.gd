@@ -154,8 +154,9 @@ func _ready() -> void:
 		model.action_finished.connect(_on_action_finished)
 		model.action_started.connect(func(action: String, duration: float) -> void:
 			Net.sync.enemy_action(self, action, duration))
-	# Chez tous les joueurs : zone d'attaque au sol, bruit d'un corps renversé.
+	# Chez tous les joueurs : zone d'attaque au sol, bruit d'un corps renversé, pas.
 	model.action_started.connect(_on_model_action)
+	model.footstep.connect(_on_footstep)
 	model.action_impact.connect(_on_model_impact)
 	_build_overlay(s)
 	if not puppet:
@@ -1476,15 +1477,35 @@ func _play(sound: String, volume: float) -> void:
 	Net.sync.enemy_fx(self, "audio", [sound, volume])
 
 
-## Grognements d'ambiance : joués localement par chaque joueur.
+## Grognements d'ambiance : joués localement par chaque joueur. Les pillards au repos
+## toussent ou reniflent : on peut les entendre avant de les voir.
 func _ambient_sound(delta: float) -> void:
 	_groan_t -= delta
 	if _groan_t > 0.0:
 		return
 	_groan_t = _rng.randf_range(5.0, 13.0) * (0.6 if is_alerted() else 1.0)
 	var player := _local_player()
-	if player and global_position.distance_to(player.global_position) < 24.0 and (is_zombie or (is_wolf and is_alerted())):
+	if player == null:
+		return
+	var d := global_position.distance_to(player.global_position)
+	if d < 24.0 and (is_zombie or (is_wolf and is_alerted())):
 		_sound("idle", -6.0, false)
+	elif d < 18.0 and not is_zombie and not is_wolf and not is_alerted() and _rng.randf() < 0.45:
+		_sound("idle", -9.0, false)
+
+
+## Pas : pattes du loup, pas lourds de la brute, pieds traînés ou pas selon le sol.
+func _on_footstep() -> void:
+	if state == State.DEAD:
+		return
+	if is_wolf:
+		Audio.footstep(global_position, "paw", -12.0, true)
+	elif behavior == "brute":
+		Audio.footstep(global_position, "heavy", -5.0, true)
+	elif is_zombie and (_rng.randf() < 0.55 or not is_alerted()):
+		Audio.footstep(global_position, "drag", -11.0, true)
+	else:
+		Audio.footstep(global_position, zone.footstep_surface(global_position) if zone else "dirt", -10.0, true)
 
 
 # --- Marionnette (invité) ---------------------------------------------------------------------

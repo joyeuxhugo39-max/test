@@ -65,7 +65,9 @@ func _ready() -> void:
 	model.shirt_color = colors[2]
 	add_child(model)
 	model.footstep.connect(func() -> void:
-		Audio.play_3d("step", global_position, -16.0 if model.sneaking else (-8.0 if model.sprinting else -11.0), 0.15))
+		var z: Zone = Game.world.zone if Game.world else null
+		var surf := z.footstep_surface(global_position) if z else "dirt"
+		Audio.footstep(global_position, surf, -16.0 if model.sneaking else (-8.0 if model.sprinting else -11.0)))
 	_light = SpotLight3D.new()
 	_light.light_color = Color("fff1c8")
 	_light.light_energy = 2.6

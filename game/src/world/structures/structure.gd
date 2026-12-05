@@ -52,6 +52,18 @@ func kind() -> String:
 	return str(def.get("kind", "furniture"))
 
 
+## Son de pose (et de réparation) : clouage, pierre posée ou tôle selon le matériau.
+static func place_sound(id: String, struct_tier: int) -> String:
+	var d := Database.get_structure(id)
+	if str(d.get("kind", "furniture")) in ["floor", "wall", "door"]:
+		return ["build_wood", "build_stone", "build_metal"][clampi(struct_tier, 0, 2)]
+	if id in ["campfire", "furnace"]:
+		return "build_stone"
+	if id in ["workbench", "chest", "large_chest", "bed"]:
+		return "build_wood"
+	return "build_place"
+
+
 func max_hp() -> float:
 	var tiers: Array = def.get("tiers", [{"hp": 100}])
 	return float(tiers[tier].get("hp", 100))
@@ -85,6 +97,7 @@ func _ready() -> void:
 		var fire := Effects.make_fire(1.0 if struct_id == "campfire" else 0.6)
 		fire.position = Vector3(0, 0.25, 0) if struct_id == "campfire" else Vector3(0, 0.55, 0.25)
 		add_child(fire)
+		Audio.attach_loop(self, "loop_fire", 0.0 if struct_id == "campfire" else -4.0, 16.0, fire.position)
 
 
 func _exit_tree() -> void:
@@ -154,7 +167,11 @@ func _build_visual() -> void:
 
 ## Cellules de navigation bloquées (les infectés contournent les constructions).
 func _occupy(on: bool) -> void:
-	if zone == null or kind() == "floor":
+	if zone == null:
+		return
+	if kind() == "floor":
+		# Pas de collision, mais le son des pas change sur un plancher.
+		zone.set_floor(position, tier if on else -1)
 		return
 	if on:
 		_cells.clear()

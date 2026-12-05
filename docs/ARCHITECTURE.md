@@ -32,7 +32,7 @@ Ils sont chargés dans cet ordre (voir `project.godot`) :
 | `Events` | Bus de signaux globaux. |
 | `Database` | Charge et valide `data/*.json`, puis fournit `get_item()`, `get_zone()`, les recettes, etc. |
 | `Settings` | Affichage, graphismes, audio, jeu et touches. Enregistré dans `user://settings.cfg`. Les touches de déplacement utilisent les codes physiques : ZQSD en AZERTY, WASD en QWERTY. |
-| `Audio` | Bus de mixage (musique, effets, ambiance), sons 2D et 3D mutualisés, variantes aléatoires (`nom_1.wav`, `nom_2.wav`…), fondus de musique et d'ambiance. |
+| `Audio` | Bus de mixage (musique, effets, ambiance, interface), sons 2D et 3D mutualisés, variantes aléatoires (`nom_1.wav`, `nom_2.wav`…), fondu de musique, deux fonds d'ambiance (jour et nuit) mêlés selon l'heure, pas selon la surface, boucles positionnées. Voir « Son ». |
 | `UITheme` | Construit par code le thème Godot de toute l'interface : polices, couleurs, styles. |
 | `Game` | État de la partie en cours : `PlayerData`, horloge, zone courante, état de chaque zone, file de fabrication, voyages, mort. C'est la source de vérité. |
 | `SaveSystem` | Sauvegarde JSON en 3 emplacements. L'écriture est atomique (fichier `.tmp`, puis renommage) et une copie `.bak` est conservée. Sauvegarde automatique toutes les 3 minutes et en quittant. Un invité enregistre seulement son survivant, dans `coop_character.json`. |
@@ -84,6 +84,56 @@ anciennes sauvegardes.
   fournit la vue plongeante, avec suivi amorti, anticipation vers la souris et dans le sens de la
   marche, zoom (la vue est moins plongeante de près), champ un peu plus large en course et
   tremblements lissés.
+
+## Son (`src/autoload/audio.gd`, `src/game/ambience_director.gd`)
+
+- **Bus** : `Music` (menus), `SFX` (effets, pas, armes), `Ambience` (fonds, événements et boucles
+  d'ambiance), `UI`. Chacun suit son curseur de volume (`Settings` > audio).
+- **Voix** : 32 lecteurs 3D pour les effets, 10 pour l'ambiance, 12 lecteurs 2D. `play_3d` prend
+  une voix libre (sinon la plus ancienne) et ignore un son au-delà de 60 m de l'écouteur
+  (`Audio.listener`, posé par le joueur local à 1,6 m au-dessus de lui ; la caméra plongeante
+  est trop loin pour entendre juste).
+- **Coût dans le navigateur** (mesuré avec une version instrumentée) : lancer un son coûte environ
+  0,5 ms de script, et 1 à 1,5 ms à sa première lecture, quand le navigateur le décode. Charger
+  un son et ses variantes coûtait 5 à 10 ms à sa première demande, en pleine partie :
+  `Audio.preload_all()` les charge tous à l'ouverture d'une partie, derrière l'écran noir.
+- **Mixage** : un son proche est joué au plafond de sa voix (`max_db` = 0 dB pour les effets).
+  Plusieurs sons proches s'additionnent : un même effet ne part donc que deux fois par fenêtre
+  de 120 ms (plombs qui touchent trois infectés, horde alertée d'un coup), et les bus `SFX` et
+  `Ambience` gardent 3 dB de marge (`BUS_TRIM_DB`). Mesuré avec le parcours sonore : un tir de
+  fusil à pompe à bout portant au milieu d'une horde culmine vers -3 dBFS aux réglages par défaut,
+  et autour de 0 dBFS avec tous les volumes au maximum (contre +5,7 dB avant ces deux règles).
+  Les effets de bus (limiteur...) ne servent à rien ici : la version Web les ignore.
+- **Fonds d'ambiance** : `set_ambience(jour, nuit)` puis `set_night_mix(0..1)` ; fondu à puissance
+  constante, lissé (un saut d'heure au réveil prend environ 3 s). Un changement de zone fait
+  sortir l'ancien fond avant de lancer le nouveau. Les volumes ne sont envoyés au moteur que
+  s'ils changent : dans le navigateur, chaque réglage passe par l'API Web Audio.
+- `AmbienceDirector` (un par `GameWorld`) lit dans `zones.json` les fonds (`ambience`,
+  `ambience_night`), les listes pondérées d'événements (`ambient_day`, `ambient_night`) et leur
+  cadence (`ambient_interval`). Il règle le mélange jour/nuit d'après `Game.daylight()` et place
+  chaque événement autour du joueur : distance et hauteur propres (oiseau dans les arbres, éboulis
+  au loin…), ou près d'un ancrage relevé par `ZoneBuilder` (grenouilles et bulles au bord de
+  l'eau ; grincements, gravats, volets, radio dans les bâtiments). Les événements sont joués chez
+  chaque joueur pour lui seul : rien ne passe par le réseau.
+- **Surfaces** : `ZoneBuilder._build_surface()` lit la texture de sol (route, gravier, terre,
+  canal spécial) et y ajoute les planchers des bâtiments et les plans d'eau : un octet par case
+  de 1 m dans `Zone.surface`. Les planchers construits s'inscrivent dans `Zone.floor_tiles` (bois,
+  pierre ou métal selon le niveau). `Zone.footstep_surface()` renvoie la surface sous un
+  personnage ; `Audio.footstep()` joue `step_<surface>`. Les pas des ennemis sont limités à
+  14 m et à 2 par fenêtre de 0,25 s : une horde reste audible sans multiplier les voix. Ils se
+  taisent quand la fenêtre compte déjà 3 autres effets (cris, coups, tirs) qui les couvriraient.
+- **Boucles positionnées** : `Audio.attach_loop()` accroche un lecteur 3D en boucle à un nœud (feu
+  de camp et fourneau, étang, mare toxique), avec un départ décalé.
+- **Armes** : `sound`, `reload_sound`, `cycle_sound` (pompe, culasse) et `shell` (douille) dans
+  `items.json`. Conteneurs : `LootContainer.OPEN_SOUNDS`. Construction :
+  `Structure.place_sound()` (bois, pierre, métal).
+- **Génération** : `tools/gen_sounds.py` synthétise tous les sons (bruit filtré, oscillateurs,
+  formants pour les voix, réverbération par convolution). Les générateurs ajoutés ensuite sont
+  appelés après les anciens : les fichiers existants restent identiques à l'octet près. Les
+  nouveaux sons ont une attaque nette et leur queue silencieuse est coupée, pour alléger la
+  version Web (compression QOA à l'import).
+- **Vérification** : `Database._validate_sounds()` signale tout son cité mais absent ;
+  `tests/sound_tour.tscn` enregistre la sortie du bus principal pendant une promenade.
 
 ## Personnages (`src/entities/`)
 
@@ -305,7 +355,8 @@ navigateur, `Net` expose l'état de la session (rôle, joueurs, derniers message
 | Un ennemi | Une entrée dans `enemies.json` (statistiques, perception, apparence, table de butin `loot`, `behavior` facultatif), puis l'ajouter aux `enemies` d'une zone dans `zones.json`. |
 | Une zone | Une entrée dans `zones.json` (biome, niveau, conditions d'accès, position sur la carte, ressources, conteneurs, ennemis). |
 | Une structure | Une entrée dans `structures.json`, plus son modèle dans `ModelFactory`. |
-| Un son | Un générateur dans `tools/gen_sounds.py`, ou directement un `.wav` dans `assets/sounds/`. Il se joue avec `Audio.play("nom")` ou `Audio.play_3d("nom", position)`. |
+| Un son | Un générateur dans `tools/gen_sounds.py` (à appeler après les autres dans `main()`), ou directement un `.wav` dans `assets/sounds/`. Il se joue avec `Audio.play("nom")` ou `Audio.play_3d("nom", position)`. |
+| Un événement d'ambiance | Une entrée dans `AmbienceDirector.EVENTS` (son, distance, hauteur, volume, ancrage), puis son nom et son poids dans `ambient_day` ou `ambient_night` d'une zone. |
 | Un matériau de surface | Une ligne dans `GROUPS` de `tools/build_textures.py` (matériau ambientCG CC0, teinte, mètres par motif, grain), puis `python3 tools/build_textures.py <cache>` ; pour les objets, la constante de couche correspondante dans `MeshBuilder` (même ordre). |
 
 Après tout ajout d'un `class_name`, lancez `godot --headless --path game --import` pour que Godot

@@ -10,6 +10,8 @@ signal action_impact(action: String)
 signal action_finished(action: String)
 ## Une action commence (rejouée chez les autres joueurs en multijoueur).
 signal action_started(action: String, duration: float)
+## Une patte touche le sol (son des pas).
+signal footstep
 
 const JOINTS := ["body", "neck", "jaw", "tail", "hip_fl", "knee_fl", "hip_fr", "knee_fr", "hip_bl", "knee_bl", "hip_br", "knee_br"]
 const BODY_HEIGHT := 0.58
@@ -61,6 +63,7 @@ var _bones: Dictionary = {}
 var _pose: Dictionary = {}
 var _offset := Vector3.ZERO
 var _phase := 0.0
+var _step_index := 0
 var _time := 0.0
 var _seed := 0.0
 var _action := ""
@@ -332,6 +335,10 @@ func _compute_pose(delta: float) -> Dictionary:
 	if speed > 0.15:
 		var galloping := speed > 3.6
 		_phase += delta * clampf(speed * (1.9 if galloping else 2.6), 2.0, 14.0)
+		var step := floori(_phase / PI)
+		if step != _step_index:
+			_step_index = step
+			footstep.emit()
 		var amp := clampf(speed / 3.0, 0.35, 1.0)
 		var offsets := {"fl": 0.0, "br": 0.0, "fr": PI, "bl": PI}
 		if galloping:

@@ -191,6 +191,57 @@ func _run() -> void:
 	_check("Feu de camp : station de cuisson disponible", stations.has("campfire"), str(stations))
 	_check("Recette de station acceptée près du feu", Game.queue_craft("clean_water", stations), Game.craft_block_reason("clean_water", stations))
 
+	# --- Son : surfaces, ambiance jour/nuit, boucles positionnées ---------------------------------
+	_check("Pas sur un plancher en bois", world.zone.footstep_surface(Vector3(1, 0, 1)) == "wood", world.zone.footstep_surface(Vector3(1, 0, 1)))
+	var waters: Array = world.zone.sound_anchors.get("water", [])
+	_check("Étang : ancrage sonore et pas dans l'eau", not waters.is_empty() and world.zone.surface_at(waters[0][0]) == "water", str(waters.size()))
+	var counts := {}
+	for v in world.zone.surface:
+		counts[Zone.SURFACES[v]] = int(counts.get(Zone.SURFACES[v], 0)) + 1
+	_check("Refuge : herbe et terre au sol", counts.get("grass", 0) > counts.get("dirt", 0) and counts.get("dirt", 0) > 0, str(counts))
+	var fire_loop := _structure_of_kind("", "campfire").get_node_or_null("Loop") as AudioStreamPlayer3D
+	_check("Feu de camp : crépitement en boucle", fire_loop != null and fire_loop.playing and fire_loop.bus == "Ambience", "")
+	var pond: Node = null
+	for c in world.zone.get_children():
+		if c is WaterSource:
+			pond = c
+	_check("Étang : clapotis en boucle", pond != null and pond.get_node_or_null("Loop") != null, "")
+	_check("Fonds de jour et de nuit du refuge", Audio._bed_want[0] == "amb_forest" and Audio._bed_want[1] == "amb_forest_night", str(Audio._bed_want))
+	var minutes_day := Game.world_minutes
+	Game.world_minutes += fposmod(23.0 - Game.hour(), 24.0) * 60.0
+	world.ambience._update_mix(true)
+	_check("La nuit, les grillons remplacent le fond de jour", Audio._bed_mix[1] > 0.95 and Audio._bed_mix[0] < 0.1, str(Audio._bed_mix))
+	var events := {}
+	for i in 40:
+		events[world.ambience.play_event()] = true
+	_check("Événements nocturnes (chouette, grenouilles...)", events.has("owl") and events.has("frog"), str(events.keys()))
+	Game.world_minutes = minutes_day
+	world.ambience._update_mix(true)
+	events.clear()
+	for i in 40:
+		events[world.ambience.play_event()] = true
+	_check("Événements de jour (oiseaux...)", events.has("bird") and not events.has("owl"), str(events.keys()))
+	Audio._npc_steps = 0
+	Audio._window_plays = 0
+	Audio._npc_window = 10.0
+	for i in 8:
+		Audio.footstep(player.global_position, "drag", -10.0, true)
+	_check("Pas des ennemis : nombre limité", Audio._npc_steps == Audio.NPC_STEP_BUDGET, "%d" % Audio._npc_steps)
+	# En plein combat (beaucoup d'effets lancés), les pas des ennemis cèdent la place.
+	Audio._npc_steps = 0
+	Audio._window_plays = Audio.NPC_STEP_BUSY
+	Audio.footstep(player.global_position, "drag", -10.0, true)
+	_check("Pas des ennemis couverts par le combat", Audio._npc_steps == 0, "%d" % Audio._npc_steps)
+	Audio._window_plays = 0
+	Audio._npc_window = 0.0
+	var town := ZoneBuilder.build("town")
+	var town_counts := {}
+	for v in town.surface:
+		town_counts[Zone.SURFACES[v]] = int(town_counts.get(Zone.SURFACES[v], 0)) + 1
+	_check("Ville : chaussée, planchers et herbe", town.surface_at(Vector3.ZERO) == "concrete" and town_counts.get("wood", 0) > 20 and town_counts.get("grass", 0) > 0, str(town_counts))
+	town.free()
+	_check("Conteneurs : bruit d'ouverture propre", LootContainer.OPEN_SOUNDS.size() == LootContainer.TITLES.size(), "")
+
 	# --- Sommeil ------------------------------------------------------------------------------------
 	Game.player.stats.energy = 30.0
 	var minutes0 := Game.world_minutes

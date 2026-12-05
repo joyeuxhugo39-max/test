@@ -762,7 +762,7 @@ func _struct_add(zone_id: String, d: Dictionary) -> void:
 		var s := Structure.from_state(d, z)
 		z.structures_root.add_child(s)
 		Effects.burst(z.effects_root, s.position + Vector3.UP * 0.4, "dust", 10)
-		Audio.play_3d("build_place", s.position, -2.0))
+		Audio.play_3d(Structure.place_sound(s.struct_id, s.tier), s.position, -2.0, 0.04))
 
 
 @rpc("any_peer", "call_remote", "reliable")

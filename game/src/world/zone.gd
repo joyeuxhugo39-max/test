@@ -23,6 +23,15 @@ var toxic := false
 ## Zone de construction autorisée (refuge) : Rect2 en mètres, ou Rect2() si aucune.
 var build_area := Rect2()
 
+## Nature du sol, pour le son des pas : un octet par case de 1 m (index dans SURFACES).
+const SURFACES: Array[String] = ["grass", "dirt", "gravel", "concrete", "wood", "metal", "water", "mud"]
+var surface := PackedByteArray()
+## Planchers construits (case -> niveau 0 bois, 1 pierre, 2 métal).
+var floor_tiles: Dictionary = {}
+## Points d'ancrage des sons d'ambiance : "building" -> [[centre, demi-taille]],
+## "water" -> [[centre, rayon]].
+var sound_anchors: Dictionary = {"building": [], "water": []}
+
 var props: Node3D
 var resources_root: Node3D
 var containers_root: Node3D
@@ -129,6 +138,35 @@ func is_walkable(p: Vector3) -> bool:
 	if not in_bounds(p, 0.5):
 		return false
 	return not astar.is_point_solid(world_to_cell(p))
+
+
+# --- Sol et sons de pas -----------------------------------------------------------
+
+func surface_at(p: Vector3) -> String:
+	if surface.is_empty():
+		return "dirt"
+	var c := world_to_cell(p)
+	return SURFACES[surface[c.y * size + c.x]]
+
+
+## Surface sous un personnage : plancher construit s'il y en a un, sinon le sol.
+func footstep_surface(p: Vector3) -> String:
+	if not floor_tiles.is_empty():
+		var t: Variant = floor_tiles.get(world_to_cell(p))
+		if t != null:
+			return ["wood", "concrete", "metal"][clampi(int(t), 0, 2)]
+	return surface_at(p)
+
+
+## Enregistre (niveau >= 0) ou retire (-1) un plancher de 2 × 2 m centré en p.
+func set_floor(p: Vector3, floor_tier: int) -> void:
+	for ox in [-0.5, 0.5]:
+		for oz in [-0.5, 0.5]:
+			var c := world_to_cell(p + Vector3(ox, 0.0, oz))
+			if floor_tier < 0:
+				floor_tiles.erase(c)
+			else:
+				floor_tiles[c] = floor_tier
 
 
 ## Chemin (liste de points du monde) entre deux positions.

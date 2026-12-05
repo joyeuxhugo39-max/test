@@ -105,11 +105,12 @@ func _ready() -> void:
 	model.action_finished.connect(_on_action_finished)
 	model.footstep.connect(func() -> void:
 		if state != State.DODGE:
-			Audio.play_3d("step", global_position, -14.0 if model.sneaking else (-6.0 if model.sprinting else -9.0), 0.15))
+			Audio.footstep(global_position, ground_surface(), -14.0 if model.sneaking else (-6.0 if model.sprinting else -9.0)))
 	var listener := AudioListener3D.new()
 	listener.position = Vector3(0, 1.6, 0)
 	add_child(listener)
 	listener.make_current()
+	Audio.listener = listener
 	flashlight = SpotLight3D.new()
 	flashlight.light_color = Color("fff1c8")
 	flashlight.light_energy = 2.6
@@ -387,6 +388,8 @@ func _start_timed(target: Interactable, action: Dictionary) -> void:
 	model.play_action(_timed_anim, 0.9)
 	if action.has("noise"):
 		emit_noise(float(action["noise"]))
+	if action.has("open_sound"):
+		Audio.play_3d(str(action["open_sound"]), target.interaction_point(), -5.0, 0.05)
 	if action.has("sound"):
 		Audio.play_3d(str(action["sound"]), global_position, -4.0)
 
@@ -762,14 +765,36 @@ func _shoot() -> void:
 		Effects.tracer(zone.effects_root if zone else get_parent(), muzzle, end)
 		ends.append(end)
 	Effects.muzzle_flash(zone.effects_root if zone else get_parent(), muzzle)
-	Audio.play_3d("gunshot_" + str(weapon.get("anim", "pistol")), muzzle, 2.0, 0.05)
-	Net.sync.fx_shot(muzzle, ends, "gunshot_" + str(weapon.get("anim", "pistol")))
+	var shot_sound := str(weapon.get("sound", "gunshot_" + str(weapon.get("anim", "pistol"))))
+	Audio.play_3d(shot_sound, muzzle, 2.0, 0.05)
+	Net.sync.fx_shot(muzzle, ends, shot_sound)
+	_weapon_mechanics(weapon)
 	emit_noise(float(weapon.get("noise", 30)))
 	Events.camera_shake.emit(0.22 if pellets == 1 else 0.4)
 	wear_item(held, 1.0)
 	data.inventory.changed.emit()
 	if hit_any:
 		Audio.play("hitmarker", -10.0, 0.05, "UI")
+
+
+## Après le tir : pompe ou culasse actionnée, puis douille qui rebondit au sol
+## (étouffée sur l'herbe, la terre ou l'eau).
+func _weapon_mechanics(weapon: Dictionary) -> void:
+	var cycle := str(weapon.get("cycle_sound", ""))
+	var shell := str(weapon.get("shell", ""))
+	var pos := global_position
+	var delay := 0.0
+	if cycle != "":
+		delay = 0.32
+		get_tree().create_timer(delay).timeout.connect(Audio.play_3d.bind(cycle, pos + Vector3.UP, -5.0, 0.03))
+	if shell != "":
+		var soft := ground_surface() in ["grass", "dirt", "mud", "water"]
+		get_tree().create_timer(delay + 0.36).timeout.connect(Audio.play_3d.bind(shell, pos, -17.0 if soft else -11.0, 0.08))
+
+
+## Surface sous les pieds (son des pas, des douilles).
+func ground_surface() -> String:
+	return zone.footstep_surface(global_position) if zone else "dirt"
 
 
 func _find_enemy(collider: Object) -> Node:
@@ -798,7 +823,7 @@ func start_reload() -> void:
 	_reload_t = 0.0
 	_reload_dur = float(weapon.get("reload", 1.5))
 	model.play_action("reload", _reload_dur)
-	Audio.play_3d("reload", global_position, -4.0)
+	Audio.play_3d(str(weapon.get("reload_sound", "reload")), global_position, -4.0, 0.03)
 
 
 func _complete_reload() -> void:

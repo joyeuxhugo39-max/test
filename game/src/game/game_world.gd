@@ -13,6 +13,7 @@ var zone: Zone
 var player: Player
 var camera_rig: CameraRig
 var day_night: DayNight
+var ambience: AmbienceDirector
 var screen_fx: ColorRect
 var ui: GameUI
 var build_controller: BuildController
@@ -31,6 +32,9 @@ func _ready() -> void:
 	day_night = DayNight.new()
 	day_night.name = "DayNight"
 	add_child(day_night)
+	ambience = AmbienceDirector.new()
+	ambience.name = "Ambience"
+	add_child(ambience)
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
@@ -65,6 +69,7 @@ func _ready() -> void:
 	# Partie quittée sur l'écran de mort : on applique la réapparition avant de charger.
 	if Game.player.stats.health <= 0.0:
 		Game.respawn_player()
+	Audio.preload_all()
 	load_zone(Game.current_zone, Game.player_position)
 	_set_fade(1.0)
 	_fade_in_after_warmup()
@@ -116,7 +121,7 @@ func load_zone(zone_id: String, at: Variant = null) -> void:
 	camera_rig.snap_to_target()
 	day_night.zone_fog_tint = Color(0.82, 1.0, 0.62) if zone.toxic else Color(1, 1, 1)
 	day_night.zone_fog_density = 0.012 if zone.toxic else 0.0
-	Audio.play_ambience(str(zone.def.get("ambience", "amb_forest")))
+	ambience.setup(zone, player)
 	if not Net.is_guest():
 		_spawn_enemies()
 	Game.player_position = player.global_position

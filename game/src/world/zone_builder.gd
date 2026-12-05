@@ -82,6 +82,7 @@ func _build(z: Zone) -> void:
 	_restore_bags()
 	_restore_structures()
 	_dress_props()
+	_build_surface()
 
 
 func _key(prefix: String) -> String:
@@ -871,6 +872,56 @@ func _build_border() -> void:
 			2: body.position = Vector3(0, 3, half + 1.0)
 			3: body.position = Vector3(-half - 1.0, 3, 0)
 		zone.add_child(body)
+
+
+## Carte des surfaces pour les pas (lue dans la texture de sol) et ancrages des sons
+## d'ambiance (bâtiments, plans d'eau).
+func _build_surface() -> void:
+	var n := zone.size
+	var surf := PackedByteArray()
+	surf.resize(n * n)
+	var kind := str(def.get("biome", "forest"))
+	var base := 1 if kind in ["quarry", "toxic"] else 0
+	var special := 7 if kind == "toxic" else 1
+	var data := splat.get_data()
+	for y in n:
+		var row := (mini(y * SPLAT_PER_M + 1, res - 1) * res) * 4
+		for x in n:
+			var i := row + mini(x * SPLAT_PER_M + 1, res - 1) * 4
+			var s := base
+			if data[i + 1] > 127:
+				s = 3   # route
+			elif data[i + 2] > 115:
+				s = 2   # gravier
+			elif data[i + 3] > 127:
+				s = special
+			elif data[i] > 115:
+				s = 1   # terre
+			surf[y * n + x] = s
+	var anchors := {"building": [], "water": []}
+	for b in _buildings:
+		var c: Vector3 = b["center"]
+		var hw: float = b["hw"]
+		var hd: float = b["hd"]
+		var floor_s := 3 if str(b["model"]) == "metal_wall" else 4
+		for cz in range(int(floor(c.z - hd + half)), int(ceil(c.z + hd + half))):
+			for cx in range(int(floor(c.x - hw + half)), int(ceil(c.x + hw + half))):
+				if cx >= 0 and cz >= 0 and cx < n and cz < n:
+					surf[cz * n + cx] = floor_s
+		anchors["building"].append([c, Vector2(hw, hd)])
+	for w in _water:
+		var c: Vector3 = w[0]
+		var r: float = w[1]
+		var wet := 7 if zone.toxic else 6
+		var ri := int(ceil(r))
+		var cc := zone.world_to_cell(c)
+		for cz in range(cc.y - ri, cc.y + ri + 1):
+			for cx in range(cc.x - ri, cc.x + ri + 1):
+				if cx >= 0 and cz >= 0 and cx < n and cz < n and Vector2(cx - cc.x, cz - cc.y).length() <= r:
+					surf[cz * n + cx] = wet
+		anchors["water"].append([c, r])
+	zone.surface = surf
+	zone.sound_anchors = anchors
 
 
 func _build_ground() -> void:

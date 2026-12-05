@@ -135,6 +135,25 @@ qui est porté ou tenu en main ; un clic le sélectionne pour l'utiliser, le div
   (avec leur touche). Ils s'ouvrent et se ferment en fondu. L'équipement est disposé autour d'une
   silhouette. Les onglets de fabrication indiquent combien de recettes sont réalisables.
 
+### Son
+
+- **Ambiance** : chaque zone a un fond de jour et un fond de nuit qui se mêlent selon l'heure (le
+  vent et les oiseaux de la forêt laissent place aux grillons). Autour du joueur, des sons placés
+  en 3D : oiseaux, pic-vert, corbeaux, branche qui casse, chouette et grenouilles la nuit, bois et
+  tôle qui travaillent dans les ruines, gravats, verre, volets qui battent, rafales, éboulis dans la
+  carrière, radio grésillante au bunker, râles d'infectés au loin. Le feu crépite, l'étang clapote,
+  les mares toxiques bouillonnent.
+- **Pas selon le sol** : herbe, terre, gravier, chaussée, plancher (bois, pierre, métal), eau peu
+  profonde, boue. Les loups trottinent, le colosse fait trembler le sol, les infectés traînent les
+  pieds. Les pillards au repos toussent ou reniflent : on les entend avant de les voir.
+- **Armes et objets** : détonation propre à chaque arme à feu, pompe du fusil, culasse de la
+  carabine, douilles qui rebondissent (étouffées dans l'herbe), rechargement propre à chaque arme.
+  Chaque type de caisse s'ouvre avec son bruit (couvercle cloué, loquets militaires, casier
+  métallique, réfrigérateur, coffre de voiture…). On cloue le bois, on pose la pierre, on rive la
+  tôle ; amélioration et démontage ont leur propre bruit.
+- **Volume** réglable séparément pour la musique, les effets et l'ambiance (*Paramètres > Audio*).
+  Une musique discrète accompagne les menus.
+
 ## Le jeu
 
 ### La boucle de survie
@@ -298,9 +317,9 @@ Le script lance successivement :
 | Série | Ce qui est vérifié |
 |---|---|
 | Analyse des scripts | Tous les scripts se compilent sans erreur. |
-| Chargement des données | Les 8 fichiers JSON se chargent et les références entre eux (objets, tables de butin, ennemis, ressources) sont valides. |
+| Chargement des données | Les 8 fichiers JSON se chargent et les références entre eux (objets, tables de butin, ennemis, ressources) sont valides. Chaque son cité par les données ou le code existe. |
 | Parcours menu/sauvegarde (9) | Nouvelle partie, pause, sauvegarde en quittant, « Continuer », position restaurée. |
-| Boucle de jeu (45) | Déplacements, récolte, inventaire, poids, fabrication, construction et amélioration, coffres, jauges et effets, sommeil, voyage entre zones, niveaux et compétences, sauvegarde et rechargement. |
+| Boucle de jeu (58) | Déplacements, récolte, inventaire, poids, fabrication, construction et amélioration, coffres, jauges et effets, son (surfaces des pas, fonds jour/nuit, événements d'ambiance, feu et étang), sommeil, voyage entre zones, niveaux et compétences, sauvegarde et rechargement. |
 | Combat et ennemis (22) | Détection, poursuite, attaques, mêlée et tir, meute de loups, explosion, pillard armé, démolition de murs, horde qui attaque à tour de rôle, coup final qui renverse, esquive parfaite, mort, réapparition et sac de mort. |
 
 Les tests pilotent le personnage comme un joueur : ils simulent les touches, déplacent la souris et
@@ -309,6 +328,14 @@ jamais aux parties du joueur. Sous Linux sans écran, ils passent par `xvfb-run`
 des captures d'écran, passez un dossier en argument : `tools/run_tests.sh /tmp/captures`. Le menu
 principal et chaque écran de l'interface en jeu (HUD, inventaire avec coffre, fabrication,
 construction, carte, personnage, pause, sommeil, mort) sont alors capturés eux aussi.
+
+Le parcours sonore enregistre ce que le joueur entend (étang et oiseaux, pas sur l'herbe, le bois
+et le métal, tombée de la nuit, rue de la ville, horde qui approche, deux tirs au fusil à pompe et
+rechargement) dans `sound_tour.wav`, avec l'horodatage des étapes dans `sound_tour.txt` :
+
+```bash
+cd game && xvfb-run godot --path . res://tests/sound_tour.tscn -- /tmp/son
+```
 
 ### Multijoueur
 
@@ -339,8 +366,8 @@ Tout est original et produit par le code du dépôt :
 - **Modèles 3D** (personnages, ennemis, décors, bâtiments, mobilier) : générés au lancement par
   `src/render/model_factory.gd`. Animations procédurales.
 - **Icônes** (74 SVG) : `python3 tools/gen_icons.py`
-- **Sons** (95 effets, voix, ambiances et musiques) : synthétisés par `python3 tools/gen_sounds.py`
-  (nécessite numpy).
+- **Sons** (269 fichiers : effets, pas, voix, ambiances, boucles et musique) : synthétisés par
+  `python3 tools/gen_sounds.py` (nécessite numpy), sans aucun échantillon enregistré.
 - **Polices** sous licence libre, avec leurs licences dans `assets/fonts/` : Barlow Condensed et
   Black Ops One (SIL Open Font License), Special Elite (Apache 2.0).
 
