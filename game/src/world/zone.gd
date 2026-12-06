@@ -31,6 +31,8 @@ var floor_tiles: Dictionary = {}
 ## Points d'ancrage des sons d'ambiance : "building" -> [[centre, demi-taille]],
 ## "water" -> [[centre, rayon]].
 var sound_anchors: Dictionary = {"building": [], "water": []}
+## Lieux à découvrir (PoiBuilder) : [{key, kind, name, pos, radius, xp}].
+var pois: Array = []
 
 var props: Node3D
 var resources_root: Node3D

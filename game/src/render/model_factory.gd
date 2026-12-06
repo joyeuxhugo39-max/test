@@ -90,6 +90,15 @@ static func get_model(model: String, variant: int = 0) -> Dictionary:
 		"dumpster": _dumpster(result, seed_value, variant)
 		"trash": _trash(result, seed_value)
 		"planks": _planks(result, seed_value)
+		"ore_rich": _rich_ore(result, seed_value)
+		"herbs": _herbs(result, seed_value, variant == 0)
+		"stash": _stash(result, seed_value, variant == 1)
+		"suitcase": _suitcase(result, seed_value, variant == 1)
+		"airdrop": _airdrop(result, seed_value, variant == 1)
+		"parachute": _parachute(result, seed_value, variant == 1)
+		"heli_wreck": _heli_wreck(result, seed_value)
+		"campfire_cold": _campfire_cold(result, seed_value)
+		"car_burnt": _car_burnt(result, seed_value)
 		_:
 			if model.begins_with("held_"):
 				_held(result, seed_value, model.substr(5))
@@ -1138,3 +1147,265 @@ static func _held(r: Dictionary, s: int, item: String) -> void:
 			b.box(Vector3(0, 0, -0.1), Vector3(0.08, 0.08, 0.2), Color("6a6a6a"))
 	_add(r, b, Materials.prop(false, 0.0, 0.5 if metal > 0.0 else 0.85, metal))
 	r["height"] = 0.2
+
+
+# --- Lieux à découvrir et événements (phase 8) -------------------------------------
+
+## Filon riche : rocher veiné de minerai brillant, plus gros que le filon ordinaire.
+static func _rich_ore(r: Dictionary, s: int) -> void:
+	_rock(r, s, true)
+	var b := MeshBuilder.new(s + 11)
+	var rng := b.rng
+	for i in 7:
+		var a := rng.randf() * TAU
+		var y := rng.randf_range(0.25, 0.7)
+		var p := Vector3(cos(a) * 0.62, y, sin(a) * 0.55)
+		b.cylinder(p, 0.09, 0.0, rng.randf_range(0.22, 0.38), 5, Color("a9b3bf") if i % 2 else Color("c58a3e"), true,
+				Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)))
+	_add(r, b, Materials.prop(false, 0.0, 0.3, 0.7))
+	r["height"] = 1.2
+
+
+## Herbes médicinales : feuilles larges de consoude et ombelles blanches d'achillée.
+static func _herbs(r: Dictionary, s: int, full: bool) -> void:
+	var b := MeshBuilder.new(s)
+	var rng := b.rng
+	var leaf := Color("3d6a32")
+	for i in (7 if full else 3):
+		var a := TAU * i / 7.0 + rng.randf_range(-0.3, 0.3)
+		var ln := rng.randf_range(0.28, 0.42) * (1.0 if full else 0.6)
+		var tip := Vector3(cos(a) * ln, rng.randf_range(0.12, 0.22), sin(a) * ln)
+		var side := Vector3(-sin(a), 0, cos(a)) * 0.08
+		b.quad(Vector3.ZERO + Vector3(0, 0.04, 0), tip * 0.5 + side + Vector3(0, 0.05, 0), tip, tip * 0.5 - side + Vector3(0, 0.05, 0), leaf.lightened(rng.randf_range(0, 0.1)))
+		b.quad(Vector3(0, 0.04, 0), tip * 0.5 - side + Vector3(0, 0.05, 0), tip, tip * 0.5 + side + Vector3(0, 0.05, 0), leaf.darkened(0.15))
+	_add(r, b, Materials.prop(false, 0.8), false)
+	if full:
+		var f := MeshBuilder.new(s + 5)
+		for i in 4:
+			var p := Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
+			var h := rng.randf_range(0.35, 0.55)
+			f.limb(p, p + Vector3(0, h, 0), 0.012, 0.01, 3, Color("4f6a34"))
+			var col := Color("e8e4d0") if i % 3 else Color("b49ad0")
+			f.blob(p + Vector3(0, h + 0.02, 0), Vector3(0.07, 0.03, 0.07), col, 0, 0.3)
+		_add(r, f, Materials.prop(false, 1.2), false)
+	r["height"] = 0.6
+
+
+## Cache secrète : trappe en planches au ras du sol, à moitié couverte de feuilles mortes.
+## Ouverte : le panneau relevé laisse voir le trou.
+static func _stash(r: Dictionary, s: int, opened: bool) -> void:
+	var b := MeshBuilder.new(s)
+	var rng := b.rng
+	b.layer = MeshBuilder.WOOD
+	var W := 1.1
+	var D := 0.9
+	# Cadre
+	for z in [-1, 1]:
+		b.box(Vector3(0, 0.03, z * D * 0.5), Vector3(W + 0.12, 0.07, 0.1), PLANK_DARK)
+	for x in [-1, 1]:
+		b.box(Vector3(x * W * 0.5, 0.03, 0), Vector3(0.1, 0.07, D), PLANK_DARK)
+	if opened:
+		b.layer = MeshBuilder.PLAIN
+		b.box(Vector3(0, 0.02, 0), Vector3(W - 0.08, 0.02, D - 0.08), Color("0e0b08"))
+		b.layer = MeshBuilder.WOOD
+		# Panneau relevé contre la charnière (côté -Z).
+		for i in 4:
+			var x := -W * 0.5 + 0.14 + i * 0.27
+			b.box(Vector3(x, D * 0.48, -D * 0.5 - 0.04), Vector3(0.25, D * 0.95, 0.05), PLANK.darkened(0.05 * (i % 2)), Vector3(-0.12, 0, 0))
+	else:
+		for i in 4:
+			var x := -W * 0.5 + 0.14 + i * 0.27
+			b.box(Vector3(x, 0.05, 0), Vector3(0.25, 0.04, D - 0.06), PLANK.darkened(0.05 * (i % 2)))
+		b.layer = MeshBuilder.PAINTED
+		b.cylinder(Vector3(0.3, 0.07, 0.15), 0.06, 0.06, 0.02, 8, METAL_DARK)
+	# Feuilles mortes et branches qui la camouflent.
+	b.layer = MeshBuilder.FOLIAGE
+	var leaves := [Color("6a4a26"), Color("7a5a2a"), Color("5a4a2a"), Color("8a6232")]
+	for i in (10 if not opened else 5):
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(0.2, 0.75) if not opened else rng.randf_range(0.6, 0.85)
+		b.blob(Vector3(cos(a) * d, 0.04, sin(a) * d), Vector3(0.18, 0.03, 0.14) * rng.randf_range(0.7, 1.3), leaves[i % 4], 0, 0.3)
+	b.layer = MeshBuilder.BARK
+	for i in 2:
+		var a := rng.randf() * TAU
+		b.limb(Vector3(cos(a) * 0.7, 0.04, sin(a) * 0.5), Vector3(-cos(a) * 0.5, 0.05, -sin(a) * 0.4), 0.03, 0.02, 4, BARK)
+	_add(r, b, Materials.prop())
+	r["height"] = 0.5
+
+
+## Valise rigide couchée ; ouverte : couvercle rabattu, vêtements dedans.
+static func _suitcase(r: Dictionary, s: int, opened: bool) -> void:
+	var b := MeshBuilder.new(s)
+	var col: Color = [Color("5a3a28"), Color("2e3a4a"), Color("6a2a2a")][absi(s) % 3]
+	b.layer = MeshBuilder.FABRIC
+	b.box(Vector3(0, 0.1, 0), Vector3(0.75, 0.18, 0.5), col)
+	b.layer = MeshBuilder.PAINTED
+	for x in [-0.2, 0.2]:
+		b.box(Vector3(x, 0.17, -0.255), Vector3(0.06, 0.04, 0.02), Color("b8a070"))
+	if opened:
+		b.layer = MeshBuilder.FABRIC
+		b.box(Vector3(0, 0.1, 0.5), Vector3(0.75, 0.18, 0.5), col.darkened(0.08), Vector3(0.25, 0, 0))
+		b.box(Vector3(0, 0.15, 0), Vector3(0.66, 0.06, 0.42), Color("1a1612"))
+		b.blob(Vector3(-0.15, 0.2, 0.0), Vector3(0.2, 0.06, 0.15), Color("8a8a7a"), 0, 0.3)
+		b.blob(Vector3(0.18, 0.2, 0.05), Vector3(0.16, 0.05, 0.14), Color("4a5a6a"), 0, 0.3)
+	else:
+		b.layer = MeshBuilder.PLAIN
+		b.limb(Vector3(-0.12, 0.2, -0.27), Vector3(0.12, 0.2, -0.27), 0.02, 0.02, 4, Color("1a1612"))
+	_add(r, b, Materials.prop())
+	r["height"] = 0.4
+
+
+## Caisse de ravitaillement largué : contreplaqué peint, sangles, marquages.
+static func _airdrop(r: Dictionary, s: int, opened: bool) -> void:
+	var b := MeshBuilder.new(s)
+	var col := Color("4f5a36")
+	var size := Vector3(1.3, 1.0, 1.3)
+	b.layer = MeshBuilder.PAINTED
+	b.box(Vector3(0, size.y * 0.47, 0), Vector3(size.x, size.y * 0.94, size.z), col)
+	for x in [-1, 1]:
+		for z in [-1, 1]:
+			b.box(Vector3(x * size.x * 0.48, size.y * 0.47, z * size.z * 0.48), Vector3(0.09, size.y * 0.96, 0.09), col.darkened(0.25))
+	b.box(Vector3(0, 0.55, -size.z * 0.505), Vector3(0.5, 0.18, 0.01), Color("d8d0b0"))
+	b.box(Vector3(0, 0.55, size.z * 0.505), Vector3(0.5, 0.18, 0.01), Color("d8d0b0"))
+	b.layer = MeshBuilder.FABRIC
+	for z in [-0.3, 0.3]:
+		b.box(Vector3(0, size.y * 0.5, z), Vector3(size.x + 0.04, size.y + 0.03, 0.08), Color("c2862a"))
+	if opened:
+		b.layer = MeshBuilder.PLAIN
+		b.box(Vector3(0, size.y * 0.94, 0), Vector3(size.x * 0.92, 0.02, size.z * 0.92), Color("141410"))
+		b.layer = MeshBuilder.PAINTED
+		b.box(Vector3(0, 0.08, size.z * 0.5 + 0.55), Vector3(size.x, 0.06, size.z * 0.9), col.lightened(0.04), Vector3(0, 0.3, 0))
+	else:
+		b.box(Vector3(0, size.y * 0.97, 0), Vector3(size.x * 1.02, 0.06, size.z * 1.02), col.lightened(0.05))
+	_add(r, b, Materials.prop(false, 0.0, 0.7, 0.1))
+	_box_shape(r, size)
+	r["height"] = 1.2
+
+
+## Parachute : coupole rayée et suspentes (variante 1 : affalé au sol).
+static func _parachute(r: Dictionary, s: int, fallen: bool) -> void:
+	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.FABRIC
+	var cols := [Color("d06a22"), Color("e0dccc")]
+	if fallen:
+		var rng := b.rng
+		for i in 7:
+			var a := rng.randf_range(-0.5, 0.5)
+			b.blob(Vector3(1.2 + i * 0.35, 0.08, sin(i * 1.7) * 0.5 + a), Vector3(0.5, 0.1, 0.6), cols[i % 2], 1, 0.35, -0.5)
+		for i in 4:
+			b.limb(Vector3(0.2, 0.05, (i - 1.5) * 0.15), Vector3(1.2, 0.08, (i - 1.5) * 0.4), 0.01, 0.01, 3, Color("d8d0b0"))
+		_add(r, b, Materials.prop())
+		r["height"] = 0.3
+		return
+	var seg := 12
+	var R := 2.6
+	var H := 1.5
+	var top := 4.5
+	for i in seg:
+		var a0 := TAU * i / seg
+		var a1 := TAU * (i + 1) / seg
+		var c: Color = cols[i % 2]
+		var p0 := Vector3(cos(a0) * R, top, sin(a0) * R)
+		var p1 := Vector3(cos(a1) * R, top, sin(a1) * R)
+		var m0 := Vector3(cos(a0) * R * 0.7, top + H * 0.75, sin(a0) * R * 0.7)
+		var m1 := Vector3(cos(a1) * R * 0.7, top + H * 0.75, sin(a1) * R * 0.7)
+		var apex := Vector3(0, top + H, 0)
+		b.quad(p0, m0, m1, p1, c)
+		b.quad(p1, m1, m0, p0, c.darkened(0.25))
+		b.tri(m0, apex, m1, c.lightened(0.05))
+		b.tri(m1, apex, m0, c.darkened(0.25))
+		if i % 2 == 0:
+			b.limb(p0, Vector3(0, 1.1, 0), 0.012, 0.012, 3, Color("d8d0b0"))
+	_add(r, b, Materials.prop())
+	r["height"] = top + H
+
+
+## Feu de camp éteint (camp abandonné) : cercle de pierres, bois calciné, cendres.
+static func _campfire_cold(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.ROCK
+	for i in 9:
+		var a := TAU * i / 9.0
+		b.blob(Vector3(cos(a) * 0.55, 0.08, sin(a) * 0.55), Vector3(0.17, 0.12, 0.15), ROCK[i % 3].darkened(0.1), 0, 0.25, -0.4)
+	b.layer = MeshBuilder.PLAIN
+	b.blob(Vector3(0, 0.03, 0), Vector3(0.42, 0.05, 0.42), Color("2c2a28"), 1, 0.3)
+	b.layer = MeshBuilder.BARK
+	for i in 3:
+		var a := TAU * i / 3.0 + 0.7
+		b.limb(Vector3(cos(a) * 0.4, 0.05, sin(a) * 0.4), Vector3(cos(a) * -0.1, 0.12, sin(a) * -0.1), 0.05, 0.035, 5, Color("1e1a16"))
+	_add(r, b, Materials.prop())
+	r["height"] = 0.4
+
+
+## Voiture calcinée : carrosserie noircie et rouillée, sans vitres ni pneus.
+static func _car_burnt(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	var rng := b.rng
+	var shell := Color("2c2824")
+	b.layer = MeshBuilder.RUST
+	b.box(Vector3(0, 0.5, 0), Vector3(1.8, 0.55, 4.2), shell.lerp(RUST, 0.35))
+	b.tapered_box(Vector3(0, 0.78, 0.25), Vector2(1.7, 2.2), Vector2(1.45, 1.6), 0.6, shell)
+	b.layer = MeshBuilder.PLAIN
+	b.tapered_box(Vector3(0, 0.8, 0.25), Vector2(1.72, 2.0), Vector2(1.47, 1.4), 0.5, Color("0c0b0a"))
+	for p in [Vector3(-0.8, 0.22, -1.3), Vector3(0.8, 0.22, -1.3), Vector3(-0.8, 0.22, 1.35), Vector3(0.8, 0.22, 1.35)]:
+		b.cylinder(p, 0.24, 0.24, 0.12, 7, METAL_DARK, true, Vector3(0, 0, PI / 2))
+	b.layer = MeshBuilder.RUST
+	for i in 8:
+		b.box(Vector3(rng.randf_range(-0.85, 0.85), rng.randf_range(0.35, 0.85), rng.randf_range(-2.0, 2.0)), Vector3(0.4, 0.25, 0.5) * rng.randf_range(0.6, 1.3), RUST.darkened(rng.randf_range(0, 0.3)))
+	_add(r, b, Materials.prop(false, 0.0, 0.8, 0.2))
+	_box_shape(r, Vector3(1.8, 1.2, 4.2))
+	r["height"] = 1.4
+
+
+## Hélicoptère militaire écrasé : fuselage couché, queue brisée, pales tordues au sol,
+## patins arrachés, verrière noircie. L'avant regarde vers -Z.
+static func _heli_wreck(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	var rng := b.rng
+	b.color_jitter = 0.03
+	var olive := Color("4a5034")
+	var dark := Color("23251d")
+	b.layer = MeshBuilder.PAINTED
+	# Fuselage arrondi, couché sur le flanc droit, nez enfoncé dans le sol.
+	b.blob(Vector3(0, 1.15, 0.1), Vector3(1.15, 1.0, 2.2), olive, 1, 0.06, -0.8)
+	b.blob(Vector3(0.05, 0.85, -1.85), Vector3(0.95, 0.75, 1.05), olive.lightened(0.03), 1, 0.08, -0.6)
+	# Capot moteur et tuyères.
+	b.box(Vector3(0, 2.05, 0.5), Vector3(1.0, 0.45, 1.7), olive.darkened(0.1), Vector3(0, 0, 0.12))
+	for x in [-0.32, 0.32]:
+		b.cylinder(Vector3(x, 2.05, 1.3), 0.18, 0.2, 0.5, 8, dark, true, Vector3(PI / 2, 0, 0))
+	# Verrière éclatée.
+	b.layer = MeshBuilder.PLAIN
+	b.blob(Vector3(0.05, 1.25, -2.05), Vector3(0.82, 0.55, 0.72), Color("12171a"), 1, 0.05)
+	# Porte latérale ouverte (trou sombre) et cocarde.
+	b.box(Vector3(1.12, 1.0, 0.2), Vector3(0.06, 1.1, 1.3), Color("0b0c09"))
+	b.layer = MeshBuilder.PAINTED
+	b.cylinder(Vector3(-1.13, 1.3, 0.8), 0.2, 0.2, 0.02, 10, Color("d8d0b0"), true, Vector3(0, 0, PI / 2))
+	# Poutre de queue, cassée en deux morceaux.
+	b.limb(Vector3(0, 1.35, 1.9), Vector3(0.25, 1.2, 4.5), 0.42, 0.28, 8, olive.darkened(0.05))
+	b.limb(Vector3(0.9, 0.32, 5.3), Vector3(2.0, 0.28, 7.6), 0.27, 0.2, 8, olive.darkened(0.1))
+	b.box(Vector3(2.15, 0.25, 7.7), Vector3(0.1, 1.2, 0.9), olive.darkened(0.1), Vector3(0, 0.4, 0.4))
+	# Rotor : moyeu, une pale encore fixée, deux au sol.
+	b.layer = MeshBuilder.PLAIN
+	b.cylinder(Vector3(0, 2.3, 0.4), 0.18, 0.15, 0.35, 8, dark)
+	b.box(Vector3(1.55, 2.55, 0.7), Vector3(3.2, 0.06, 0.32), dark, Vector3(0, 0.3, -0.22))
+	b.box(Vector3(-3.4, 0.05, -0.6), Vector3(4.0, 0.06, 0.32), dark, Vector3(0, 0.8, 0.04))
+	b.box(Vector3(2.6, 0.05, -3.0), Vector3(3.2, 0.06, 0.32), dark, Vector3(0, -0.5, -0.05))
+	# Patins, l'un arraché.
+	b.layer = MeshBuilder.PAINTED
+	for x in [-0.6, 0.6]:
+		b.limb(Vector3(x * 1.4, 0.35, -0.6), Vector3(x * 1.6, 0.08, -0.6), 0.04, 0.04, 4, METAL_DARK)
+	b.limb(Vector3(-0.95, 0.09, -1.6), Vector3(-1.05, 0.09, 1.8), 0.06, 0.06, 6, METAL_DARK)
+	b.limb(Vector3(2.2, 0.06, 1.0), Vector3(3.4, 0.06, 3.4), 0.06, 0.06, 6, METAL_DARK)
+	# Brûlures et tôles arrachées.
+	b.layer = MeshBuilder.RUST
+	for i in 7:
+		var a := rng.randf() * TAU
+		b.blob(Vector3(cos(a) * 1.05, rng.randf_range(0.7, 1.7), sin(a) * 1.6 + 0.2), Vector3(0.35, 0.28, 0.4) * rng.randf_range(0.7, 1.2), Color("1c1a16").lerp(RUST, rng.randf_range(0.1, 0.5)), 0, 0.2)
+	for i in 6:
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(2.5, 4.5)
+		b.box(Vector3(cos(a) * d, 0.04, sin(a) * d + 0.5), Vector3(0.6, 0.04, 0.4) * rng.randf_range(0.6, 1.4), olive.darkened(0.2), Vector3(0, rng.randf() * TAU, rng.randf_range(-0.2, 0.2)))
+	_add(r, b, Materials.prop(false, 0.0, 0.7, 0.2))
+	_box_shape(r, Vector3(2.4, 2.2, 4.4), Vector3(0, 1.1, 0.0))
+	r["height"] = 2.8
+

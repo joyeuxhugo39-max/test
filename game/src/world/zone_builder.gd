@@ -76,11 +76,15 @@ func _build(z: Zone) -> void:
 	_scatter_decor()
 	_build_border()
 	_dress_ground()
+	var poi := PoiBuilder.new(self)
+	poi.build()
 	_build_ground()
 	_build_grass()
 	_plan_enemies()
+	(zone.get_meta("enemy_spawns") as Array).append_array(poi.guards)
 	_restore_bags()
 	_restore_structures()
+	_restore_drops()
 	_dress_props()
 	_build_surface()
 
@@ -1044,6 +1048,13 @@ func _restore_bags() -> void:
 		var p: Array = bag.get("pos", [0, 0, 0])
 		lb.position = Vector3(float(p[0]), 0.0, float(p[2]))
 		zone.bags_root.add_child(lb)
+
+
+## Caisses de ravitaillement larguées pendant une visite précédente.
+func _restore_drops() -> void:
+	for d in zone.state.get("drops", []):
+		var p: Array = d.get("pos", [0, 0, 0])
+		EventDirector.place_drop(zone, str(d.get("key", "")), Vector3(float(p[0]), 0.0, float(p[2])), false, Game.world_minutes - float(d.get("t", 0.0)))
 
 
 func _restore_structures() -> void:

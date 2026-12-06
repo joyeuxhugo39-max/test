@@ -136,6 +136,16 @@ static func _effect_samples(root: Node3D, center: Vector3) -> void:
 	var fire := Effects.make_fire()
 	root.add_child(fire)
 	fire.global_position = center
+	var smoke := Effects.make_smoke()
+	root.add_child(smoke)
+	smoke.global_position = center
+	var grid := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(2, 2)
+	grid.mesh = plane
+	grid.material_override = Materials.build_grid()
+	root.add_child(grid)
+	grid.global_position = center + Vector3(0, 0.05, 0)
 	for valid in [true, false]:
 		var ghost := MeshInstance3D.new()
 		ghost.mesh = BoxMesh.new()

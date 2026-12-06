@@ -7,6 +7,7 @@ extends CanvasLayer
 
 var hud: Hud
 var coop_hud: CoopHud
+var markers: WorldMarkers
 var screens: Dictionary = {}
 var current: UIScreen = null
 var _root: Control
@@ -32,6 +33,9 @@ func _ready() -> void:
 	# Un CanvasLayer interrompt la propagation du thème de la fenêtre : on le réapplique.
 	_root.theme = UITheme.theme
 	add_child(_root)
+	markers = WorldMarkers.new()
+	markers.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_root.add_child(markers)
 	hud = Hud.new()
 	hud.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_root.add_child(hud)

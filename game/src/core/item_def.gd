@@ -34,6 +34,11 @@ const CATEGORY_COLORS := {
 	"misc": Color("7a7a70"),
 }
 
+## Rareté, déduite de la valeur de l'objet (ou forcée par « rarity » dans items.json).
+const RARITY_NAMES := ["Commun", "Peu commun", "Rare", "Épique"]
+const RARITY_COLORS := [Color("a8a290"), Color("86b356"), Color("5a9ad8"), Color("b884e0")]
+const RARITY_THRESHOLDS := [12, 30, 60]
+
 var id: String = ""
 var name: String = ""
 var description: String = ""
@@ -55,6 +60,7 @@ var wear: Dictionary = {}
 ## Objet plaçable : structure (identifiant dans structures.json).
 var place: Dictionary = {}
 var tags: Array = []
+var rarity_override: int = -1
 
 var _icon: Texture2D = null
 
@@ -76,6 +82,7 @@ static func from_dict(data: Dictionary) -> ItemDef:
 	d.wear = data.get("wear", {})
 	d.place = data.get("place", {})
 	d.tags = data.get("tags", [])
+	d.rarity_override = int(data.get("rarity", -1))
 	return d
 
 
@@ -87,6 +94,25 @@ func get_icon() -> Texture2D:
 		else:
 			_icon = load("res://assets/icons/unknown.svg")
 	return _icon
+
+
+## 0 commun, 1 peu commun, 2 rare, 3 épique.
+func rarity() -> int:
+	if rarity_override >= 0:
+		return clampi(rarity_override, 0, 3)
+	var r := 0
+	for t in RARITY_THRESHOLDS:
+		if value >= t:
+			r += 1
+	return r
+
+
+func rarity_name() -> String:
+	return RARITY_NAMES[rarity()]
+
+
+func rarity_color() -> Color:
+	return RARITY_COLORS[rarity()]
 
 
 func category_name() -> String:

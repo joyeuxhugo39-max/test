@@ -1129,6 +1129,61 @@ def gen_voices():
     save("wolf_attack_2", voice(glide(220, 290, 0.5), 0.5, "growl", rough=0.3, breath=0.85, attack=0.02, release=0.15), 0.75)
 
 
+def gen_events():
+    """Phase 8 : lieux à découvrir, largages et hordes."""
+    # Avion de ravitaillement qui passe haut : hélices (bourdonnement pulsé), effet Doppler.
+    d = 8.0
+    t = tvec(d)
+    f = 74 * (1 + 0.06 * np.tanh((d * 0.48 - t) * 0.9))
+    drone = osc(f, d, "saw") * 0.6 + osc(f * 2.01, d, "saw") * 0.3 + osc(f * 3.02, d) * 0.15
+    drone *= 0.55 + 0.45 * np.abs(np.sin(2 * np.pi * np.cumsum(f * 0.29) / SR))
+    air = band(noise(d), 120, 1400) * 0.5
+    swell = np.exp(-((t - d * 0.48) / (d * 0.24)) ** 2)
+    x = band(drone, 60, 1800) * swell + air * swell ** 1.4
+    save("plane_flyby", reverb(x, 1.8, 0.3, 2500), 0.7)
+    # Caisse qui touche le sol : choc sourd, bois qui craque, sangles qui claquent.
+    x = np.zeros(secs(1.3))
+    place(x, thump(60, 0.6, 0.18), 0.0)
+    place(x, band(noise(0.4), 80, 900) * env(secs(0.4), 0.001, 0.09) * 0.8, 0.0)
+    place(x, wood_knock(170, 0.3, 0.05) * 0.6, 0.01)
+    place(x, creak(0.25, 150, 110, 500, 2500) * 0.25, 0.1)
+    for k in range(3):
+        place(x, metal_hit(rng.uniform(700, 1400), 0.25, 0.05) * rng.uniform(0.1, 0.25), 0.05 + k * 0.09)
+    place(x, rustle(0.6, 800, 4000, 30) * 0.25, 0.15)
+    save("crate_land", reverb(x, 0.9, 0.18, 3000), 0.85)
+    # Trappe en bois : gond qui grince, planche relevée qui retombe contre le sol.
+    x = np.zeros(secs(1.1))
+    place(x, rustle(0.3, 1200, 6000, 50) * 0.3, 0.0)
+    place(x, creak(0.5, 230, 160, 800, 3800) * 0.45, 0.08)
+    place(x, wood_knock(150, 0.3, 0.06) * 0.7 + thump(85, 0.3, 0.05) * 0.4, 0.68)
+    save("open_trapdoor", x, 0.55)
+    # Valise : deux fermoirs, puis le couvercle et le tissu.
+    x = np.zeros(secs(0.9))
+    place(x, metal_hit(3100, 0.05, 0.008) * 0.5, 0.0)
+    place(x, click(0.04, 2500, 9000, 0.004) * 0.6, 0.0)
+    place(x, metal_hit(2900, 0.05, 0.008) * 0.5, 0.12)
+    place(x, click(0.04, 2500, 9000, 0.004) * 0.6, 0.12)
+    place(x, rustle(0.4, 1500, 7000, 45) * 0.4, 0.28)
+    place(x, thump(140, 0.2, 0.04) * 0.3, 0.55)
+    save("open_suitcase", x, 0.55)
+    # Lieu découvert : deux notes de cloche, discrètes.
+    x = np.zeros(secs(1.4))
+    place(x, bell(523, 1.2, 0.5) * 0.5, 0.0)
+    place(x, bell(784, 1.0, 0.45) * 0.45, 0.16)
+    save("poi_found", reverb(x, 1.2, 0.3, 5000), 0.5)
+    # Horde lointaine : une foule de râles mêlés, étouffés par la distance.
+    d = 4.5
+    x = np.zeros(secs(d))
+    for k in range(9):
+        f0 = rng.uniform(80, 135)
+        lt = rng.uniform(1.0, 2.0)
+        v = voice(f0 * (1 + 0.1 * np.sin(2 * np.pi * rng.uniform(0.6, 1.4) * tvec(lt))), lt, ["o", "u", "a", "er"][k % 4],
+                  rough=0.08, breath=0.45, attack=0.25, release=0.5)
+        place(x, v * rng.uniform(0.4, 1.0), rng.uniform(0.0, d - lt))
+    place(x, band(noise(d), 60, 500) * ad(secs(d), 1.0, 1.5) * 0.25, 0.0)
+    save("horde_far", reverb(band(x, hi=1300), 2.8, 0.6, 1400), 0.6)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for f in os.listdir(OUT):
@@ -1148,6 +1203,7 @@ def main():
     gen_soundscape()
     gen_foley()
     gen_voices()
+    gen_events()
     files = sorted(f for f in os.listdir(OUT) if f.endswith(".wav"))
     print("%d sons générés dans %s" % (len(files), OUT))
 

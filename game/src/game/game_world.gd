@@ -14,6 +14,7 @@ var player: Player
 var camera_rig: CameraRig
 var day_night: DayNight
 var ambience: AmbienceDirector
+var events: EventDirector
 var screen_fx: ColorRect
 var ui: GameUI
 var build_controller: BuildController
@@ -35,6 +36,10 @@ func _ready() -> void:
 	ambience = AmbienceDirector.new()
 	ambience.name = "Ambience"
 	add_child(ambience)
+	events = EventDirector.new()
+	events.name = "Events"
+	events.world = self
+	add_child(events)
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)

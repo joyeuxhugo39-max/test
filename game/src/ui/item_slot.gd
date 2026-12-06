@@ -107,6 +107,12 @@ func _draw() -> void:
 		# Teinte de catégorie montant du bas de la case.
 		var cat := def.category_color()
 		UITheme.draw_vgradient(self, Rect2(1, size.y * 0.5, size.x - 2, size.y * 0.5 - 1), Color(cat, 0.0), Color(cat, 0.16 + 0.06 * lift))
+		# Rareté : coin coloré en haut à gauche (rien pour les objets communs).
+		var rar := def.rarity()
+		if rar > 0:
+			var rc := def.rarity_color()
+			var k := 9.0 + 3.0 * rar
+			draw_colored_polygon(PackedVector2Array([Vector2(1, 1), Vector2(k, 1), Vector2(1, k)]), Color(rc, 0.85))
 	draw_line(Vector2(1, 1.5), Vector2(size.x - 1, 1.5), Color(1, 1, 1, 0.05 + 0.04 * lift))
 	var border := UITheme.BORDER.lerp(UITheme.BORDER_LIGHT, lift)
 	if active:

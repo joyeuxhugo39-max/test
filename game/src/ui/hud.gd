@@ -179,6 +179,10 @@ func _ready() -> void:
 	Events.zone_discovered.connect(func(id: String) -> void: show_banner(str(Database.get_zone(id).get("name", id)), "Nouvelle zone découverte"))
 	Events.item_crafted.connect(func(id: String, n: int) -> void: _on_notify("Fabriqué : %s%s" % [Database.item_name(id), " x%d" % n if n > 1 else ""], "good", Database.get_item(id).get_icon() if Database.get_item(id) else null))
 	Events.new_day.connect(func(d: int) -> void: show_banner("JOUR %d" % d, "Un jour de plus à survivre"))
+	Events.poi_discovered.connect(func(title: String, sub: String) -> void: show_banner(title, sub))
+	Events.world_event.connect(func(kind: String, text: String, _pos: Vector3) -> void:
+		show_banner("HORDE" if kind == "horde" else "RAVITAILLEMENT", text)
+		_on_notify(text, "bad" if kind == "horde" else "info"))
 	SaveSystem.saved.connect(func(_slot: int) -> void: _flash_save())
 	Game.player.inventory.changed.connect(_update_weapon_label)
 	Settings.changed.connect(func() -> void: _hints.visible = bool(Settings.get_value("game", "show_tutorial")))
@@ -669,6 +673,9 @@ func _on_notify(text: String, kind: String = "info", icon: Texture2D = null, mer
 		"bad": col = UITheme.BAD
 		"warn": col = UITheme.WARN
 		"xp": col = UITheme.XP
+		_:
+			if kind.begins_with("rarity:"):
+				col = ItemDef.RARITY_COLORS[clampi(int(kind.substr(7)), 0, 3)]
 	var row := PanelContainer.new()
 	var sb := UITheme.flat_box(Color(0.025, 0.03, 0.025, 0.8), col.darkened(0.1), 0, 2, 10.0)
 	sb.border_width_left = 3
@@ -719,7 +726,7 @@ func _on_item_received(item_id: String, count: int) -> void:
 	for old in _notes.get_children():
 		if old.get_meta("key", "") == key and not old.is_queued_for_deletion():
 			count += int(old.get_meta("count", 0))
-	_on_notify("+%d  %s" % [count, def.name], "info", def.get_icon(), key)
+	_on_notify("+%d  %s" % [count, def.name], "info" if def.rarity() == 0 else "rarity:%d" % def.rarity(), def.get_icon(), key)
 	_notes.get_child(_notes.get_child_count() - 1).set_meta("count", count)
 
 

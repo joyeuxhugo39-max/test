@@ -252,6 +252,67 @@ static func make_fire(size: float = 1.0) -> CPUParticles3D:
 	return p
 
 
+
+static var _smoke_quad: QuadMesh
+static var _smoke_tex: Texture2D
+
+
+## Colonne de fumée (épave en feu, fumigène de largage). Particules lentes qui
+## s'élargissent en montant et dérivent avec le vent ; tinted : couleur de départ.
+static func make_smoke(tint: Color = Color(0.22, 0.21, 0.2), height: float = 14.0) -> CPUParticles3D:
+	if _smoke_quad == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0.85))
+		g.set_color(1, Color(1, 1, 1, 0))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(0.5, 0.0)
+		t.width = 64
+		t.height = 64
+		_smoke_tex = t
+		_smoke_quad = QuadMesh.new()
+		_smoke_quad.size = Vector2(1.6, 1.6)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.vertex_color_use_as_albedo = true
+		m.albedo_texture = _smoke_tex
+		m.disable_receive_shadows = true
+		_smoke_quad.material = m
+	var p := CPUParticles3D.new()
+	p.amount = maxi(8, roundi(22 * Settings.particle_factor()))
+	var rise := 1.6
+	p.lifetime = height / rise
+	p.preprocess = p.lifetime
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.4
+	p.direction = Vector3.UP
+	p.spread = 8.0
+	p.initial_velocity_min = rise * 0.8
+	p.initial_velocity_max = rise * 1.2
+	p.gravity = Vector3(0.35, 0.05, 0.12)
+	p.angular_velocity_min = -20.0
+	p.angular_velocity_max = 20.0
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.3
+	var curve := Curve.new()
+	curve.max_value = 4.0
+	curve.add_point(Vector2(0.0, 0.5))
+	curve.add_point(Vector2(1.0, 4.0))
+	p.scale_amount_curve = curve
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(tint, 0.0))
+	ramp.set_color(1, Color(tint.lerp(Color(0.45, 0.44, 0.42), 0.6), 0.0))
+	ramp.add_point(0.08, Color(tint, 0.75))
+	p.color_ramp = ramp
+	p.mesh = _smoke_quad
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
 static var _flame_tex: Texture2D
 
 

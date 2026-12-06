@@ -29,6 +29,8 @@
 	 "description": "Le meilleur ami du survivant. Répare presque tout."},
 	{"id": "chemicals", "name": "Produits chimiques", "category": "material", "stack": 20, "weight": 0.2, "value": 7,
 	 "description": "Flacons d'alcool, de javel et de solvants. Utiles pour les soins et les filtres."},
+	{"id": "medicinal_herb", "name": "Herbe médicinale", "category": "material", "stack": 20, "weight": 0.05, "value": 12,
+	 "description": "Achillée et consoude, rares dans les sous-bois. Base de cataplasmes efficaces et d'antibiotiques artisanaux."},
 	{"id": "fuel", "name": "Bidon d'essence", "category": "material", "stack": 5, "weight": 2.0, "value": 12,
 	 "description": "Quelques litres d'essence siphonnée. Précieux."},
 
@@ -210,5 +212,6 @@
 	{"id": "keycard", "name": "Badge d'accès K-7", "category": "misc", "stack": 1, "weight": 0.01, "value": 50,
 	 "description": "Badge magnétique d'un officier. Ouvre le bunker militaire K-7."},
 	{"id": "scrap_note", "name": "Carnet trempé", "category": "misc", "stack": 5, "weight": 0.05, "value": 5,
-	 "description": "Quelques pages lisibles griffonnées par un autre survivant. On y parle d'une cache..."}
+	 "description": "Quelques pages lisibles griffonnées par un autre survivant. On y parle d'une cache...",
+	 "use": {"read": true, "use_time": 1.4}}
 ]

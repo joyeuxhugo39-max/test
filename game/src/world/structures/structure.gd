@@ -165,6 +165,29 @@ func _build_visual() -> void:
 			_body = ModelFactory.add_collision(self, model, variant, LAYER)
 
 
+## Apparition : l'élément sort de terre (murs, portes, meubles) ou se déplie (planchers).
+func play_build_anim() -> void:
+	var flat := kind() == "floor"
+	for n in [_visual, _leaf_pivot]:
+		if n == null or not is_instance_valid(n):
+			continue
+		var node := n as Node3D
+		node.scale = Vector3(0.55, 1.0, 0.55) if flat else Vector3(1.0, 0.04, 1.0)
+		node.create_tween().tween_property(node, "scale", Vector3.ONE, 0.3 if flat else 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Amélioration : léger rebond du nouveau modèle et poussière.
+func play_upgrade_anim() -> void:
+	for n in [_visual, _leaf_pivot]:
+		if n == null or not is_instance_valid(n):
+			continue
+		var node := n as Node3D
+		node.scale = Vector3(1.1, 1.14, 1.1)
+		node.create_tween().tween_property(node, "scale", Vector3.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	if zone:
+		Effects.burst(zone.effects_root, global_position + Vector3.UP * 0.6, "dust", 14)
+
+
 ## Cellules de navigation bloquées (les infectés contournent les constructions).
 func _occupy(on: bool) -> void:
 	if zone == null:
@@ -349,6 +372,7 @@ func apply_net_state(d: Dictionary) -> void:
 		if _highlighted:
 			_highlighted = false
 			set_highlight(true)
+		play_upgrade_anim()
 	hp = new_hp
 	if kind() == "door":
 		var open := bool(d.get("open", door_open))
@@ -382,6 +406,7 @@ func upgrade() -> void:
 	if _highlighted:
 		_highlighted = false
 		set_highlight(true)
+	play_upgrade_anim()
 	Net.sync.struct_changed(self)
 
 

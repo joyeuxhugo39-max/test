@@ -39,6 +39,8 @@ var spawn_key := ""
 var net_id := 0
 var puppet := false
 var night_only := false
+## Membre d'une horde en marche (EventDirector) : ne s'endort pas loin des joueurs.
+var horde := false
 var def: Dictionary = {}
 var zone: Zone
 var behavior := ""
@@ -269,7 +271,7 @@ func _physics_process(delta: float) -> void:
 		_puppet_process(delta)
 		return
 	var player = _choose_target()
-	if player == null or (not is_alerted() and global_position.distance_to(player.global_position) > SLEEP_DISTANCE):
+	if player == null or (not is_alerted() and not horde and global_position.distance_to(player.global_position) > SLEEP_DISTANCE):
 		model.move_velocity = Vector3.ZERO
 		return
 	_attack_cd -= delta

@@ -41,7 +41,8 @@ Ils sont chargés dans cet ordre (voir `project.godot`) :
 
 ## Modèle de données (`src/core/`)
 
-- `ItemDef` : définition statique d'un objet, issue de `items.json`. `ItemStack` : une pile possédée,
+- `ItemDef` : définition statique d'un objet, issue de `items.json`. Sa rareté (`rarity()`) se
+  déduit de sa valeur (`RARITY_THRESHOLDS`), sauf `"rarity"` explicite dans les données. `ItemStack` : une pile possédée,
   avec sa quantité, sa durabilité et les munitions chargées.
 - `Inventory` : emplacements, filtres (équipement, ceinture), empilement, poids, tri, transferts.
   Il sert pour le joueur, les coffres, les caisses et les sacs au sol.
@@ -49,7 +50,8 @@ Ils sont chargés dans cet ordre (voir `project.godot`) :
   effets dérivés (affamé, épuisé, surchargé…) qui modifient vitesse, endurance et régénération.
 - `StatusEffects` : catalogue des effets d'état (saignement, infection, intoxication, air toxique…).
 - `Progression` : expérience, niveaux, points et rangs de compétence.
-- `PlayerData` : regroupe tout ce qui précède, plus les recettes connues et les compteurs de partie.
+- `PlayerData` : regroupe tout ce qui précède, plus les recettes connues, les compteurs de partie
+  et les caches signalées par les carnets (`rumors`, identifiants de zones).
 
 Chaque classe expose `to_dict()` et `from_dict()`. La sauvegarde est la simple sérialisation de
 `Game.to_dict()`, accompagnée de métadonnées (nom, niveau, jour, zone, mode, temps de jeu) qu'affiche
@@ -71,6 +73,14 @@ anciennes sauvegardes.
     et la densité de végétation choisie par un joueur ne change rien pour les autres.
   - L'habillage avec collision est posé en dernier, seulement sur des cases libres, loin de
     l'arrivée, des sorties, des ennemis prévus, des constructions et des sacs (`_dress_free`).
+  - `PoiBuilder` pose, juste après l'habillage du sol, les **lieux à découvrir** de la zone
+    (`"poi"` dans `zones.json` : camp, carambolage, hélicoptère, chacun avec sa probabilité), sa
+    **cache secrète** (`"stash"` : table de butin) et ses **ressources rares** (`"rare"`). Il tire
+    avec son propre générateur, dérivé de l'identifiant et de la graine de la zone, et ses
+    conteneurs ont des clés à part (`p…`, `stash`) : les clés et positions des parties
+    existantes ne bougent pas. Les gardes de chaque lieu s'ajoutent aux ennemis prévus.
+    `PoiBuilder.stash_area()` donne le secteur (jamais au sud, côté arrivée) et la zone de
+    recherche de la cache sans construire la zone : c'est ce qu'indiquent les carnets.
 - `Zone` contient le décor, les objets interactifs, les constructions, les ennemis et une grille A*
   (une case par mètre) pour la navigation. Son état modifiable (ressources récoltées, caisses
   fouillées, ennemis tués, sacs au sol, constructions) est recopié dans `Game.zone_state()` par
@@ -79,7 +89,27 @@ anciennes sauvegardes.
   points d'eau et sorties de zone. Ils héritent tous de `Interactable`.
 - `structures/` : `Structure` est un élément construit, avec ses points de vie, ses paliers bois,
   pierre et métal, et son éventuelle fonction (lumière, rangement, atelier, couchage, eau). Le
-  `BuildController` gère le placement sur la grille, avec un fantôme vert ou rouge.
+  `BuildController` gère le placement sur la grille, avec un fantôme vert ou rouge qui glisse vers
+  la case visée (`GHOST_FOLLOW`) et tourne en douceur. Une grille au sol (`build_grid.gdshader`)
+  s'estompe autour du curseur, se limite à la zone constructible et remplit l'emprise de l'élément
+  (`_footprint_rect`). `Structure.play_build_anim()` fait sortir l'élément de terre (le plancher
+  s'étale), `play_upgrade_anim()` marque une amélioration ; les deux se jouent aussi chez les
+  autres joueurs.
+- `Exploration` (fonctions statiques) : lecture d'un carnet (`read_note` : choisit une cache encore
+  pleine dans une zone à portée du niveau du joueur, de préférence la zone courante), cache
+  trouvée, lieu découvert (annoncé une fois par réinitialisation, `state["found"]`).
+- `EventDirector` (nœud `Events` de `GameWorld`) : découverte des lieux à l'approche et
+  **événements du monde**, tirés par l'hôte toutes les heures de jeu après un délai de grâce, avec
+  un temps de recharge (`airdrop` et `horde` dans `zones.json`, chance par heure).
+  - Largage : avion, caisse et parachute qui descendent pendant `FALL_TIME`, cercle de chute au
+    sol, puis conteneur `airdrop` avec fumigène. La caisse est inscrite dans `state["drops"]`
+    (au plus `MAX_DROPS`) et reconstruite par `ZoneBuilder._restore_drops()` ; sa chute fait du
+    bruit pour l'IA.
+  - Horde : 3 + difficulté (+0 à 2) infectés apparaissent à 40-60 m d'un survivant, hors de vue,
+    et marchent sur le plus proche (`_steer_horde`). Ils ne s'endorment pas loin des joueurs
+    (`Enemy.horde`) tant que la horde est active.
+  - `markers()` fournit les repères affichés par `WorldMarkers` : zone de recherche d'une cache
+    signalée, caisses pleines, horde à son arrivée.
 - `DayNight` règle le soleil, la lune, le brouillard et l'étalonnage selon l'heure. `CameraRig`
   fournit la vue plongeante, avec suivi amorti, anticipation vers la souris et dans le sens de la
   marche, zoom (la vue est moins plongeante de près), champ un peu plus large en course et
@@ -212,6 +242,12 @@ anciennes sauvegardes.
   `ItemTooltip.build()` produit l'infobulle et le panneau de détails : les lignes de
   `ItemDef.describe_stats()` deviennent un tableau, avec l'écart par rapport à l'objet porté au même
   emplacement ou à l'arme en main.
+- `ItemSlot` marque la rareté d'un objet d'un coin coloré, `ItemTooltip` l'écrit à côté de la
+  catégorie. Les notifications d'objets reçus prennent la couleur de leur rareté.
+- `WorldMarkers` dessine les repères de `EventDirector.markers()` : losange avec nom et distance
+  au-dessus du lieu, ou flèche au bord de l'écran quand il est hors champ (marges plus larges en
+  haut et en bas pour ne pas couvrir le HUD), et cercle au sol autour de la zone de recherche
+  d'une cache. La carte marque d'une croix les zones où une cache est signalée.
 - Le HUD redessine ses jauges (`VitalBar`, `RingGauge`, `DayTrack`) uniquement quand la valeur
   affichée change. Il ne refait pas tout le tracé à chaque image.
 - `SettingsPanel` est partagé par le menu principal et le menu pause. Chaque changement s'applique et
@@ -304,8 +340,14 @@ Chaque objet modifiable a un identifiant stable :
 - ressources et caisses : leur clé de génération ;
 - constructions et sacs au sol : un `uid` créé à leur apparition et enregistré dans la sauvegarde.
 
-Les inventaires partagés (coffres `s:<uid>`, sacs `b:<uid>`, caisses `c:<clé>`) sont enregistrés
-auprès de `NetSync`. Une modification marque l'inventaire, qui est renvoyé en entier à la fin de
+Les inventaires partagés (coffres `s:<uid>`, sacs `b:<uid>`, caisses `c:<clé>`, y compris celles
+des lieux, la cache et les caisses larguées) sont enregistrés auprès de `NetSync`.
+
+Les lieux et la cache se déduisent de la graine de la zone, que l'invité reçoit avec son état : ils
+sont identiques chez tous. Les événements du monde ne sont tirés que par l'hôte et envoyés par
+`world_event_send` ; l'invité ajoute la caisse à l'état de sa zone et joue la même chute, et les
+infectés de la horde lui arrivent comme les autres ennemis de l'hôte. Un invité ne connaît pas la
+graine des zones où il n'est pas : un carnet lu par lui ne donne alors pas de direction. Une modification marque l'inventaire, qui est renvoyé en entier à la fin de
 l'image : plusieurs changements dans la même image partent en un seul message.
 
 ### Fréquences d'envoi
@@ -355,6 +397,8 @@ navigateur, `Net` expose l'état de la session (rôle, joueurs, derniers message
 | Un ennemi | Une entrée dans `enemies.json` (statistiques, perception, apparence, table de butin `loot`, `behavior` facultatif), puis l'ajouter aux `enemies` d'une zone dans `zones.json`. |
 | Une zone | Une entrée dans `zones.json` (biome, niveau, conditions d'accès, position sur la carte, ressources, conteneurs, ennemis). |
 | Une structure | Une entrée dans `structures.json`, plus son modèle dans `ModelFactory`. |
+| Un lieu à découvrir | Une entrée dans `PoiBuilder.TYPES` (nom, expérience, rayon), une fonction de construction `_build_<type>()` (`_box`, `_solid`, `_decor`, `_guard`), puis `{"id", "chance"}` dans les `poi` d'une zone. `Database` vérifie les identifiants. |
+| Un événement du monde | Une branche dans `EventDirector.trigger()` et `on_remote_event()` (l'hôte décide, l'invité rejoue), puis sa chance par heure dans les `events` d'une zone. |
 | Un son | Un générateur dans `tools/gen_sounds.py` (à appeler après les autres dans `main()`), ou directement un `.wav` dans `assets/sounds/`. Il se joue avec `Audio.play("nom")` ou `Audio.play_3d("nom", position)`. |
 | Un événement d'ambiance | Une entrée dans `AmbienceDirector.EVENTS` (son, distance, hauteur, volume, ancrage), puis son nom et son poids dans `ambient_day` ou `ambient_night` d'une zone. |
 | Un matériau de surface | Une ligne dans `GROUPS` de `tools/build_textures.py` (matériau ambientCG CC0, teinte, mètres par motif, grain), puis `python3 tools/build_textures.py <cache>` ; pour les objets, la constante de couche correspondante dans `MeshBuilder` (même ordre). |

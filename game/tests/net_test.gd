@@ -9,7 +9,8 @@ extends Node
 ## l'invité exécute les commandes sur sa propre instance et répond avec son état.
 ## Vérifie : connexion, arrivée dans la zone, avatars, constructions, coffres partagés,
 ## ressources, ennemis (IA de l'hôte qui attaque l'invité, coup fatal porté par
-## l'invité), discussion, heure, voyage du groupe, départ d'un joueur, sauvegardes.
+## l'invité), discussion, heure, voyage du groupe, lieux et cache identiques, largage et
+## horde vus par l'invité, départ d'un joueur, sauvegardes.
 
 const TIMEOUT := 240.0
 
@@ -253,6 +254,23 @@ func _run_host() -> void:
 	await _shot("03_forest")
 	await _ask("shot", "forest")
 
+	# Lieux à découvrir et événements du monde, décidés par l'hôte.
+	var s6: Variant = await _ask("events")
+	var stash_pos := str(world.zone.get_meta("stash_pos", Vector3.INF))
+	_check("Invité : mêmes lieux et même cache que l'hôte", s6 is Dictionary and int(s6["pois"]) == world.zone.pois.size() and str(s6["stash"]) == stash_pos,
+		"%s lieux, cache %s / %d lieux, cache %s" % [str(s6.get("pois")) if s6 is Dictionary else "?", str(s6.get("stash")) if s6 is Dictionary else "?", world.zone.pois.size(), stash_pos])
+	var drop_sent := world.events.trigger("airdrop")
+	var drops: Array = world.zone.state.get("drops", [])
+	var drop_key: String = str((drops.back() as Dictionary)["key"]) if drop_sent and not drops.is_empty() else ""
+	var horde_sent := world.events.trigger("horde")
+	_check("Hôte : largage et horde déclenchés", drop_sent and horde_sent, "largage %s, horde %s" % [drop_sent, horde_sent])
+	await _wait(EventDirector.FALL_TIME + 1.5)
+	var s7: Variant = await _ask("events", drop_key)
+	_check("Invité : caisse larguée posée chez lui", s7 is Dictionary and bool(s7["drop_state"]) and bool(s7["drop_landed"]), str(s7))
+	_check("Invité : la caisse larguée est signalée", s7 is Dictionary and int(s7["drop_markers"]) >= 1, str(s7.get("drop_markers") if s7 is Dictionary else s7))
+	var host_alive := world.zone.get_enemies().size()
+	_check("Invité : voit la horde de l'hôte (marionnettes)", s7 is Dictionary and int(s7["puppet_count"]) == host_alive, "%s / %d" % [str(s7.get("puppet_count") if s7 is Dictionary else "?"), host_alive])
+
 	# Sauvegardes et départ.
 	_check("Hôte : sauvegarde de son monde en multijoueur", SaveSystem.save_game(Game.slot), "")
 	var saved: Variant = await _ask("leave")
@@ -408,6 +426,30 @@ func _guest_command(_from: int, tag: String, payload: Variant) -> void:
 				if r is Harvestable and r.key == str(payload):
 					r.on_harvest_hit(world.player, null)
 					reply = r.hits_left
+		"events":
+			var key := str(payload) if payload != null else ""
+			var in_state := false
+			for d in world.zone.state.get("drops", []):
+				in_state = in_state or str(d["key"]) == key
+			var landed := false
+			for c in world.zone.containers_root.get_children():
+				landed = landed or (c is LootContainer and c.key == key)
+			var drop_markers := 0
+			for m in world.events.markers():
+				if m["kind"] == "drop":
+					drop_markers += 1
+			var alive := 0
+			for e in world.zone.enemies_root.get_children():
+				if e is Enemy and e.puppet and e.is_alive():
+					alive += 1
+			reply = {
+				"pois": world.zone.pois.size(),
+				"stash": str(world.zone.get_meta("stash_pos", Vector3.INF)),
+				"drop_state": in_state,
+				"drop_landed": landed,
+				"drop_markers": drop_markers,
+				"puppet_count": alive,
+			}
 		"puppets":
 			var ids: Array = []
 			for e in world.zone.enemies_root.get_children():

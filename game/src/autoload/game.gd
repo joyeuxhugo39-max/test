@@ -227,6 +227,8 @@ func refresh_zone_if_needed(zone_id: String) -> void:
 		st["harvested"] = {}
 		st["containers"] = {}
 		st["killed"] = {}
+		st["drops"] = []
+		st["found"] = []
 		st["seed"] = (int(st["seed"]) * 1103515245 + 12345) & 0x7fffffff
 		st["reset_at"] = -1.0
 	if st["reset_at"] < 0.0:

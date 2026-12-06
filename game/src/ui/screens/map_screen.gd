@@ -122,6 +122,11 @@ func _draw_map() -> void:
 			for k in int(z.get("difficulty", 0)):
 				var a := -PI * 0.5 + (k - (float(z.get("difficulty", 0)) - 1) * 0.5) * 0.45
 				_map.draw_circle(p + Vector2(cos(a), sin(a)) * (r * 0.55), 2.5, Color("d8c8a0"))
+		if Game.player.rumors.has(id):
+			# Cache signalée par un carnet : croix rouge à côté du cercle.
+			var x := p + Vector2(r + 6, -r - 2)
+			_map.draw_line(x + Vector2(-7, -7), x + Vector2(7, 7), Color("8a1a12"), 4.0, true)
+			_map.draw_line(x + Vector2(-7, 7), x + Vector2(7, -7), Color("8a1a12"), 4.0, true)
 		var label := str(z.get("name", id)) if discovered or id == Game.HOME_ZONE else "Zone inconnue"
 		var fs := 19
 		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -208,6 +213,12 @@ func _show_info() -> void:
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tl.custom_minimum_size = Vector2(400, 0)
 		_info.add_child(tl)
+	if Game.player.rumors.has(_selected):
+		var dir := Exploration.direction(_selected)
+		var cl := UITheme.label("Cache signalée : %s" % (dir + " de la zone" if dir != "" else "emplacement à découvrir sur place"), "AccentLabel")
+		cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cl.custom_minimum_size = Vector2(400, 0)
+		_info.add_child(cl)
 	_info.add_child(UITheme.separator())
 	if _selected == Game.current_zone:
 		_info.add_child(UITheme.label("Vous êtes ici.", "AccentLabel"))

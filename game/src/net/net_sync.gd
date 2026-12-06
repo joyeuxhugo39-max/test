@@ -413,6 +413,26 @@ func _kill_credit(xp: int, enemy_name: String) -> void:
 	Game.player.counters["kills"] = int(Game.player.counters.get("kills", 0)) + 1
 
 
+## Hôte : événement du monde (largage, horde) annoncé aux invités de la zone.
+func world_event_send(kind: String, data: Dictionary) -> void:
+	if Net.is_host() and _world_ready:
+		_world_event.rpc(_zone_id(), kind, data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _world_event(zone_id: String, kind: String, data: Dictionary) -> void:
+	_in_zone(zone_id, func() -> void:
+		var w := _world()
+		if w and w.events:
+			if kind == "airdrop":
+				# La caisse fait partie de l'état de la zone, comme chez l'hôte.
+				var drops: Array = w.zone.state.get("drops", [])
+				var pos: Vector3 = data.get("pos", Vector3.ZERO)
+				drops.append({"key": str(data.get("key", "")), "pos": [pos.x, 0.0, pos.z], "t": Game.world_minutes + EventDirector.FALL_TIME})
+				w.zone.state["drops"] = drops
+			w.events.on_remote_event(kind, data))
+
+
 ## Invité : les bruits (pas, coups, tirs) sont entendus par l'IA de l'hôte.
 func send_noise(pos: Vector3, radius: float) -> void:
 	if Net.is_guest() and _world_ready:
@@ -761,6 +781,7 @@ func _struct_add(zone_id: String, d: Dictionary) -> void:
 		var z := _zone()
 		var s := Structure.from_state(d, z)
 		z.structures_root.add_child(s)
+		s.play_build_anim()
 		Effects.burst(z.effects_root, s.position + Vector3.UP * 0.4, "dust", 10)
 		Audio.play_3d(Structure.place_sound(s.struct_id, s.tier), s.position, -2.0, 0.04))
 

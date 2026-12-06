@@ -1089,7 +1089,10 @@ func use_item(inv: Inventory, slot: int) -> void:
 	state = State.USE
 	var anim := "bandage" if d.category == "medicine" else "use"
 	model.play_action(anim, _use_dur)
-	Audio.play_3d("bandage" if d.category == "medicine" else ("drink" if d.category == "drink" else "eat"), global_position, -4.0)
+	if d.use.get("read", false):
+		Audio.play_3d("gather_leaves", global_position, -10.0)
+	else:
+		Audio.play_3d("bandage" if d.category == "medicine" else ("drink" if d.category == "drink" else "eat"), global_position, -4.0)
 
 
 func _complete_use() -> void:
@@ -1110,6 +1113,8 @@ func _complete_use() -> void:
 				use[k] = float(use[k]) * (1.0 + data.progression.bonus("food_bonus"))
 	var triggered := data.stats.apply_use(use, Game.rng)
 	_use_inv.take_from_slot(_use_slot, 1)
+	if use.get("read", false):
+		Events.notify.emit(Exploration.read_note(data, Game.rng), "info")
 	if use.has("returns"):
 		receive_items(str(use["returns"]), 1)
 	for t in triggered:
@@ -1121,7 +1126,7 @@ func _cancel_use() -> void:
 	state = State.FREE
 	model.stop_action()
 	action_progress.emit(-1.0, "")
-	Events.notify.emit("Soin interrompu", "warn")
+	Events.notify.emit("Lecture interrompue" if Database.get_item(_use_id) and Database.get_item(_use_id).use.get("read", false) else "Soin interrompu", "warn")
 
 
 # --- Repos ----------------------------------------------------------------------------

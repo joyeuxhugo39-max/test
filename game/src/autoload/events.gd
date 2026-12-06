@@ -23,6 +23,10 @@ signal item_crafted(item_id: String, count: int)
 ## Zones.
 signal zone_entered(zone_id: String)
 signal zone_discovered(zone_id: String)
+## Lieu à découvrir atteint, cache trouvée (titre, sous-titre du bandeau).
+signal poi_discovered(title: String, subtitle: String)
+## Événement du monde annoncé à tous : largage, horde (genre, texte, position).
+signal world_event(kind: String, text: String, position: Vector3)
 
 ## Mort du joueur / réapparition.
 signal player_died(cause: String)

@@ -179,16 +179,22 @@ la lampe torche et le feu deviennent précieux.
 
 ### Contenu de la version 0.1
 
-- **73 objets** en 10 catégories : matériaux, armes, outils, vêtements, nourriture, boissons,
-  médecine, munitions, mobilier, divers. Chacun a son icône, sa description, son poids, sa valeur et,
-  pour les outils, les armes et les vêtements, sa durabilité.
-- **37 recettes**, réalisées à la main, à l'établi, au feu de camp ou au fourneau, et débloquées du
+- **74 objets** en 10 catégories : matériaux, armes, outils, vêtements, nourriture, boissons,
+  médecine, munitions, mobilier, divers. Chacun a son icône, sa description, son poids, sa rareté
+  (commun, peu commun, rare, épique : couleur du coin de sa case et de sa fiche) et, pour les outils,
+  les armes et les vêtements, sa durabilité.
+- **39 recettes**, réalisées à la main, à l'établi, au feu de camp ou au fourneau, et débloquées du
   niveau 1 au niveau 16.
-- **12 types de ressources à récolter** : trois essences d'arbres, rochers, filons de fer, pierres,
-  branches, baies, plantes à fibres, champignons, ferraille et débris électroniques. L'outil adapté
+- **14 types de ressources à récolter** : trois essences d'arbres, rochers, filons de fer, pierres,
+  branches, baies, plantes à fibres, champignons, ferraille et débris électroniques, plus deux
+  ressources rares : les filons riches (carrière, cratère) et les herbes médicinales, qui donnent
+  des cataplasmes et des antibiotiques artisanaux. L'outil adapté
   (hache, pioche) va plus vite. L'eau se puise à l'étang ou se recueille avec un récupérateur.
-- **Construction** sur une grille de 2 m : planchers, murs et portes, chacun améliorable en bois,
-  pierre puis métal, et réparable ou démontable. Mobilier : feu de camp, établi, coffre, grand coffre,
+- **Construction** sur une grille de 2 m, affichée au sol autour du curseur avec l'emprise de
+  l'élément (verte si la pose est possible, rouge sinon). L'aperçu transparent glisse d'une case à
+  l'autre et tourne en douceur ; l'élément posé sort de terre, et une amélioration se voit.
+  Planchers, murs et portes, chacun améliorable en bois, pierre puis métal, et réparable ou
+  démontable. Mobilier : feu de camp, établi, coffre, grand coffre,
   fourneau, couchage (qui devient le point de réapparition) et récupérateur d'eau de pluie.
 - **9 ennemis** :
   - infectés : le rôdeur, le coureur (qui bondit), le colosse (qui démolit les murs), le boursouflé
@@ -229,8 +235,19 @@ la lampe torche et le feu deviennent précieux.
   | Bunker militaire K-7 | 14 | Badge d'accès K-7 |
 
   Dans les zones d'expédition, ressources, caisses et ennemis se renouvellent au bout de 36 à
-  72 heures de jeu selon la zone. Le refuge ne se réinitialise jamais et vos constructions restent
+  72 heures de jeu selon la zone (lieux, cache et caisses larguées compris). Le refuge ne se réinitialise jamais et vos constructions restent
   en place. Voyager coûte du temps, de la faim, de la soif et de l'énergie.
+- **Exploration** : chaque zone d'expédition a ses raisons d'y revenir.
+  - Des **lieux à découvrir**, placés différemment selon la partie : camps abandonnés, carambolages
+    (voitures retournées, valises éparpillées), hélicoptère militaire écrasé qui fume encore. Chacun
+    est gardé, a son butin propre et rapporte de l'expérience la première fois qu'on l'atteint.
+  - Une **cache secrète** par zone, une trappe dans l'herbe au butin de valeur. Les carnets
+    griffonnés trouvés en fouillant indiquent dans quelle zone et de quel côté chercher : un repère
+    au bord de l'écran guide jusqu'à la zone de recherche, puis c'est au joueur de trouver la trappe.
+    La carte marque les zones où une cache est signalée.
+  - Des **événements** : un avion largue une caisse de ravitaillement (fumigène rouge, repère à
+    l'écran, mais le bruit de la chute attire les infectés), ou une horde arrive d'un côté de la
+    zone et marche sur les survivants. En coop, tout le groupe vit le même événement.
 - **12 compétences**, en 3 rangs chacune (2 pour « Pas de loup ») : métabolisme, charge transportée,
   résistance, souffle, combat, tir, réflexes, discrétion, récolte, bricolage, fouille, apprentissage.
 - **Deux modes de jeu** :
@@ -319,7 +336,7 @@ Le script lance successivement :
 | Analyse des scripts | Tous les scripts se compilent sans erreur. |
 | Chargement des données | Les 8 fichiers JSON se chargent et les références entre eux (objets, tables de butin, ennemis, ressources) sont valides. Chaque son cité par les données ou le code existe. |
 | Parcours menu/sauvegarde (9) | Nouvelle partie, pause, sauvegarde en quittant, « Continuer », position restaurée. |
-| Boucle de jeu (58) | Déplacements, récolte, inventaire, poids, fabrication, construction et amélioration, coffres, jauges et effets, son (surfaces des pas, fonds jour/nuit, événements d'ambiance, feu et étang), sommeil, voyage entre zones, niveaux et compétences, sauvegarde et rechargement. |
+| Boucle de jeu (74) | Déplacements, récolte, inventaire, poids, fabrication, construction (grille, aperçu qui glisse, élément qui sort de terre) et amélioration, coffres, jauges et effets, son (surfaces des pas, fonds jour/nuit, événements d'ambiance, feu et étang), sommeil, voyage entre zones, niveaux et compétences, exploration (lieux identiques à graine égale, lieu découvert, carnet qui signale la cache, repère, cache fouillée, herbes rares), largage (chute, repère, caisse conservée au rechargement de la zone), horde qui marche sur le joueur, rareté des objets, sauvegarde et rechargement. |
 | Combat et ennemis (22) | Détection, poursuite, attaques, mêlée et tir, meute de loups, explosion, pillard armé, démolition de murs, horde qui attaque à tour de rôle, coup final qui renverse, esquive parfaite, mort, réapparition et sac de mort. |
 
 Les tests pilotent le personnage comme un joueur : ils simulent les touches, déplacent la souris et
@@ -337,6 +354,20 @@ rechargement) dans `sound_tour.wav`, avec l'horodatage des étapes dans `sound_t
 cd game && xvfb-run godot --path . res://tests/sound_tour.tscn -- /tmp/son
 ```
 
+La visite des lieux construit chaque zone d'expédition, liste ses lieux, leurs gardes et sa cache,
+photographie chacun, puis déclenche un largage (caisse en chute, posée, repère hors champ) :
+
+```bash
+cd game && xvfb-run godot --path . --resolution 1280x720 res://tests/poi_tour.tscn -- /tmp/lieux
+```
+
+L'équilibrage des zones (valeur du butin par visite, danger, rapport des deux, soif dépensée) se
+calcule à partir des données :
+
+```bash
+cd game && python3 tools/balance_report.py
+```
+
 ### Multijoueur
 
 ```bash
@@ -344,10 +375,11 @@ cd game && tools/run_net_test.sh
 ```
 
 Deux instances du jeu tournent en même temps et se connectent en local (adresse IP). L'hôte pilote
-l'invité et vérifie 32 points : connexion et nom unique, zone identique chez les deux, déplacements
+l'invité et vérifie 37 points : connexion et nom unique, zone identique chez les deux, déplacements
 visibles, constructions, coffre partagé, porte, dégâts aux murs, récolte, ennemis qui poursuivent et
-blessent l'invité, ennemi tué par l'invité (expérience), discussion, heure, voyage de groupe,
-sauvegarde de l'hôte et du survivant de l'invité, départ de l'invité.
+blessent l'invité, ennemi tué par l'invité (expérience), discussion, heure, voyage de groupe, mêmes
+lieux et même cache chez les deux, caisse larguée et horde vues par l'invité, sauvegarde de l'hôte
+et du survivant de l'invité, départ de l'invité.
 
 La connexion par codes dans le navigateur se teste avec deux onglets Chromium pilotés par Playwright,
 après l'export Web :
@@ -366,7 +398,7 @@ Tout est original et produit par le code du dépôt :
 - **Modèles 3D** (personnages, ennemis, décors, bâtiments, mobilier) : générés au lancement par
   `src/render/model_factory.gd`. Animations procédurales.
 - **Icônes** (74 SVG) : `python3 tools/gen_icons.py`
-- **Sons** (269 fichiers : effets, pas, voix, ambiances, boucles et musique) : synthétisés par
+- **Sons** (275 fichiers : effets, pas, voix, ambiances, boucles et musique) : synthétisés par
   `python3 tools/gen_sounds.py` (nécessite numpy), sans aucun échantillon enregistré.
 - **Polices** sous licence libre, avec leurs licences dans `assets/fonts/` : Barlow Condensed et
   Black Ops One (SIL Open Font License), Special Elite (Apache 2.0).

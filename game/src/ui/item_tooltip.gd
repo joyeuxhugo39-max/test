@@ -1,7 +1,7 @@
 class_name ItemTooltip
 extends RefCounted
-## Construit l'info-bulle détaillée d'un objet (nom, catégorie, description,
-## statistiques, poids, valeur, état).
+## Construit l'info-bulle détaillée d'un objet (nom, catégorie, rareté,
+## description, statistiques, poids, état).
 
 
 const TABLE_LABELS := ["Soigne", "Effet", "Risque", "Protège", "Munitions", "Outil"]
@@ -44,9 +44,15 @@ static func build(stack: ItemStack, width: float = 360.0) -> Control:
 	var name_label := UITheme.label(def.name + (" x%d" % stack.count if stack.count > 1 else ""), "HeaderLabel")
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(name_label)
+	var tags := HBoxContainer.new()
+	tags.add_theme_constant_override("separation", 10)
+	titles.add_child(tags)
 	var cat := UITheme.label(def.category_name().to_upper(), "SmallLabel")
 	cat.add_theme_color_override("font_color", cat_col.lightened(0.15))
-	titles.add_child(cat)
+	tags.add_child(cat)
+	var rar := UITheme.label("·  " + def.rarity_name().to_upper(), "SmallLabel")
+	rar.add_theme_color_override("font_color", def.rarity_color().lightened(0.1))
+	tags.add_child(rar)
 
 	if def.description != "":
 		var desc := UITheme.label(def.description, "NoteLabel")
@@ -91,8 +97,9 @@ static func build(stack: ItemStack, width: float = 360.0) -> Control:
 		w.text += "  (%s kg l'unité)" % _fmt_weight(def.weight)
 	w.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(w)
-	if def.value > 0:
-		footer.add_child(UITheme.label("Troc : %d" % (def.value * stack.count), "SmallLabel"))
+	var rl := UITheme.label(def.rarity_name(), "SmallLabel")
+	rl.add_theme_color_override("font_color", def.rarity_color())
+	footer.add_child(rl)
 	box.add_child(footer)
 	var hint := _usage_hint(def)
 	if hint != "":

@@ -211,6 +211,20 @@ func _validate() -> void:
 				load_errors.append("Zone %s : ressource inconnue %s" % [zid, res.get("id", "")])
 		for req in z.get("requires", []):
 			_check_item(str(req), "Zone " + zid)
+		for poi in z.get("poi", []):
+			if not PoiBuilder.TYPES.has(str(poi.get("id", ""))):
+				load_errors.append("Zone %s : lieu inconnu %s" % [zid, poi.get("id", "")])
+		if z.has("stash") and not loot_tables.has(str(z["stash"])):
+			load_errors.append("Zone %s : table de cache inconnue %s" % [zid, z["stash"]])
+		for res in z.get("rare", []):
+			if not resources.has(str(res.get("id", ""))):
+				load_errors.append("Zone %s : ressource rare inconnue %s" % [zid, res.get("id", "")])
+		for ev in z.get("events", {}):
+			if not ev in ["airdrop", "horde"]:
+				load_errors.append("Zone %s : événement inconnu %s" % [zid, ev])
+	for t in ["camp_poi", "luggage", "heli_crate", "airdrop"]:
+		if not loot_tables.has(t):
+			load_errors.append("Table de butin manquante : " + t)
 	for sid in structures:
 		var s: Dictionary = structures[sid]
 		for tier in s.get("tiers", []):
@@ -253,5 +267,6 @@ func _validate_sounds() -> void:
 			_check_sound(Structure.place_sound(sid, t), "Structure " + sid)
 	for surf in Zone.SURFACES:
 		_check_sound("step_" + surf, "Pas")
-	for sound in ["step_paw", "step_heavy", "step_drag", "loop_fire", "loop_water", "loop_toxic", "build_upgrade", "build_dismantle", "human_idle"]:
+	for sound in ["step_paw", "step_heavy", "step_drag", "loop_fire", "loop_water", "loop_toxic", "build_upgrade", "build_dismantle", "human_idle",
+			"plane_flyby", "crate_land", "poi_found", "horde_far"]:
 		_check_sound(sound, "Son")

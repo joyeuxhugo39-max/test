@@ -7,6 +7,7 @@ const CHARACTER_SHADER := preload("res://assets/shaders/character.gdshader")
 const GROUND_SHADER := preload("res://assets/shaders/ground.gdshader")
 const GRASS_SHADER := preload("res://assets/shaders/grass.gdshader")
 const WATER_SHADER := preload("res://assets/shaders/water.gdshader")
+const BUILD_GRID_SHADER := preload("res://assets/shaders/build_grid.gdshader")
 ## Matériaux photographiques CC0 (ambientCG), en couches : voir tools/build_textures.py.
 const PROPS_ALBEDO := preload("res://assets/textures/props_albedo.webp")
 const PROPS_NORMAL := preload("res://assets/textures/props_normal.webp")
@@ -110,6 +111,16 @@ static func ghost(valid: bool) -> StandardMaterial3D:
 		m.no_depth_test = false
 		_cache[key] = m
 	return _cache[key]
+
+
+## Grille et emprise du mode construction (une seule instance à la fois).
+static func build_grid() -> ShaderMaterial:
+	if not _cache.has("build_grid"):
+		var m := ShaderMaterial.new()
+		m.shader = BUILD_GRID_SHADER
+		m.render_priority = -1
+		_cache["build_grid"] = m
+	return _cache["build_grid"]
 
 
 static func grass() -> ShaderMaterial:
