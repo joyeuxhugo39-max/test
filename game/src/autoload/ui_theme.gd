@@ -27,6 +27,18 @@ const THIRST := Color("3c8cc0")
 const ENERGY := Color("c4b24a")
 const STAMINA := Color("8db36a")
 const XP := Color("d8b25a")
+const SLOT_TOP := Color(0.135, 0.138, 0.118, 0.96)
+const SLOT_BOTTOM := Color(0.07, 0.074, 0.066, 0.96)
+const SLOT_TOP_HOVER := Color(0.2, 0.19, 0.15, 0.98)
+
+## Écrans reliés par la barre d'onglets (ordre d'affichage) : id, nom, action clavier.
+const NAV_SCREENS := [
+	["inventory", "Inventaire", "inventory"],
+	["crafting", "Fabrication", "crafting"],
+	["build", "Construction", "build"],
+	["map", "Carte", "map"],
+	["character", "Personnage", "character"],
+]
 
 var font_regular: Font
 var font_semibold: Font
@@ -61,12 +73,56 @@ static func flat_box(bg: Color, border: Color = Color.TRANSPARENT, border_width:
 
 
 func panel_box() -> StyleBoxFlat:
-	var sb := flat_box(PANEL, BORDER, 1, 3, 16.0)
-	sb.shadow_color = Color(0, 0, 0, 0.55)
-	sb.shadow_size = 10
-	sb.border_width_top = 2
-	sb.border_color = BORDER_LIGHT.darkened(0.15)
+	var sb := flat_box(PANEL, BORDER, 1, 2, 18.0)
+	sb.shadow_color = Color(0, 0, 0, 0.6)
+	sb.shadow_size = 18
+	sb.shadow_offset = Vector2(0, 6)
+	sb.border_color = BORDER_LIGHT.darkened(0.25)
 	return sb
+
+
+## Équerres d'angle dessinées par-dessus le fond d'un contrôle (panneaux, cadres).
+func add_corner_frame(c: Control, col: Color = ACCENT_DIM, length: float = 16.0, inset: float = 0.0, width: float = 2.0) -> void:
+	c.draw.connect(func() -> void:
+		var s := c.size
+		var i := inset + width * 0.5
+		for k in 4:
+			var sx := 1.0 if k % 2 == 0 else -1.0
+			var sy := 1.0 if k < 2 else -1.0
+			var p := Vector2(i if sx > 0 else s.x - i, i if sy > 0 else s.y - i)
+			c.draw_line(p - Vector2(sx, 0) * width * 0.5, p + Vector2(length * sx, 0), col, width)
+			c.draw_line(p, p + Vector2(0, length * sy), col, width))
+
+
+## Touche de clavier stylisée (« E », « Tab »...).
+func keycap(text: String, font_size: int = 15) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := flat_box(Color(0.1, 0.1, 0.085, 0.92), BORDER_LIGHT, 1, 3, 5.0)
+	sb.border_width_bottom = 2
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 1
+	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var l := label(text, "", HORIZONTAL_ALIGNMENT_CENTER)
+	l.add_theme_font_override("font", font_bold)
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", TEXT)
+	l.custom_minimum_size = Vector2(font_size * 0.75, 0)
+	p.add_child(l)
+	return p
+
+
+## Dégradé vertical (rectangle) : sert aux fonds de cases et de jauges.
+static func draw_vgradient(ci: CanvasItem, r: Rect2, top: Color, bottom: Color) -> void:
+	ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
+		PackedColorArray([top, top, bottom, bottom]))
+
+
+## Dégradé horizontal.
+static func draw_hgradient(ci: CanvasItem, r: Rect2, left: Color, right: Color) -> void:
+	ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
+		PackedColorArray([left, right, right, left]))
 
 
 func _build_theme() -> Theme:
@@ -155,6 +211,34 @@ func _build_theme() -> Theme:
 	t.set_stylebox("pressed", "TabToggle", tab_on)
 	t.set_stylebox("hover_pressed", "TabToggle", tab_on)
 	t.set_font_size("font_size", "TabToggle", 20)
+
+	# Onglets de navigation entre écrans (au-dessus du panneau)
+	t.set_type_variation("NavTab", "Button")
+	var nav := flat_box(Color(0.05, 0.055, 0.05, 0.82), BORDER, 1, 0, 18.0)
+	nav.border_width_bottom = 0
+	nav.content_margin_top = 7
+	nav.content_margin_bottom = 7
+	var nav_hover := nav.duplicate()
+	nav_hover.bg_color = Color(0.12, 0.11, 0.08, 0.92)
+	nav_hover.border_color = BORDER_LIGHT
+	var nav_on := flat_box(PANEL, BORDER_LIGHT.darkened(0.25), 1, 0, 18.0)
+	nav_on.border_width_bottom = 0
+	nav_on.border_width_top = 3
+	nav_on.border_color = ACCENT
+	nav_on.content_margin_top = 7
+	nav_on.content_margin_bottom = 7
+	t.set_stylebox("normal", "NavTab", nav)
+	t.set_stylebox("hover", "NavTab", nav_hover)
+	t.set_stylebox("pressed", "NavTab", nav_on)
+	t.set_stylebox("hover_pressed", "NavTab", nav_on)
+	t.set_stylebox("disabled", "NavTab", nav_on)
+	t.set_color("font_color", "NavTab", TEXT_DIM)
+	t.set_color("font_hover_color", "NavTab", TEXT)
+	t.set_color("font_pressed_color", "NavTab", Color("f2e6c4"))
+	t.set_color("font_hover_pressed_color", "NavTab", Color("f2e6c4"))
+	t.set_color("font_disabled_color", "NavTab", Color("f2e6c4"))
+	t.set_font("font", "NavTab", font_bold)
+	t.set_font_size("font_size", "NavTab", 21)
 
 	# Barres de progression
 	t.set_stylebox("background", "ProgressBar", flat_box(Color(0.03, 0.03, 0.03, 0.85), Color(0, 0, 0, 0.9), 1, 1, 0.0))

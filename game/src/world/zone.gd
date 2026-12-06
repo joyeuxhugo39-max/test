@@ -23,6 +23,17 @@ var toxic := false
 ## Zone de construction autorisée (refuge) : Rect2 en mètres, ou Rect2() si aucune.
 var build_area := Rect2()
 
+## Nature du sol, pour le son des pas : un octet par case de 1 m (index dans SURFACES).
+const SURFACES: Array[String] = ["grass", "dirt", "gravel", "concrete", "wood", "metal", "water", "mud"]
+var surface := PackedByteArray()
+## Planchers construits (case -> niveau 0 bois, 1 pierre, 2 métal).
+var floor_tiles: Dictionary = {}
+## Points d'ancrage des sons d'ambiance : "building" -> [[centre, demi-taille]],
+## "water" -> [[centre, rayon]].
+var sound_anchors: Dictionary = {"building": [], "water": []}
+## Lieux à découvrir (PoiBuilder) : [{key, kind, name, pos, radius, xp}].
+var pois: Array = []
+
 var props: Node3D
 var resources_root: Node3D
 var containers_root: Node3D
@@ -131,6 +142,35 @@ func is_walkable(p: Vector3) -> bool:
 	return not astar.is_point_solid(world_to_cell(p))
 
 
+# --- Sol et sons de pas -----------------------------------------------------------
+
+func surface_at(p: Vector3) -> String:
+	if surface.is_empty():
+		return "dirt"
+	var c := world_to_cell(p)
+	return SURFACES[surface[c.y * size + c.x]]
+
+
+## Surface sous un personnage : plancher construit s'il y en a un, sinon le sol.
+func footstep_surface(p: Vector3) -> String:
+	if not floor_tiles.is_empty():
+		var t: Variant = floor_tiles.get(world_to_cell(p))
+		if t != null:
+			return ["wood", "concrete", "metal"][clampi(int(t), 0, 2)]
+	return surface_at(p)
+
+
+## Enregistre (niveau >= 0) ou retire (-1) un plancher de 2 × 2 m centré en p.
+func set_floor(p: Vector3, floor_tier: int) -> void:
+	for ox in [-0.5, 0.5]:
+		for oz in [-0.5, 0.5]:
+			var c := world_to_cell(p + Vector3(ox, 0.0, oz))
+			if floor_tier < 0:
+				floor_tiles.erase(c)
+			else:
+				floor_tiles[c] = floor_tier
+
+
 ## Chemin (liste de points du monde) entre deux positions.
 func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var a := world_to_cell(from)
@@ -170,6 +210,26 @@ func random_free_position(margin: float = 6.0, avoid: Vector3 = Vector3.INF, avo
 
 
 # --- Requêtes ------------------------------------------------------------------
+
+## Positions et rayons des ennemis vivants, relevés une fois par pas de physique
+## (évitement mutuel : chaque ennemi les parcourt sans recalculer les positions).
+var crowd_positions := PackedVector3Array()
+var crowd_radii := PackedFloat32Array()
+var _crowd_frame := -1
+
+
+func refresh_crowd() -> void:
+	var f := Engine.get_physics_frames()
+	if f == _crowd_frame:
+		return
+	_crowd_frame = f
+	crowd_positions.clear()
+	crowd_radii.clear()
+	for e in enemies_root.get_children():
+		if e is Enemy and (e as Enemy).state != Enemy.State.DEAD:
+			crowd_positions.append((e as Enemy).global_position)
+			crowd_radii.append((e as Enemy).body_radius())
+
 
 func get_enemies() -> Array:
 	return enemies_root.get_children().filter(func(e: Node) -> bool: return e.has_method("is_alive") and e.is_alive())

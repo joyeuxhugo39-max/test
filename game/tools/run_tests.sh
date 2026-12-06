@@ -32,9 +32,9 @@ run() {
 		[ -n "$SHOTS" ] && cmd+=(-- "$SHOTS")
 	fi
 	printf '%-28s' "$name"
-	# Échec aussi si un script ne compile pas ou si aucune vérification n'a eu lieu.
+	# Échec aussi si un script ou un shader ne compile pas, ou si aucune vérification n'a eu lieu.
 	if timeout 900 "${cmd[@]}" > "$log" 2>&1 \
-		&& ! grep -qE 'Parse Error|Compile Error' "$log" \
+		&& ! grep -qE 'Parse Error|Compile Error|SHADER ERROR' "$log" \
 		&& ! grep -qE '^0 / 0 vérifications' "$log"; then
 		echo "OK   $(grep -hE 'vérifications réussies|Scripts vérifiés|Erreurs de données' "$log" | tail -1)"
 	else
@@ -52,6 +52,11 @@ run "Chargement des données"   res://tests/smoke_test.tscn    headless
 run "Parcours menu/sauvegarde" res://tests/flow_test.tscn     window
 run "Boucle de jeu"            res://tests/gameplay_test.tscn window
 run "Combat et ennemis"        res://tests/combat_test.tscn   window
+# Avec un dossier de captures : aussi le menu principal et chaque écran de l'interface en jeu.
+if [ -n "$SHOTS" ]; then
+	run "Captures du menu"         res://tests/menu_shot.tscn     window
+	run "Captures de l'interface"  res://tests/ui_shot.tscn       window
+fi
 
 echo
 if [ "$FAILED" -eq 0 ]; then

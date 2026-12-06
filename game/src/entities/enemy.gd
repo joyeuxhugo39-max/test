@@ -18,7 +18,7 @@ extends CharacterBody3D
 ## invités, l'ennemi est une « marionnette » (puppet) qui reproduit position,
 ## animations et effets reçus de l'hôte ; les coups qu'on lui porte sont transmis à l'hôte.
 
-enum State { IDLE, WANDER, INVESTIGATE, CHASE, ATTACK, RECOVER, STAGGER, FLEE, REPOSITION, RELOAD, SCREAM, DEAD }
+enum State { IDLE, WANDER, INVESTIGATE, CHASE, ATTACK, RECOVER, STAGGER, FLEE, REPOSITION, RELOAD, SCREAM, DEAD, KNOCKDOWN }
 
 const THINK_INTERVAL := 0.2
 const REPATH_INTERVAL := 0.8
@@ -26,6 +26,12 @@ const LOSE_TIME := 9.0
 const SLEEP_DISTANCE := 70.0
 const CORPSE_TIME := 9.0
 const BAR_WIDTH := 0.9
+## Jetons d'attaque : seuls quelques ennemis au corps à corps harcèlent une même cible à la
+## fois (un colosse compte double) ; les autres l'encerclent en attendant leur tour. Ils
+## restent menaçants, mais le joueur n'est pas frappé de tous les côtés en même temps.
+const TOKEN_BUDGET := 3
+## Actions d'attaque dont la zone est dessinée au sol pendant la préparation.
+const TELEGRAPHED := ["claw", "slam", "bite", "swing", "shoot"]
 
 var enemy_id := ""
 var spawn_key := ""
@@ -33,6 +39,8 @@ var spawn_key := ""
 var net_id := 0
 var puppet := false
 var night_only := false
+## Membre d'une horde en marche (EventDirector) : ne s'endort pas loin des joueurs.
+var horde := false
 var def: Dictionary = {}
 var zone: Zone
 var behavior := ""
@@ -58,6 +66,9 @@ var _path_i := 0
 var _path_goal := Vector3.INF
 var _repath := 0.0
 var _think := 0.0
+var _sep_push := Vector3.ZERO
+var _sep_phase := 0
+static var _spawned := 0
 var _state_t := 0.0
 var _state_dur := 0.0
 var _attack_cd := 0.0
@@ -85,6 +96,23 @@ var _bar_root: Node3D
 var _bar_fill: MeshInstance3D
 var _bar_mesh: QuadMesh
 var _bar_t := 0.0
+var _token_key := 0
+var _token_ok := true
+var _token_check := 0.0
+var _token_cool := 0.0
+var _face_target := false
+var _last_push := Vector3.ZERO
+var _last_knock := 0.0
+var _corpse_push := Vector3.ZERO
+var _death_yaw := INF
+var _fell := false
+var _tele: MeshInstance3D
+var _tele_mat: ShaderMaterial
+var _tele_t := 0.0
+var _tele_dur := 1.0
+var _tele_fade := 0.0
+static var _tokens: Dictionary = {}        ## id de la cible -> ennemis qui l'attaquent
+static var _token_denied: Dictionary = {}  ## id de la cible -> instant du dernier refus (ms)
 
 
 func setup(id: String, key: String, owner_zone: Zone) -> void:
@@ -105,6 +133,8 @@ func setup(id: String, key: String, owner_zone: Zone) -> void:
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_sep_phase = _spawned % 2
+	_spawned += 1
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4 | 16
 	home = global_position
@@ -126,8 +156,10 @@ func _ready() -> void:
 		model.action_finished.connect(_on_action_finished)
 		model.action_started.connect(func(action: String, duration: float) -> void:
 			Net.sync.enemy_action(self, action, duration))
-	if def.get("helmet", false) and model is HumanoidModel:
-		(model as HumanoidModel).set_equipment("military_helmet", "military_vest", "", "")
+	# Chez tous les joueurs : zone d'attaque au sol, bruit d'un corps renversé, pas.
+	model.action_started.connect(_on_model_action)
+	model.footstep.connect(_on_footstep)
+	model.action_impact.connect(_on_model_impact)
 	_build_overlay(s)
 	if not puppet:
 		Events.noise_emitted.connect(_on_noise)
@@ -141,29 +173,55 @@ func _ready() -> void:
 
 
 func _make_model() -> Node3D:
-	var s := float(def.get("scale", 1.0))
-	if is_wolf:
+	return make_model(def, _rng)
+
+
+## Modèle d'un ennemi d'après sa définition (apparence, carrure, équipement).
+static func make_model(d: Dictionary, rng: RandomNumberGenerator) -> Node3D:
+	var s := float(d.get("scale", 1.0))
+	var kind := str(d.get("model", ""))
+	var beh := str(d.get("behavior", ""))
+	if kind == "wolf":
 		var w := WolfModel.new()
-		w.fur_color = Color(str(def.get("fur", "4a4740")))
+		w.fur_color = Color(str(d.get("fur", "4a4740")))
 		w.scale = Vector3.ONE * s
 		return w
 	var h := HumanoidModel.new()
-	h.style = HumanoidModel.Style.ZOMBIE if is_zombie else HumanoidModel.Style.HUMAN
-	h.skin_color = Color(str(def.get("skin", "c09a7a")))
-	h.shirt_color = Color(str(def.get("shirt", "4d5243")))
-	h.pants_color = Color(str(def.get("pants", "3a4a5e")))
-	if is_zombie:
+	h.style = HumanoidModel.Style.ZOMBIE if kind == "zombie" else HumanoidModel.Style.HUMAN
+	h.skin_color = Color(str(d.get("skin", "c09a7a")))
+	h.shirt_color = Color(str(d.get("shirt", "4d5243")))
+	h.pants_color = Color(str(d.get("pants", "3a4a5e")))
+	if kind == "zombie":
 		h.hair_color = h.skin_color.darkened(0.55)
 		h.boots_color = Color("2a2622")
-		h.hunch = 16.0 if behavior != "screamer" else 6.0
-		h.limp = _rng.randf_range(0.0, 0.7) if behavior == "" else 0.0
-		h.bulk = 1.3 if behavior == "brute" else (1.45 if behavior == "bloater" else 1.0)
+		h.hunch = 16.0 if beh != "screamer" else 6.0
+		h.limp = rng.randf_range(0.0, 0.7) if beh == "" else 0.0
+		h.bulk = 1.3 if beh == "brute" else (1.45 if beh == "bloater" else 1.0)
 	else:
 		h.hair_color = Color("221a14")
 		h.boots_color = Color("1e1a16")
-		h.set_held_item(str(def.get("weapon", "")))
+		h.set_held_item(str(d.get("weapon", "")))
+	# Avant l'entrée dans l'arbre : le modèle est construit une seule fois, équipement compris.
+	if d.get("helmet", false):
+		h.set_equipment("military_helmet", "military_vest", "", "")
 	h.scale = Vector3.ONE * s
 	return h
+
+
+static var _models_ready := false
+
+
+## Construit d'avance le maillage de chaque type d'ennemi (une fois par session, pendant
+## le chargement de la première zone) : une apparition en cours de partie ne fige plus l'image.
+static func prebuild_models() -> void:
+	if _models_ready:
+		return
+	_models_ready = true
+	var rng := RandomNumberGenerator.new()
+	for id in Database.enemies:
+		var m := make_model(Database.get_enemy(id), rng)
+		m.call("build")
+		m.free()
 
 
 # --- Interface utilisée par le joueur et le monde ----------------------------------------
@@ -175,7 +233,12 @@ func is_alive() -> bool:
 func is_alerted() -> bool:
 	if puppet:
 		return _net_alerted and state != State.DEAD
-	return state in [State.CHASE, State.ATTACK, State.RECOVER, State.STAGGER, State.REPOSITION, State.RELOAD, State.SCREAM]
+	return state in [State.CHASE, State.ATTACK, State.RECOVER, State.STAGGER, State.REPOSITION, State.RELOAD, State.SCREAM, State.KNOCKDOWN]
+
+
+## Direction du regard (celle du modèle, valable aussi pour une marionnette).
+func facing_dir() -> Vector3:
+	return Vector3(-sin(model.rotation.y), 0.0, -cos(model.rotation.y))
 
 
 func body_radius() -> float:
@@ -208,7 +271,7 @@ func _physics_process(delta: float) -> void:
 		_puppet_process(delta)
 		return
 	var player = _choose_target()
-	if player == null or (not is_alerted() and global_position.distance_to(player.global_position) > SLEEP_DISTANCE):
+	if player == null or (not is_alerted() and not horde and global_position.distance_to(player.global_position) > SLEEP_DISTANCE):
 		model.move_velocity = Vector3.ZERO
 		return
 	_attack_cd -= delta
@@ -228,8 +291,15 @@ func _physics_process(delta: float) -> void:
 	_knock = _knock.move_toward(Vector3.ZERO, 16.0 * delta)
 	move_and_slide()
 	global_position.y = 0.0
-	if desired.length() > 0.2 and state != State.ATTACK:
+	if _face_target and player:
+		# Il tourne autour de sa cible sans la quitter des yeux.
+		var look: Vector3 = player.global_position - global_position
+		look.y = 0.0
+		if look.length() > 0.1:
+			_facing = MathUtil.turn_towards(_facing, look.normalized(), 1.0 - exp(-8.0 * delta))
+	elif desired.length() > 0.2 and state != State.ATTACK and state != State.KNOCKDOWN:
 		_facing = MathUtil.turn_towards(_facing, desired.normalized(), 1.0 - exp(-8.0 * delta))
+	_face_target = false
 	model.rotation.y = lerp_angle(model.rotation.y, atan2(-_facing.x, -_facing.z), 1.0 - exp(-14.0 * delta))
 	model.move_velocity = Vector3(velocity.x, 0, velocity.z)
 	model.sprinting = horiz.length() > _walk_speed() * 1.8
@@ -405,6 +475,14 @@ func _enter(s: State) -> void:
 			_state_dur = _rng.randf_range(0.25, 0.5) if behavior != "brute" else 0.9
 		State.STAGGER:
 			_state_dur = 0.45
+			model.play_action("stagger", 0.55)
+			_hide_telegraph()
+		State.KNOCKDOWN:
+			# Au sol puis relevé : sans défense pendant ce temps (dégâts accrus).
+			_state_dur = 1.5 if is_wolf else 1.9
+			model.play_action("knockdown", _state_dur)
+			_hide_telegraph()
+			_release_token()
 		State.FLEE:
 			_state_dur = _rng.randf_range(5.0, 7.0)
 		State.REPOSITION:
@@ -442,7 +520,7 @@ func _update_state(delta: float, player) -> Vector3:
 			return _chase(delta, player)
 		State.ATTACK:
 			return _attack_motion(player)
-		State.RECOVER, State.STAGGER:
+		State.RECOVER, State.STAGGER, State.KNOCKDOWN:
 			if _state_t > _state_dur:
 				_enter(State.CHASE)
 			return Vector3.ZERO
@@ -503,7 +581,13 @@ func _chase(delta: float, player) -> Vector3:
 	if behavior == "gunner":
 		return _chase_gunner(delta, player, dist)
 	var reach: float = float(def.get("attack_range", 1.4)) + player.body_radius()
-	if _can_see and dist <= reach and _attack_cd <= 0.0:
+	_token_cool -= delta
+	_token_check -= delta
+	if _token_check <= 0.0:
+		_token_check = 0.25
+		_token_ok = _token_cool <= 0.0 and _request_token(player)
+	# Sans jeton il attend son tour, sauf si le joueur vient au contact.
+	if _can_see and dist <= reach and _attack_cd <= 0.0 and (_token_ok or dist <= reach * 0.8):
 		_begin_attack(player)
 		return Vector3.ZERO
 	# Esquive des pillards quand le joueur frappe à proximité.
@@ -524,6 +608,8 @@ func _chase(delta: float, player) -> Vector3:
 			_last_seen_t = 0.0
 			_begin_attack(s)
 			return Vector3.ZERO
+	if not _token_ok and _can_see and dist < _ring_radius() + 4.0:
+		return _encircle(player, to, dist)
 	if dist <= reach * 0.85 and _can_see:
 		_facing = MathUtil.turn_towards(_facing, to.normalized(), 0.3)
 		return Vector3.ZERO
@@ -560,6 +646,86 @@ func _chase_gunner(delta: float, player, dist: float) -> Vector3:
 		return to.cross(Vector3.UP) * _strafe * _walk_speed()
 	var goal: Vector3 = player.global_position if _can_see else _last_seen
 	return _move_to(goal, _run_speed() * 0.85, delta, _direct and _can_see)
+
+
+# --- Attaques à tour de rôle et encerclement ---------------------------------------------
+
+func _token_weight() -> int:
+	return 2 if behavior == "brute" else 1
+
+
+## Demande le droit d'attaquer `target` (voir TOKEN_BUDGET). Les détenteurs qui ne s'en
+## occupent plus (mort, fuite, cible changée, trop loin) libèrent leur place.
+func _request_token(target: Node3D) -> bool:
+	var key := target.get_instance_id()
+	var holders: Array = _tokens.get(key, [])
+	var kept: Array = []
+	var used := 0
+	for e in holders:
+		if e == self or not is_instance_valid(e) or e._target != target:
+			continue
+		if e.state in [State.DEAD, State.FLEE, State.IDLE, State.WANDER, State.INVESTIGATE] or e._flat_dist(target.global_position) > 8.0:
+			continue
+		kept.append(e)
+		used += e._token_weight()
+	var granted := holders.has(self) or kept.is_empty() or used + _token_weight() <= TOKEN_BUDGET
+	if granted:
+		kept.append(self)
+		_token_key = key
+	else:
+		_token_denied[key] = Time.get_ticks_msec()
+	_tokens[key] = kept
+	return granted
+
+
+func _release_token() -> void:
+	if _token_key != 0:
+		var holders: Array = _tokens.get(_token_key, [])
+		holders.erase(self)
+	_token_ok = false
+	_token_check = 0.0
+
+
+## Distance à laquelle il attend son tour autour de sa cible.
+func _ring_radius() -> float:
+	if is_wolf:
+		return 3.6
+	if behavior == "bandit":
+		return 3.2
+	return float(def.get("attack_range", 1.4)) + 0.35 + (1.4 if behavior == "brute" else 0.9)
+
+
+## En attendant son tour : il tourne autour de sa cible à bonne distance, face à elle.
+## Les loups cherchent à passer dans le dos du joueur, les pillards se décalent sans
+## cesse, les infectés piétinent au plus près sans reculer.
+func _encircle(player, to: Vector3, dist: float) -> Vector3:
+	var away := -to / maxf(dist, 0.01)
+	var ang := atan2(away.x, away.z)
+	var turn := _strafe * 0.25
+	if is_wolf:
+		var back := away
+		if "model" in player and player.model:
+			back = (player.model as Node3D).global_transform.basis.z
+			back.y = 0.0
+		var goal := atan2(back.x, back.z) + 0.9 * _strafe
+		turn = clampf(wrapf(goal - ang, -PI, PI), -1.0, 1.0) * 1.8
+	elif behavior == "bandit":
+		if _rng.randf() < get_physics_process_delta_time() * 0.3:
+			_strafe = -_strafe
+		turn = _strafe * 0.8
+	var a := ang + turn * 0.5
+	var point: Vector3 = player.global_position + Vector3(sin(a), 0.0, cos(a)) * _ring_radius()
+	var v := point - global_position
+	v.y = 0.0
+	if not is_wolf and behavior != "bandit":
+		var out := v.dot(away)
+		if out > 0.0:
+			v -= away * out
+	_face_target = true
+	if v.length() < 0.15:
+		return Vector3.ZERO
+	var speed := _run_speed() * 0.55 if is_wolf else _walk_speed() * (1.3 if behavior == "bandit" else 0.9)
+	return v.normalized() * minf(speed, v.length() * 2.5)
 
 
 func _give_up() -> void:
@@ -619,18 +785,29 @@ func _pick_wander_point() -> Vector3:
 	return Vector3.INF
 
 
-## Évite que les ennemis s'empilent.
+## Évite que les ennemis s'empilent. Recalculé un pas sur deux (en alternance d'un
+## ennemi à l'autre) à partir des positions relevées une fois par pas pour la zone.
 func _separation() -> Vector3:
+	if (Engine.get_physics_frames() + _sep_phase) % 2 != 0:
+		return _sep_push
+	zone.refresh_crowd()
 	var push := Vector3.ZERO
-	for e in zone.enemies_root.get_children():
-		if e == self or not (e is Enemy) or e.state == State.DEAD:
-			continue
-		var d: Vector3 = global_position - e.global_position
-		d.y = 0.0
-		var l := d.length()
-		var min_d := body_radius() + (e as Enemy).body_radius() + 0.25
-		if l < min_d and l > 0.001:
-			push += d / l * (min_d - l) * 4.0
+	var me := global_position
+	var r := body_radius() + 0.25
+	var positions := zone.crowd_positions
+	var radii := zone.crowd_radii
+	for i in positions.size():
+		var dx := me.x - positions[i].x
+		var dz := me.z - positions[i].z
+		var min_d := r + radii[i]
+		var l2 := dx * dx + dz * dz
+		# Lui-même est dans la liste, à distance nulle.
+		if l2 < min_d * min_d and l2 > 0.000001:
+			var l := sqrt(l2)
+			var k := (min_d - l) * 4.0 / l
+			push.x += dx * k
+			push.z += dz * k
+	_sep_push = push
 	return push
 
 
@@ -766,6 +943,10 @@ func _on_action_finished(action: String) -> void:
 func _end_attack() -> void:
 	_attack_cd = float(def.get("attack_cooldown", 1.2)) * _rng.randf_range(0.85, 1.2)
 	_attack_target = null
+	# D'autres attendent leur tour : il cède sa place un moment.
+	if _token_key != 0 and Time.get_ticks_msec() - int(_token_denied.get(_token_key, -100000)) < 800:
+		_release_token()
+		_token_cool = 1.2
 	if is_wolf and _rng.randf() < 0.6:
 		_enter(State.REPOSITION)
 	else:
@@ -785,10 +966,14 @@ func _resolve_melee() -> void:
 	if not _is_player(t):
 		return
 	var p = t
-	var to: Vector3 = p.global_position - global_position
+	# Un joueur qui esquive au dernier moment est jugé là où il a commencé son esquive :
+	# si le coup l'aurait touché, il « passe à travers » (esquive parfaite).
+	var where: Vector3 = p.dodge_origin() if p.has_method("evading") and p.evading() else p.global_position
+	var to: Vector3 = where - global_position
 	to.y = 0.0
 	var reach: float = float(def.get("attack_range", 1.4)) + p.body_radius() + 0.3
-	var in_front := to.length() < 0.5 or _facing.angle_to(to.normalized()) < deg_to_rad(65.0)
+	# Le colosse frappe le sol : toute la zone autour de lui (cercle dessiné au sol).
+	var in_front := behavior == "brute" or to.length() < 0.5 or _facing.angle_to(to.normalized()) < deg_to_rad(65.0)
 	if to.length() > reach or not in_front:
 		_play("swing", -10.0)
 		return
@@ -797,6 +982,7 @@ func _resolve_melee() -> void:
 		"infection_chance": float(def.get("infection_chance", 0.0)),
 		"knockback": float(def.get("knockback", 3.0)),
 		"killer": display_name(),
+		"src": net_id,
 	})
 	_sound("hit", -2.0)
 
@@ -876,32 +1062,39 @@ func _scream_fx() -> void:
 func take_hit(dmg: float, from: Vector3, info: Dictionary, attacker: Node = null) -> void:
 	if state == State.DEAD:
 		return
+	var cls := str(info.get("class", "blunt"))
+	var stop := float(info.get("hitstop", 0.0))
+	_last_push = global_position - from
+	_last_push.y = 0.0
+	_last_push = _last_push.normalized() if _last_push.length() > 0.01 else -_facing
+	_last_knock = float(info.get("knockback", 2.0))
 	if puppet:
 		# Invité : retour visuel immédiat, l'hôte applique les dégâts.
 		var shown := dmg * (1.0 - float(def.get("armor", 0.0)))
-		_hit_fx(shown, bool(info.get("crit", false)), from)
+		_hit_fx(shown, bool(info.get("crit", false)), from, cls, stop)
 		hp = maxf(hp - shown, 1.0)
 		_bar_t = 5.0
 		_update_bar()
 		Net.sync.send_enemy_hit(self, dmg, from, info)
 		return
 	dmg *= 1.0 - float(def.get("armor", 0.0))
+	if state == State.KNOCKDOWN:
+		dmg *= 1.3
 	hp -= dmg
 	_bar_t = 5.0
 	_update_bar()
 	var crit: bool = info.get("crit", false)
 	var by_peer := int(info.get("by_peer", 0))
 	if by_peer == 0:
-		_hit_fx(dmg, crit, from)
+		_hit_fx(dmg, crit, from, cls, stop)
 	else:
 		# Coup d'un invité : il l'a déjà vu chez lui.
-		model.hit_reaction(clampf(dmg / max_hp * 3.0, 0.4, 1.3))
-	Net.sync.enemy_fx(self, "hit", [dmg, crit, from, by_peer])
+		model.hit_reaction(clampf(dmg / max_hp * 3.0, 0.4, 1.3), _last_push)
+		model.hitstop(stop)
+	Net.sync.enemy_fx(self, "hit", [dmg, crit, from, by_peer, cls, stop])
 	if _is_player(attacker):
 		_last_attacker = attacker
-	var push := global_position - from
-	push.y = 0.0
-	push = push.normalized() if push.length() > 0.01 else -_facing
+	var push := _last_push
 	var poise := int(def.get("poise", 0))
 	_knock = push * float(info.get("knockback", 2.0)) * 1.6 / (1.0 + poise)
 	if _rng.randf() < float(info.get("bleed", 0.0)):
@@ -922,11 +1115,27 @@ func take_hit(dmg: float, from: Vector3, info: Dictionary, attacker: Node = null
 		model.stop_action()
 		_enter(State.FLEE)
 		return
-	if int(info.get("stagger", 1)) > poise or crit:
+	# Mise à terre (coup final contondant, chevrotine à bout portant...) : pas le colosse.
+	if bool(info.get("knockdown", false)) and poise < 3 and state != State.FLEE and state != State.KNOCKDOWN:
+		_enter(State.KNOCKDOWN)
+		return
+	# Un coup porté pendant sa préparation l'interrompt (lance, coup final).
+	var interrupted := bool(info.get("interrupt", false)) and state == State.ATTACK and _state_t < float(def.get("windup", 0.5))
+	if (int(info.get("stagger", 1)) > poise or crit or interrupted) and state != State.KNOCKDOWN:
 		if state == State.ATTACK:
 			model.stop_action()
 		if state != State.FLEE:
 			_enter(State.STAGGER)
+
+
+## Esquive parfaite d'un joueur : l'attaquant, emporté par son élan, reste à découvert.
+func expose() -> void:
+	if puppet or state in [State.DEAD, State.KNOCKDOWN, State.FLEE]:
+		return
+	if state == State.ATTACK:
+		model.stop_action()
+	_enter(State.STAGGER)
+	_state_dur = 1.1
 
 
 func _update_bleed(delta: float) -> void:
@@ -941,26 +1150,66 @@ func _update_bleed(delta: float) -> void:
 		_die(_last_attacker if is_instance_valid(_last_attacker) else _local_player())
 
 
-## Effets d'un coup reçu (sang, chiffres de dégâts, réaction).
-func _hit_fx(dmg: float, crit: bool, from: Vector3) -> void:
+## Effets d'un coup reçu : giclée et son selon l'arme (contondant, tranchant, estoc,
+## balle), étincelles sur une protection, arrêt sur image, recul dans le sens du coup.
+func _hit_fx(dmg: float, crit: bool, from: Vector3, cls: String = "blunt", stop: float = 0.0) -> void:
 	var root := zone.effects_root
 	var push := global_position - from
 	push.y = 0.0
 	push = push.normalized() if push.length() > 0.01 else -_facing
-	Effects.burst(root, global_position + Vector3.UP * (0.6 if is_wolf else 1.2), "green_blood" if is_zombie else "blood", 7 if not crit else 14, push)
+	var center := global_position + Vector3.UP * (0.6 if is_wolf else 1.2 * float(def.get("scale", 1.0)))
+	var blood := "green_blood" if is_zombie else "blood"
+	var splat := 0.35
+	match cls:
+		"blade":
+			# Entaille : la giclée part de côté, dans le sens de la lame.
+			var side := push.cross(Vector3.UP) * (0.9 if _rng.randf() < 0.5 else -0.9)
+			Effects.burst(root, center, blood, 10 if not crit else 18, (push + side).normalized())
+			Audio.play_3d("impact_blade", center, -3.0, 0.1)
+			splat = 0.6
+		"thrust":
+			# Estoc : la giclée traverse, dans l'axe du coup.
+			Effects.burst(root, center + push * 0.15, blood, 8 if not crit else 15, push)
+			Audio.play_3d("impact_pierce", center, -3.0, 0.1)
+			splat = 0.5
+		"bullet":
+			Effects.burst(root, center + push * 0.1, blood, 5 if not crit else 11, push)
+			Audio.play_3d("impact_flesh", center, -4.0, 0.12)
+		"explosion":
+			Effects.burst(root, center, blood, 8, Vector3.UP)
+		_:
+			# Contondant : choc sourd, peu de sang, poussière des vêtements.
+			Effects.burst(root, center, blood, 4 if not crit else 9, (push + Vector3.UP * 0.6).normalized())
+			Effects.burst(root, center, "dust", 2, Vector3.UP)
+			Audio.play_3d("impact_blunt", center, -2.0, 0.1)
+	if float(def.get("armor", 0.0)) >= 0.25 and cls != "explosion":
+		Effects.burst(root, center + Vector3.UP * 0.15, "sparks", 6, -push)
+		Audio.play_3d("impact_armor", center, -7.0, 0.1)
+	if crit:
+		Audio.play_3d("impact_crit", center, -4.0, 0.05)
 	Effects.float_text(root, global_position + Vector3.UP * (1.3 if is_wolf else 2.1), ("%d !" if crit else "%d") % roundi(dmg), Color("ffb040") if crit else Color("f0e8d8"), 56 if crit else 44)
-	if _rng.randf() < 0.35:
+	if _rng.randf() < splat:
 		Effects.blood_splat(root, global_position + push * 0.4, Color("2a3008") if is_zombie else Color("3a0606"), 0.6)
-	model.hit_reaction(clampf(dmg / max_hp * 3.0, 0.4, 1.3))
+	model.hit_reaction(clampf(dmg / max_hp * 3.0, 0.4, 1.3), push)
+	if stop > 0.0:
+		model.hitstop(stop)
 
 
 func _die(killer: Node) -> void:
 	if state == State.DEAD:
 		return
+	# Il tombe dans le sens du dernier coup : en arrière s'il venait de face.
 	var backward := _rng.randf() < 0.6
-	_die_visual(backward)
+	var yaw: float = model.rotation.y
+	if _last_push != Vector3.ZERO:
+		if is_wolf:
+			backward = (model.global_transform.basis.inverse() * _last_push).x < 0.0
+		else:
+			backward = facing_dir().dot(_last_push) < 0.0
+			yaw = atan2(_last_push.x, _last_push.z) if backward else atan2(-_last_push.x, -_last_push.z)
+	_die_visual(backward, yaw)
 	_killer = killer
-	Net.sync.enemy_fx(self, "die", [backward])
+	Net.sync.enemy_fx(self, "die", [backward, yaw])
 	var killed: Dictionary = zone.state.get("killed", {})
 	killed[spawn_key] = true
 	zone.state["killed"] = killed
@@ -976,8 +1225,13 @@ func _die(killer: Node) -> void:
 		_drop_loot()
 
 
-func _die_visual(backward: bool) -> void:
+func _die_visual(backward: bool, yaw: float = INF) -> void:
 	state = State.DEAD
+	_release_token()
+	_hide_telegraph()
+	_death_yaw = yaw if not is_wolf else INF
+	_corpse_push = _last_push * clampf(_last_knock, 0.0, 5.0) * 0.25
+	_fell = false
 	_state_t = 0.0
 	remove_from_group("enemies")
 	collision_layer = 0
@@ -1024,7 +1278,7 @@ func _explode() -> void:
 	for e in zone.get_enemies():
 		var d: float = e.global_position.distance_to(global_position)
 		if d < radius:
-			e.take_hit(dmg * (1.0 - d / radius * 0.5), global_position, {"knockback": 6.0, "stagger": 3}, chain_attacker)
+			e.take_hit(dmg * (1.0 - d / radius * 0.5), global_position, {"knockback": 6.0, "stagger": 3, "class": "explosion", "knockdown": true}, chain_attacker)
 	for s in zone.structures_root.get_children():
 		if s is Structure and not s.is_queued_for_deletion() and s.global_position.distance_to(global_position) < radius:
 			(s as Structure).take_damage(dmg * 0.8, self)
@@ -1042,6 +1296,15 @@ func _explode_fx() -> void:
 
 func _process_corpse(delta: float) -> void:
 	_state_t += delta
+	if _death_yaw != INF:
+		model.rotation.y = lerp_angle(model.rotation.y, _death_yaw, 1.0 - exp(-12.0 * delta))
+	if _state_t < 0.5:
+		# Le corps glisse un peu, emporté par le coup.
+		global_position += _corpse_push * delta * (1.0 - _state_t / 0.5) * 2.0
+	if not _fell and _state_t > (0.42 if is_wolf else 0.6):
+		_fell = true
+		Audio.play_3d("body_fall", global_position, -5.0 + (4.0 if behavior == "brute" else 0.0), 0.1)
+		Effects.burst(zone.effects_root, global_position + Vector3.UP * 0.15, "dust", 5, Vector3.UP)
 	if _state_t > CORPSE_TIME:
 		model.set_dissolve(clampf((_state_t - CORPSE_TIME) / 1.5, 0.0, 1.0))
 		if _state_t > CORPSE_TIME + 1.6:
@@ -1083,7 +1346,7 @@ func _build_overlay(s: float) -> void:
 	_update_bar()
 
 
-func _bar_material(c: Color, priority: int) -> StandardMaterial3D:
+static func _bar_material(c: Color, priority: int) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1114,6 +1377,7 @@ func _show_indicator(text: String, color: Color) -> void:
 
 
 func _update_overlay(delta: float) -> void:
+	_update_telegraph(delta)
 	if _indicator_t > 0.0:
 		_indicator_t -= delta
 		_indicator.modulate.a = clampf(_indicator_t / 0.4, 0.0, 1.0)
@@ -1122,6 +1386,81 @@ func _update_overlay(delta: float) -> void:
 	if _bar_t > 0.0:
 		_bar_t -= delta
 	_bar_root.visible = hp < max_hp and (_bar_t > 0.0 or is_alerted())
+
+
+# --- Zone d'attaque au sol (lisibilité des coups) -----------------------------------------
+
+## Début d'une action du modèle (chez tous les joueurs) : une attaque dessine sa zone
+## au sol, qui se remplit pendant la préparation ; toute autre action l'efface.
+func _on_model_action(action: String, duration: float) -> void:
+	if not TELEGRAPHED.has(action) or not (puppet or state == State.ATTACK):
+		_hide_telegraph()
+		return
+	if _tele == null:
+		_tele = MeshInstance3D.new()
+		_tele_mat = ShaderMaterial.new()
+		_tele_mat.shader = Effects.telegraph_shader()
+		_tele.material_override = _tele_mat
+		_tele.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_tele.position = Vector3(0, 0.04, 0)
+		add_child(_tele)
+	var reach := float(def.get("attack_range", 1.4))
+	var tint := Color("f04a1e")
+	var sides := 1.0
+	var lead := duration * float(model.impact_fraction(action))
+	match action:
+		"slam":
+			sides = 0.0
+			if behavior == "bloater":
+				_tele.mesh = Effects.telegraph_mesh("disc", float(def.get("explosion", {}).get("radius", 3.5)))
+				tint = Color("b8d040")
+			else:
+				_tele.mesh = Effects.telegraph_mesh("disc", reach + 0.65)
+				tint = Color("e0321a")
+		"shoot":
+			_tele.mesh = Effects.telegraph_mesh("line", reach + 2.0)
+			tint = Color("ffb030")
+			lead = duration - 0.2
+		_:
+			_tele.mesh = Effects.telegraph_mesh("sector", reach + 0.65, 65.0)
+	_tele_mat.set_shader_parameter("tint", tint)
+	_tele_mat.set_shader_parameter("sides", sides)
+	_tele_mat.set_shader_parameter("fill", 0.0)
+	_tele.rotation.y = model.rotation.y
+	_tele.visible = true
+	_tele_t = 0.0
+	_tele_dur = maxf(lead, 0.05)
+	_tele_fade = 0.0
+
+
+func _on_model_impact(action: String) -> void:
+	if action == "knockdown":
+		Audio.play_3d("body_fall", global_position, -6.0, 0.1)
+		Effects.burst(zone.effects_root, global_position + Vector3.UP * 0.2, "dust", 6, Vector3.UP)
+
+
+func _update_telegraph(delta: float) -> void:
+	if _tele == null or not _tele.visible:
+		return
+	_tele.rotation.y = model.rotation.y
+	if _tele_fade > 0.0:
+		# Le coup est parti : bref éclat, puis la zone s'efface.
+		_tele_fade -= delta
+		_tele_mat.set_shader_parameter("alpha", clampf(_tele_fade / 0.18, 0.0, 1.0) * 1.3)
+		if _tele_fade <= 0.0:
+			_tele.visible = false
+		return
+	_tele_t += delta
+	var f := clampf(_tele_t / _tele_dur, 0.0, 1.0)
+	_tele_mat.set_shader_parameter("fill", f)
+	_tele_mat.set_shader_parameter("alpha", 0.4 + 0.5 * f)
+	if f >= 1.0:
+		_tele_fade = 0.18
+
+
+func _hide_telegraph() -> void:
+	if _tele:
+		_tele.visible = false
 
 
 func _sound(kind: String, volume: float, broadcast: bool = true) -> void:
@@ -1140,15 +1479,35 @@ func _play(sound: String, volume: float) -> void:
 	Net.sync.enemy_fx(self, "audio", [sound, volume])
 
 
-## Grognements d'ambiance : joués localement par chaque joueur.
+## Grognements d'ambiance : joués localement par chaque joueur. Les pillards au repos
+## toussent ou reniflent : on peut les entendre avant de les voir.
 func _ambient_sound(delta: float) -> void:
 	_groan_t -= delta
 	if _groan_t > 0.0:
 		return
 	_groan_t = _rng.randf_range(5.0, 13.0) * (0.6 if is_alerted() else 1.0)
 	var player := _local_player()
-	if player and global_position.distance_to(player.global_position) < 24.0 and (is_zombie or (is_wolf and is_alerted())):
+	if player == null:
+		return
+	var d := global_position.distance_to(player.global_position)
+	if d < 24.0 and (is_zombie or (is_wolf and is_alerted())):
 		_sound("idle", -6.0, false)
+	elif d < 18.0 and not is_zombie and not is_wolf and not is_alerted() and _rng.randf() < 0.45:
+		_sound("idle", -9.0, false)
+
+
+## Pas : pattes du loup, pas lourds de la brute, pieds traînés ou pas selon le sol.
+func _on_footstep() -> void:
+	if state == State.DEAD:
+		return
+	if is_wolf:
+		Audio.footstep(global_position, "paw", -12.0, true)
+	elif behavior == "brute":
+		Audio.footstep(global_position, "heavy", -5.0, true)
+	elif is_zombie and (_rng.randf() < 0.55 or not is_alerted()):
+		Audio.footstep(global_position, "drag", -11.0, true)
+	else:
+		Audio.footstep(global_position, zone.footstep_surface(global_position) if zone else "dirt", -10.0, true)
 
 
 # --- Marionnette (invité) ---------------------------------------------------------------------
@@ -1192,10 +1551,14 @@ func net_fx(kind: String, args: Array) -> void:
 	match kind:
 		"hit":
 			if args.size() >= 4 and int(args[3]) != Net.my_id():
-				_hit_fx(float(args[0]), bool(args[1]), args[2])
+				var push: Vector3 = global_position - (args[2] as Vector3)
+				push.y = 0.0
+				if push.length() > 0.01:
+					_last_push = push.normalized()
+				_hit_fx(float(args[0]), bool(args[1]), args[2], str(args[4]) if args.size() > 4 else "blunt", float(args[5]) if args.size() > 5 else 0.0)
 		"die":
 			if state != State.DEAD:
-				_die_visual(bool(args[0]) if args.size() > 0 else true)
+				_die_visual(bool(args[0]) if args.size() > 0 else true, float(args[1]) if args.size() > 1 else INF)
 		"explode":
 			_explode_fx()
 		"scream":

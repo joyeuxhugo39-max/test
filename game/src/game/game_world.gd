@@ -13,6 +13,8 @@ var zone: Zone
 var player: Player
 var camera_rig: CameraRig
 var day_night: DayNight
+var ambience: AmbienceDirector
+var events: EventDirector
 var screen_fx: ColorRect
 var ui: GameUI
 var build_controller: BuildController
@@ -22,6 +24,8 @@ var _transitioning := false
 var _spawn_check := 0.0
 var _respawn_enemy_timer := 0.0
 var _fade_tween: Tween
+var _players_cache: Array = []
+var _players_key := Vector2i(-1, -1)
 
 
 func _ready() -> void:
@@ -29,6 +33,13 @@ func _ready() -> void:
 	day_night = DayNight.new()
 	day_night.name = "DayNight"
 	add_child(day_night)
+	ambience = AmbienceDirector.new()
+	ambience.name = "Ambience"
+	add_child(ambience)
+	events = EventDirector.new()
+	events.name = "Events"
+	events.world = self
+	add_child(events)
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
@@ -63,9 +74,10 @@ func _ready() -> void:
 	# Partie quittée sur l'écran de mort : on applique la réapparition avant de charger.
 	if Game.player.stats.health <= 0.0:
 		Game.respawn_player()
+	Audio.preload_all()
 	load_zone(Game.current_zone, Game.player_position)
 	_set_fade(1.0)
-	fade_to(0.0, 0.8)
+	_fade_in_after_warmup()
 
 
 func _exit_tree() -> void:
@@ -102,6 +114,7 @@ func load_zone(zone_id: String, at: Variant = null) -> void:
 		zone.queue_free()
 		zone = null
 	Game.refresh_zone_if_needed(zone_id)
+	Enemy.prebuild_models()
 	zone = ZoneBuilder.build(zone_id)
 	add_child(zone)
 	player.zone = zone
@@ -111,9 +124,9 @@ func load_zone(zone_id: String, at: Variant = null) -> void:
 	player.global_position = Vector3(pos.x, 0.0, pos.z)
 	player._last_pos = player.global_position
 	camera_rig.snap_to_target()
-	day_night.zone_fog_tint = Color(0.75, 1.0, 0.45) if zone.toxic else Color(1, 1, 1)
+	day_night.zone_fog_tint = Color(0.82, 1.0, 0.62) if zone.toxic else Color(1, 1, 1)
 	day_night.zone_fog_density = 0.012 if zone.toxic else 0.0
-	Audio.play_ambience(str(zone.def.get("ambience", "amb_forest")))
+	ambience.setup(zone, player)
 	if not Net.is_guest():
 		_spawn_enemies()
 	Game.player_position = player.global_position
@@ -127,13 +140,20 @@ func is_transitioning() -> bool:
 
 ## Joueurs que les ennemis peuvent viser dans cette zone : le joueur local et,
 ## en multijoueur, les survivants des autres joueurs présents ici.
+## Calculé une fois par image (chaque ennemi l'interroge à chaque pas) : ne pas modifier
+## le tableau renvoyé.
 func players() -> Array:
+	var key := Vector2i(Engine.get_physics_frames(), Engine.get_process_frames())
+	if key == _players_key:
+		return _players_cache
 	var out: Array = []
 	if player and player.is_targetable():
 		out.append(player)
 	for a in Net.sync.avatars.values():
 		if is_instance_valid(a) and a.is_targetable():
 			out.append(a)
+	_players_cache = out
+	_players_key = key
 	return out
 
 
@@ -163,6 +183,7 @@ func travel(zone_id: String) -> void:
 	if Game.travel_to(zone_id):
 		load_zone(zone_id)
 		Net.sync.broadcast_zone()
+		await ShaderWarmup.run(self)
 		Events.notify.emit("Voyage : %d h %02d de marche" % [int(cost["minutes"]) / 60, int(cost["minutes"]) % 60], "info")
 	player.input_blocked = false
 	await fade_to(0.0, 0.8)
@@ -186,6 +207,7 @@ func guest_load_zone(zone_id: String, at: Vector3) -> void:
 	_transitioning = true
 	_set_fade(1.0)
 	load_zone(zone_id, at)
+	await ShaderWarmup.run(self)
 	player.input_blocked = false
 	await fade_to(0.0, 0.8)
 	_transitioning = false
@@ -359,6 +381,15 @@ func respawn() -> void:
 
 
 # --- Fondu ------------------------------------------------------------------------------
+
+## Écran noir le temps de préchauffer les shaders, puis apparition de la scène.
+func _fade_in_after_warmup() -> void:
+	await ShaderWarmup.run(self)
+	# Calculs lents faits une fois par session, tant que l'écran est noir.
+	MapScreen.background()
+	if is_inside_tree():
+		fade_to(0.0, 0.8)
+
 
 func _set_fade(v: float) -> void:
 	(screen_fx.material as ShaderMaterial).set_shader_parameter("fade", v)

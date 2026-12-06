@@ -52,6 +52,18 @@ func kind() -> String:
 	return str(def.get("kind", "furniture"))
 
 
+## Son de pose (et de réparation) : clouage, pierre posée ou tôle selon le matériau.
+static func place_sound(id: String, struct_tier: int) -> String:
+	var d := Database.get_structure(id)
+	if str(d.get("kind", "furniture")) in ["floor", "wall", "door"]:
+		return ["build_wood", "build_stone", "build_metal"][clampi(struct_tier, 0, 2)]
+	if id in ["campfire", "furnace"]:
+		return "build_stone"
+	if id in ["workbench", "chest", "large_chest", "bed"]:
+		return "build_wood"
+	return "build_place"
+
+
 func max_hp() -> float:
 	var tiers: Array = def.get("tiers", [{"hp": 100}])
 	return float(tiers[tier].get("hp", 100))
@@ -79,12 +91,13 @@ func _ready() -> void:
 		_light.light_color = Color("ff9a4a")
 		_light.light_energy = 1.6
 		_light.omni_range = 7.0
-		_light.shadow_enabled = Settings.quality() >= 2
+		_light.shadow_enabled = Settings.graphics("shadows") >= 3
 		_light.position = Vector3(0, 0.9, 0)
 		add_child(_light)
 		var fire := Effects.make_fire(1.0 if struct_id == "campfire" else 0.6)
 		fire.position = Vector3(0, 0.25, 0) if struct_id == "campfire" else Vector3(0, 0.55, 0.25)
 		add_child(fire)
+		Audio.attach_loop(self, "loop_fire", 0.0 if struct_id == "campfire" else -4.0, 16.0, fire.position)
 
 
 func _exit_tree() -> void:
@@ -152,9 +165,36 @@ func _build_visual() -> void:
 			_body = ModelFactory.add_collision(self, model, variant, LAYER)
 
 
+## Apparition : l'élément sort de terre (murs, portes, meubles) ou se déplie (planchers).
+func play_build_anim() -> void:
+	var flat := kind() == "floor"
+	for n in [_visual, _leaf_pivot]:
+		if n == null or not is_instance_valid(n):
+			continue
+		var node := n as Node3D
+		node.scale = Vector3(0.55, 1.0, 0.55) if flat else Vector3(1.0, 0.04, 1.0)
+		node.create_tween().tween_property(node, "scale", Vector3.ONE, 0.3 if flat else 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Amélioration : léger rebond du nouveau modèle et poussière.
+func play_upgrade_anim() -> void:
+	for n in [_visual, _leaf_pivot]:
+		if n == null or not is_instance_valid(n):
+			continue
+		var node := n as Node3D
+		node.scale = Vector3(1.1, 1.14, 1.1)
+		node.create_tween().tween_property(node, "scale", Vector3.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	if zone:
+		Effects.burst(zone.effects_root, global_position + Vector3.UP * 0.6, "dust", 14)
+
+
 ## Cellules de navigation bloquées (les infectés contournent les constructions).
 func _occupy(on: bool) -> void:
-	if zone == null or kind() == "floor":
+	if zone == null:
+		return
+	if kind() == "floor":
+		# Pas de collision, mais le son des pas change sur un plancher.
+		zone.set_floor(position, tier if on else -1)
 		return
 	if on:
 		_cells.clear()
@@ -332,6 +372,7 @@ func apply_net_state(d: Dictionary) -> void:
 		if _highlighted:
 			_highlighted = false
 			set_highlight(true)
+		play_upgrade_anim()
 	hp = new_hp
 	if kind() == "door":
 		var open := bool(d.get("open", door_open))
@@ -365,6 +406,7 @@ func upgrade() -> void:
 	if _highlighted:
 		_highlighted = false
 		set_highlight(true)
+	play_upgrade_anim()
 	Net.sync.struct_changed(self)
 
 

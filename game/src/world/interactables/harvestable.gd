@@ -7,7 +7,7 @@ extends Interactable
 ## une souche / des débris puis repousse après `respawn_hours` heures de jeu.
 
 const DEPLETED_MODEL := {
-	"pine": "stump", "birch": "stump", "dead_tree": "stump", "rock": "rubble", "ore": "rubble",
+	"pine": "stump", "birch": "stump", "dead_tree": "stump", "rock": "rubble", "ore": "rubble", "ore_rich": "rubble",
 }
 
 var res_id := ""
@@ -63,7 +63,7 @@ func _set_depleted(animate: bool) -> void:
 	var old_visual := _visual
 	_visual = null
 	if old_visual:
-		if animate and DEPLETED_MODEL.has(model) and model != "rock" and model != "ore":
+		if animate and DEPLETED_MODEL.has(model) and not model in ["rock", "ore", "ore_rich"]:
 			_fall_tree(old_visual)
 		else:
 			old_visual.queue_free()
@@ -73,7 +73,7 @@ func _set_depleted(animate: bool) -> void:
 		add_child(_depleted_visual)
 		if dm == "stump":
 			_body = ModelFactory.add_collision(self, dm, model_variant)
-	elif model in ["berry_bush", "fiber_plant", "mushrooms"]:
+	elif model in ["berry_bush", "fiber_plant", "mushrooms", "herbs"]:
 		# Plante cueillie : version clairsemée
 		_depleted_visual = ModelFactory.instantiate(model, 1)
 		add_child(_depleted_visual)

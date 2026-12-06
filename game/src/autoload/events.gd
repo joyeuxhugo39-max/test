@@ -23,6 +23,10 @@ signal item_crafted(item_id: String, count: int)
 ## Zones.
 signal zone_entered(zone_id: String)
 signal zone_discovered(zone_id: String)
+## Lieu à découvrir atteint, cache trouvée (titre, sous-titre du bandeau).
+signal poi_discovered(title: String, subtitle: String)
+## Événement du monde annoncé à tous : largage, horde (genre, texte, position).
+signal world_event(kind: String, text: String, position: Vector3)
 
 ## Mort du joueur / réapparition.
 signal player_died(cause: String)
@@ -49,6 +53,9 @@ signal new_day(day: int)
 
 ## La caméra doit trembler (intensité 0..1).
 signal camera_shake(strength: float)
+
+## Bref à-coup de la caméra dans une direction (impact d'un coup donné ou reçu), en mètres.
+signal camera_kick(direction: Vector3, strength: float)
 
 ## Le joueur a subi des dégâts (pour les effets d'écran).
 signal player_damaged(amount: float)

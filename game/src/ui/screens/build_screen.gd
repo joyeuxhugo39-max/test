@@ -72,7 +72,7 @@ func _refresh() -> void:
 		var cost: Array = def["tiers"][0].get("cost", [])
 		var lvl_ok := Game.player.progression.level >= int(def.get("level", 1))
 		var ok := here and lvl_ok and inv.has_all(cost)
-		var card := _card(UITheme.ui_icon("build_" + id), str(def.get("name", id)), _cost_lines(cost) if lvl_ok else "Niveau %d requis" % int(def.get("level", 1)), ok)
+		var card := _card(UITheme.ui_icon("build_" + id), str(def.get("name", id)), "" if lvl_ok else "Niveau %d requis" % int(def.get("level", 1)), ok, cost if lvl_ok else [])
 		card.tooltip_text = str(def.get("description", ""))
 		card.pressed.connect(func() -> void:
 			request_close()
@@ -95,32 +95,55 @@ func _refresh() -> void:
 		_kits.add_child(UITheme.label("Aucun kit. Fabriquez un feu de camp, un établi ou un coffre (touche %s)." % Settings.action_label("crafting"), "SmallLabel"))
 
 
-func _card(icon: Texture2D, name_text: String, sub: String, enabled: bool) -> Button:
+## Carte d'élément : grande icône, nom, coût en pastilles (possédé / requis).
+func _card(icon: Texture2D, name_text: String, sub: String, enabled: bool, cost: Array = []) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(230, 84)
+	b.custom_minimum_size = Vector2(190, 168)
 	b.disabled = not enabled
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_entered.connect(func() -> void: Audio.ui("ui_hover"))
-	var hb := HBoxContainer.new()
-	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hb.offset_left = 8
-	hb.offset_right = -8
-	hb.add_theme_constant_override("separation", 8)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(hb)
-	var ic := UITheme.icon_rect(icon, 60)
-	ic.modulate = Color.WHITE if enabled else Color(1, 1, 1, 0.4)
-	hb.add_child(ic)
+	b.draw.connect(func() -> void:
+		b.draw_rect(Rect2(1, b.size.y - 4, b.size.x - 2, 3), Color(UITheme.GOOD, 0.8) if enabled else Color(UITheme.BAD, 0.45)))
 	var v := VBoxContainer.new()
-	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	v.add_theme_constant_override("separation", -2)
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 10
+	v.offset_right = -10
+	v.offset_top = 10
+	v.offset_bottom = -10
+	v.add_theme_constant_override("separation", 4)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(v)
-	v.add_child(UITheme.label(name_text))
-	var sl := UITheme.label(sub, "SmallLabel")
-	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sl.custom_minimum_size = Vector2(140, 0)
-	v.add_child(sl)
+	b.add_child(v)
+	var ic := UITheme.icon_rect(icon, 64)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ic.modulate = Color.WHITE if enabled else Color(1, 1, 1, 0.4)
+	v.add_child(ic)
+	var n := UITheme.label(name_text, "", HORIZONTAL_ALIGNMENT_CENTER)
+	n.add_theme_font_override("font", UITheme.font_semibold)
+	v.add_child(n)
+	if not cost.is_empty():
+		var chips := HBoxContainer.new()
+		chips.alignment = BoxContainer.ALIGNMENT_CENTER
+		chips.add_theme_constant_override("separation", 10)
+		chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(chips)
+		var inv := Game.player.inventory
+		for c in cost:
+			var have := inv.count_item(str(c["id"]))
+			var need := int(c["count"])
+			var chip := HBoxContainer.new()
+			chip.add_theme_constant_override("separation", 3)
+			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var idef := Database.get_item(str(c["id"]))
+			chip.add_child(UITheme.icon_rect(idef.get_icon() if idef else null, 22))
+			var cl := UITheme.label("%d/%d" % [have, need], "SmallLabel")
+			cl.add_theme_color_override("font_color", UITheme.TEXT if have >= need else UITheme.BAD)
+			chip.add_child(cl)
+			chips.add_child(chip)
+	if sub != "":
+		var sl := UITheme.label(sub, "SmallLabel", HORIZONTAL_ALIGNMENT_CENTER)
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(sl)
 	return b
 
 
@@ -166,7 +189,7 @@ func _build_manage_panel() -> void:
 		b.pressed.connect(func() -> void:
 			inv.remove_all(cost)
 			t.upgrade()
-			Audio.play_3d("build_place", t.global_position, 0.0)
+			Audio.play_3d("build_upgrade", t.global_position, 0.0, 0.03)
 			Game.add_xp(8, "Amélioration")
 			_refresh())
 		actions.add_child(b)
@@ -177,7 +200,7 @@ func _build_manage_panel() -> void:
 		b.pressed.connect(func() -> void:
 			inv.remove_all(rcost)
 			t.repair()
-			Audio.play_3d("build_place", t.global_position, -3.0)
+			Audio.play_3d(Structure.place_sound(t.struct_id, t.tier), t.global_position, -3.0, 0.05)
 			_refresh())
 		actions.add_child(b)
 	var refund := t.refund()
@@ -197,6 +220,6 @@ func _build_manage_panel() -> void:
 			Game.world.player.receive_items(str(r["id"]), int(r["count"]))
 		t.dismantle()
 		_target = null
-		Audio.play_3d("struct_break", t.global_position, -2.0)
+		Audio.play_3d("build_dismantle", t.global_position, -2.0, 0.04)
 		_refresh())
 	actions.add_child(d)

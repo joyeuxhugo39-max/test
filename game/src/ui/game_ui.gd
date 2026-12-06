@@ -7,6 +7,7 @@ extends CanvasLayer
 
 var hud: Hud
 var coop_hud: CoopHud
+var markers: WorldMarkers
 var screens: Dictionary = {}
 var current: UIScreen = null
 var _root: Control
@@ -32,6 +33,9 @@ func _ready() -> void:
 	# Un CanvasLayer interrompt la propagation du thème de la fenêtre : on le réapplique.
 	_root.theme = UITheme.theme
 	add_child(_root)
+	markers = WorldMarkers.new()
+	markers.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_root.add_child(markers)
 	hud = Hud.new()
 	hud.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_root.add_child(hud)
@@ -95,12 +99,13 @@ func open_screen(id: String) -> void:
 		return
 	if current and current.screen_id == id:
 		return
+	var switching := current != null
 	if current:
 		if current.screen_id == "death":
 			return
-		_close_current(false)
+		_close_current(false, false)
 	current = screens[id]
-	current.open()
+	current.open(switching)
 	# En multijoueur, le monde continue de tourner pendant les menus.
 	if current.pauses and not Net.is_active():
 		get_tree().paused = true
@@ -115,10 +120,10 @@ func close_screen() -> void:
 		_close_current(true)
 
 
-func _close_current(play_sound: bool) -> void:
+func _close_current(play_sound: bool, animated: bool = true) -> void:
 	var s := current
 	current = null
-	s.request_close()
+	s.request_close(animated)
 	if play_sound:
 		Audio.ui("ui_close")
 
@@ -142,7 +147,7 @@ func _player() -> Player:
 func _on_container_opened(inv: Inventory, container_title: String) -> void:
 	var inv_screen: InventoryScreen = screens["inventory"]
 	if current:
-		_close_current(false)
+		_close_current(false, false)
 	inv_screen.set_container(inv, container_title)
 	open_screen("inventory")
 

@@ -24,6 +24,8 @@ var known_blueprints: Dictionary = {}
 ## Compteurs pour l'écran de personnage.
 var counters: Dictionary = {"kills": 0, "crafted": 0, "harvested": 0, "deaths": 0, "looted": 0, "distance": 0.0}
 var name := "Survivant"
+## Caches signalées par les carnets lus : identifiants des zones (voir Exploration).
+var rumors: Array = []
 
 
 func _init() -> void:
@@ -194,6 +196,7 @@ func to_dict() -> Dictionary:
 		"active_slot": active_slot,
 		"blueprints": known_blueprints.keys(),
 		"counters": counters.duplicate(),
+		"rumors": rumors.duplicate(),
 	}
 
 
@@ -211,4 +214,8 @@ func load_dict(d: Dictionary) -> void:
 	var c: Dictionary = d.get("counters", {})
 	for k in c:
 		counters[k] = c[k]
+	rumors.clear()
+	for z in d.get("rumors", []):
+		if Database.zones.has(str(z)):
+			rumors.append(str(z))
 	apply_skill_modifiers()

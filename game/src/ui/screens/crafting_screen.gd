@@ -12,6 +12,8 @@ var _category := ""
 var _only_craftable := false
 var _selected := ""
 var _list: VBoxContainer
+## Ligne de chaque recette : {button, icon, name, sub}.
+var _rows: Dictionary = {}
 var _detail: VBoxContainer
 var _queue: VBoxContainer
 var _stations_label: Label
@@ -39,6 +41,17 @@ func build() -> void:
 		b.pressed.connect(func() -> void:
 			_category = t[0]
 			_rebuild_list())
+		b.set_meta("cat", t[0])
+		# Pastille : nombre de recettes réalisables maintenant dans cet onglet.
+		b.draw.connect(func() -> void:
+			var n := int(b.get_meta("ready", 0))
+			if n <= 0 or t[0] == "":
+				return
+			var txt := str(n)
+			var c := Vector2(b.size.x - 3, 3)
+			b.draw_circle(c, 9, UITheme.GOOD.darkened(0.25))
+			var w := UITheme.font_bold.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+			b.draw_string(UITheme.font_bold, c + Vector2(-w * 0.5, 5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("f2f7e8")))
 		tabs.add_child(b)
 		_tab_buttons.append(b)
 
@@ -105,8 +118,8 @@ func on_open() -> void:
 	_stations_label.text = ", ".join(names) if not names.is_empty() else "Aucune. Approchez-vous d'un établi, d'un feu de camp ou d'un fourneau pour débloquer plus de recettes."
 	_queue_size = -1
 	_rebuild_list()
-	if _selected == "" and _list.get_child_count() > 0:
-		_selected = str(_list.get_child(0).get_meta("recipe", ""))
+	if _selected == "":
+		_selected = _first_visible_recipe()
 	_show_detail()
 
 
@@ -128,24 +141,44 @@ func _recipe_visible(r: Dictionary) -> bool:
 	return true
 
 
+## Met à jour la liste. Les lignes sont créées une seule fois, puis seulement
+## actualisées (état, visibilité selon la catégorie) : l'ouverture reste instantanée.
 func _rebuild_list() -> void:
-	for c in _list.get_children():
-		c.queue_free()
+	if _rows.is_empty():
+		for id in Database.recipe_order:
+			var row := _recipe_row(Database.get_recipe(id))
+			_rows[id] = row
+			_list.add_child(row["button"])
+	var ready := {}
 	for id in Database.recipe_order:
 		var r := Database.get_recipe(id)
-		if not _recipe_visible(r):
-			continue
-		_list.add_child(_recipe_row(r))
+		var row: Dictionary = _rows[id]
+		var shown := _recipe_visible(r)
+		(row["button"] as Button).visible = shown
+		if shown:
+			_update_row(row, r)
+		if Game.craft_block_reason(id, _stations) == "":
+			var def := Database.get_item(str(r["result"]))
+			var cat := def.category if def else ""
+			ready[cat] = int(ready.get(cat, 0)) + 1
+	for b in _tab_buttons:
+		var n := int(ready.get(str(b.get_meta("cat")), 0))
+		if int(b.get_meta("ready", -1)) != n:
+			b.set_meta("ready", n)
+			b.queue_redraw()
 
 
-func _recipe_row(r: Dictionary) -> Control:
+func _first_visible_recipe() -> String:
+	for c in _list.get_children():
+		if (c as Control).visible:
+			return str(c.get_meta("recipe", ""))
+	return ""
+
+
+func _recipe_row(r: Dictionary) -> Dictionary:
 	var id := str(r["id"])
-	var def := Database.get_item(str(r["result"]))
-	var reason := Game.craft_block_reason(id, _stations)
-	var locked := Game.player.progression.level < int(r.get("level", 1))
 	var b := Button.new()
 	b.toggle_mode = true
-	b.button_pressed = id == _selected
 	b.custom_minimum_size = Vector2(0, 58)
 	b.focus_mode = Control.FOCUS_NONE
 	b.set_meta("recipe", id)
@@ -155,28 +188,51 @@ func _recipe_row(r: Dictionary) -> Control:
 			(c as Button).button_pressed = c == b
 		Audio.ui("ui_click")
 		_show_detail())
+	b.draw.connect(func() -> void:
+		var st := int(b.get_meta("state", 0))
+		var col := UITheme.GOOD if st == 1 else (UITheme.BAD.darkened(0.3) if st == 2 else Color(0, 0, 0, 0))
+		b.draw_rect(Rect2(0, 0, 3, b.size.y), col))
 	var hb := HBoxContainer.new()
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hb.offset_left = 8
+	hb.offset_left = 10
 	hb.offset_right = -8
 	hb.add_theme_constant_override("separation", 10)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(hb)
-	var icon := UITheme.icon_rect(UITheme.ui_icon("lock") if locked else def.get_icon(), 46)
-	icon.modulate = Color(1, 1, 1, 0.45) if reason != "" else Color.WHITE
+	var icon := UITheme.icon_rect(null, 46)
 	hb.add_child(icon)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", -4)
 	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(col)
-	var n := UITheme.label(def.name + (" x%d" % int(r.get("count", 1)) if int(r.get("count", 1)) > 1 else ""))
-	n.add_theme_color_override("font_color", UITheme.TEXT if reason == "" else UITheme.TEXT_DIM)
+	var n := UITheme.label("")
 	col.add_child(n)
-	var sub := UITheme.label("Niveau %d requis" % int(r.get("level", 1)) if locked else (reason if reason != "" else "Prêt à fabriquer"), "SmallLabel")
-	sub.add_theme_color_override("font_color", UITheme.BAD if locked else (UITheme.TEXT_DARK if reason != "" else UITheme.GOOD))
+	var sub := UITheme.label("", "SmallLabel")
 	col.add_child(sub)
-	return b
+	return {"button": b, "icon": icon, "name": n, "sub": sub}
+
+
+func _update_row(row: Dictionary, r: Dictionary) -> void:
+	var id := str(r["id"])
+	var def := Database.get_item(str(r["result"]))
+	var reason := Game.craft_block_reason(id, _stations)
+	var locked := Game.player.progression.level < int(r.get("level", 1))
+	(row["button"] as Button).set_pressed_no_signal(id == _selected)
+	var icon: TextureRect = row["icon"]
+	icon.texture = UITheme.ui_icon("lock") if locked else def.get_icon()
+	icon.modulate = Color(1, 1, 1, 0.45) if reason != "" else Color.WHITE
+	var n: Label = row["name"]
+	n.text = def.name + (" x%d" % int(r.get("count", 1)) if int(r.get("count", 1)) > 1 else "")
+	n.add_theme_color_override("font_color", UITheme.TEXT if reason == "" else UITheme.TEXT_DIM)
+	var state := 2 if locked else (1 if reason == "" else 0)
+	var btn: Button = row["button"]
+	if int(btn.get_meta("state", -1)) != state:
+		btn.set_meta("state", state)
+		btn.queue_redraw()
+	var sub: Label = row["sub"]
+	sub.text = "Niveau %d requis" % int(r.get("level", 1)) if locked else (reason if reason != "" else "Prêt à fabriquer")
+	sub.add_theme_color_override("font_color", UITheme.BAD if locked else (UITheme.TEXT_DARK if reason != "" else UITheme.GOOD))
 
 
 func _show_detail() -> void:
@@ -190,7 +246,10 @@ func _show_detail() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 14)
 	_detail.add_child(head)
-	head.add_child(UITheme.icon_rect(def.get_icon(), 96))
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", UITheme.flat_box(Color(def.category_color().darkened(0.75), 0.9), def.category_color().darkened(0.35), 1, 2, 6.0))
+	frame.add_child(UITheme.icon_rect(def.get_icon(), 88))
+	head.add_child(frame)
 	var hv := VBoxContainer.new()
 	hv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(hv)
@@ -202,8 +261,13 @@ func _show_detail() -> void:
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size = Vector2(480, 0)
 	_detail.add_child(desc)
+	var stats := VBoxContainer.new()
+	stats.add_theme_constant_override("separation", 2)
 	for line in def.describe_stats():
-		_detail.add_child(UITheme.label("•  " + line, "SmallLabel"))
+		for part in line.split("  ·  "):
+			stats.add_child(ItemTooltip.stat_row(part))
+	if stats.get_child_count() > 0:
+		_detail.add_child(stats)
 	_detail.add_child(UITheme.separator())
 	_detail.add_child(UITheme.label("INGRÉDIENTS", "SubHeaderLabel"))
 	var inv := Game.player.inventory

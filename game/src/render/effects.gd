@@ -17,6 +17,10 @@ const KINDS := {
 
 static var _materials: Dictionary = {}
 static var _box_mesh: BoxMesh
+static var _scale_curve: Curve
+static var _ramps: Dictionary = {}
+static var _tracer_mesh: BoxMesh
+static var _splats: Dictionary = {}
 
 
 static func _material(color: Color, emissive: bool) -> StandardMaterial3D:
@@ -34,42 +38,73 @@ static func _material(color: Color, emissive: bool) -> StandardMaterial3D:
 	return _materials[key]
 
 
-static func burst(parent: Node, pos: Vector3, kind: String, amount: int = 12, direction: Vector3 = Vector3.UP) -> void:
+## Matériau commun des particules (couleur par particule) : deux variantes seulement,
+## donc deux shaders à compiler pour toutes les gerbes du jeu.
+static func particle_material(emissive: bool) -> StandardMaterial3D:
+	var key := "particles_%s" % emissive
+	if not _materials.has(key):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.roughness = 0.9
+		if emissive:
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_materials[key] = m
+	return _materials[key]
+
+
+## Palette d'une sorte de gerbe : chaque particule tire une des couleurs.
+static func _ramp(kind: String, colors: Array) -> Gradient:
+	if not _ramps.has(kind):
+		var g := Gradient.new()
+		g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+		var offsets := PackedFloat32Array()
+		var cols := PackedColorArray()
+		for i in colors.size():
+			offsets.append(float(i) / colors.size())
+			cols.append(colors[i])
+		g.offsets = offsets
+		g.colors = cols
+		_ramps[kind] = g
+	return _ramps[kind]
+
+
+## Gerbe de particules. `amount` est ajusté par le réglage « Particules ».
+static func burst(parent: Node, pos: Vector3, kind: String, amount: int = 12, direction: Vector3 = Vector3.UP) -> CPUParticles3D:
 	if parent == null or not parent.is_inside_tree():
-		return
+		return null
 	var k: Dictionary = KINDS.get(kind, KINDS["dust"])
 	if _box_mesh == null:
 		_box_mesh = BoxMesh.new()
 		_box_mesh.size = Vector3.ONE
-	var colors: Array = k["colors"]
-	var per := maxi(1, amount / colors.size())
-	for c in colors:
-		var p := CPUParticles3D.new()
-		p.one_shot = true
-		p.amount = per
-		p.lifetime = float(k["life"])
-		p.explosiveness = 0.92
-		p.direction = direction
-		p.spread = 55.0
-		p.initial_velocity_min = float(k["speed"]) * 0.5
-		p.initial_velocity_max = float(k["speed"])
-		p.gravity = Vector3(0, -float(k["gravity"]), 0)
-		p.angular_velocity_min = -360.0
-		p.angular_velocity_max = 360.0
-		p.scale_amount_min = float(k["size"]) * 0.6
-		p.scale_amount_max = float(k["size"]) * 1.3
-		p.mesh = _box_mesh
-		p.material_override = _material(c, k.get("emissive", false))
-		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var curve := Curve.new()
-		curve.add_point(Vector2(0, 1))
-		curve.add_point(Vector2(0.7, 0.8))
-		curve.add_point(Vector2(1, 0))
-		p.scale_amount_curve = curve
-		parent.add_child(p)
-		p.global_position = pos
-		p.emitting = true
-		p.finished.connect(p.queue_free)
+		_scale_curve = Curve.new()
+		_scale_curve.add_point(Vector2(0, 1))
+		_scale_curve.add_point(Vector2(0.7, 0.8))
+		_scale_curve.add_point(Vector2(1, 0))
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.amount = maxi(2, roundi(amount * Settings.particle_factor()))
+	p.lifetime = float(k["life"])
+	p.explosiveness = 0.92
+	p.direction = direction
+	p.spread = 55.0
+	p.initial_velocity_min = float(k["speed"]) * 0.5
+	p.initial_velocity_max = float(k["speed"])
+	p.gravity = Vector3(0, -float(k["gravity"]), 0)
+	p.angular_velocity_min = -360.0
+	p.angular_velocity_max = 360.0
+	p.scale_amount_min = float(k["size"]) * 0.6
+	p.scale_amount_max = float(k["size"]) * 1.3
+	p.scale_amount_curve = _scale_curve
+	p.color_initial_ramp = _ramp(kind, k["colors"])
+	p.mesh = _box_mesh
+	p.material_override = particle_material(k.get("emissive", false))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+	return p
 
 
 ## Texte flottant (dégâts, ressources gagnées) qui monte puis s'efface.
@@ -103,17 +138,19 @@ static func tracer(parent: Node, from: Vector3, to: Vector3) -> void:
 	var length := from.distance_to(to)
 	if length < 0.1:
 		return
+	if _tracer_mesh == null:
+		_tracer_mesh = BoxMesh.new()
+		_tracer_mesh.size = Vector3(0.025, 0.025, 1.0)
 	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.025, 0.025, length)
-	mi.mesh = mesh
+	mi.mesh = _tracer_mesh
 	mi.material_override = _material(Color("ffe0a0"), true)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	mi.global_position = (from + to) * 0.5
 	mi.look_at(to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
+	mi.scale = Vector3(1.0, 1.0, length)
 	var tw := mi.create_tween()
-	tw.tween_property(mi, "scale", Vector3(0.2, 0.2, 1.0), 0.07)
+	tw.tween_property(mi, "scale", Vector3(0.2, 0.2, length), 0.07)
 	tw.tween_callback(mi.queue_free)
 
 
@@ -139,16 +176,8 @@ static func blood_splat(parent: Node, pos: Vector3, color: Color = Color("3a0606
 	if parent == null or not parent.is_inside_tree():
 		return
 	var mi := MeshInstance3D.new()
-	var b := MeshBuilder.new(randi())
-	b.color_jitter = 0.0
-	for i in 5:
-		var c := Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3)) * size
-		var r := randf_range(0.12, 0.3) * size
-		for s in 7:
-			var a1 := TAU * s / 7.0
-			var a2 := TAU * (s + 1) / 7.0
-			b.tri(c, c + Vector3(cos(a2), 0, sin(a2)) * r, c + Vector3(cos(a1), 0, sin(a1)) * r, color, false)
-	mi.mesh = b.commit()
+	mi.mesh = _splat_mesh(color, randi() % 6)
+	mi.scale = Vector3(size, 1.0, size) / 0.8
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
@@ -165,10 +194,27 @@ static func blood_splat(parent: Node, pos: Vector3, color: Color = Color("3a0606
 	tw.tween_callback(mi.queue_free)
 
 
+## Formes de taches de sang (6 par couleur), générées une fois puis réutilisées.
+static func _splat_mesh(color: Color, variant: int) -> ArrayMesh:
+	var key := "%s_%d" % [color.to_html(), variant]
+	if not _splats.has(key):
+		var b := MeshBuilder.new(variant * 7919 + 13)
+		b.color_jitter = 0.0
+		for i in 5:
+			var c := Vector3(b.rng.randf_range(-0.3, 0.3), 0.0, b.rng.randf_range(-0.3, 0.3)) * 0.8
+			var r := b.rng.randf_range(0.12, 0.3) * 0.8
+			for s in 7:
+				var a1 := TAU * s / 7.0
+				var a2 := TAU * (s + 1) / 7.0
+				b.tri(c, c + Vector3(cos(a2), 0, sin(a2)) * r, c + Vector3(cos(a1), 0, sin(a1)) * r, color, false)
+		_splats[key] = b.commit()
+	return _splats[key]
+
+
 ## Flammes animées (particules) pour feux de camp et fourneaux.
 static func make_fire(size: float = 1.0) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
-	p.amount = 26
+	p.amount = maxi(8, roundi(26 * Settings.particle_factor()))
 	p.lifetime = 0.75
 	p.preprocess = 1.0
 	p.local_coords = true
@@ -206,6 +252,67 @@ static func make_fire(size: float = 1.0) -> CPUParticles3D:
 	return p
 
 
+
+static var _smoke_quad: QuadMesh
+static var _smoke_tex: Texture2D
+
+
+## Colonne de fumée (épave en feu, fumigène de largage). Particules lentes qui
+## s'élargissent en montant et dérivent avec le vent ; tinted : couleur de départ.
+static func make_smoke(tint: Color = Color(0.22, 0.21, 0.2), height: float = 14.0) -> CPUParticles3D:
+	if _smoke_quad == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0.85))
+		g.set_color(1, Color(1, 1, 1, 0))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(0.5, 0.0)
+		t.width = 64
+		t.height = 64
+		_smoke_tex = t
+		_smoke_quad = QuadMesh.new()
+		_smoke_quad.size = Vector2(1.6, 1.6)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.vertex_color_use_as_albedo = true
+		m.albedo_texture = _smoke_tex
+		m.disable_receive_shadows = true
+		_smoke_quad.material = m
+	var p := CPUParticles3D.new()
+	p.amount = maxi(8, roundi(22 * Settings.particle_factor()))
+	var rise := 1.6
+	p.lifetime = height / rise
+	p.preprocess = p.lifetime
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.4
+	p.direction = Vector3.UP
+	p.spread = 8.0
+	p.initial_velocity_min = rise * 0.8
+	p.initial_velocity_max = rise * 1.2
+	p.gravity = Vector3(0.35, 0.05, 0.12)
+	p.angular_velocity_min = -20.0
+	p.angular_velocity_max = 20.0
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.3
+	var curve := Curve.new()
+	curve.max_value = 4.0
+	curve.add_point(Vector2(0.0, 0.5))
+	curve.add_point(Vector2(1.0, 4.0))
+	p.scale_amount_curve = curve
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(tint, 0.0))
+	ramp.set_color(1, Color(tint.lerp(Color(0.45, 0.44, 0.42), 0.6), 0.0))
+	ramp.add_point(0.08, Color(tint, 0.75))
+	p.color_ramp = ramp
+	p.mesh = _smoke_quad
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
 static var _flame_tex: Texture2D
 
 
@@ -224,3 +331,54 @@ static func _flame_texture() -> Texture2D:
 		_flame_tex = t
 	return _flame_tex
 
+
+
+static var _telegraph_meshes: Dictionary = {}
+static var _telegraph_shader: Shader
+
+
+static func telegraph_shader() -> Shader:
+	if _telegraph_shader == null:
+		_telegraph_shader = load("res://assets/shaders/telegraph.gdshader")
+	return _telegraph_shader
+
+
+## Forme d'une zone d'attaque au sol, tournée vers -Z : « sector » (demi-angle en degrés),
+## « disc » (cercle de rayon `size`) ou « line » (couloir de longueur `size`).
+## UV.x va du centre (0) au bord (1), UV.y parcourt l'arc ou la largeur (voir telegraph.gdshader).
+static func telegraph_mesh(shape: String, size: float, half_angle: float = 180.0) -> ArrayMesh:
+	var key := "%s_%.2f_%.0f" % [shape, size, half_angle]
+	if _telegraph_meshes.has(key):
+		return _telegraph_meshes[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var grid: Array = []  # [rangée radiale][colonne] -> [position, uv]
+	if shape == "line":
+		var w := 0.11
+		for i in 2:
+			var row: Array = []
+			for j in 2:
+				row.append([Vector3(-w + 2.0 * w * j, 0.0, -size * i), Vector2(float(i), float(j))])
+			grid.append(row)
+	else:
+		var a := deg_to_rad(minf(half_angle, 180.0))
+		var cols := maxi(6, ceili(rad_to_deg(a) * 2.0 / 10.0))
+		var rings := 6
+		for i in rings + 1:
+			var u := float(i) / rings
+			var row: Array = []
+			for j in cols + 1:
+				var v := float(j) / cols
+				var ang := -a + 2.0 * a * v
+				row.append([Vector3(-sin(ang), 0.0, -cos(ang)) * size * u, Vector2(u, v)])
+			grid.append(row)
+	for i in grid.size() - 1:
+		for j in (grid[i] as Array).size() - 1:
+			var quad := [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
+			for k in [0, 1, 2, 0, 2, 3]:
+				st.set_uv(quad[k][1])
+				st.add_vertex(quad[k][0])
+	var mesh := st.commit()
+	_telegraph_meshes[key] = mesh
+	return mesh

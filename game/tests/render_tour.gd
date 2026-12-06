@@ -1,7 +1,8 @@
 extends Node
 ## Lance une partie, parcourt les écrans en prenant des captures, puis quitte.
-## Usage : xvfb-run godot --path . res://tests/render_tour.tscn -- <dossier> [zone] [heure] [écrans]
-## (« - » pour garder la valeur par défaut d'un argument).
+## Usage : xvfb-run godot --path . res://tests/render_tour.tscn -- <dossier> [zone] [heure] [écrans] [x,z] [distance]
+## (« - » pour garder la valeur par défaut d'un argument). x,z : position du joueur ;
+## distance : recul de la caméra (vue d'ensemble).
 
 var out_dir := "user://tour"
 var shots := 0
@@ -17,7 +18,7 @@ func _ready() -> void:
 		Game.current_zone = args[1]
 	if args.size() > 2 and args[2] != "-":
 		Game.world_minutes = (float(args[2]) - Game.START_HOUR) * 60.0
-	var screens := args[3].split(",") if args.size() > 3 else PackedStringArray()
+	var screens := args[3].split(",", false) if args.size() > 3 and args[3] != "-" else PackedStringArray()
 	var p := Game.player
 	for e in [["stone_axe", 1], ["spear", 1], ["pistol", 1], ["ammo_9mm", 14], ["wood", 26], ["stone", 12], ["fiber", 9],
 			["cooked_meat", 2], ["campfire_kit", 1], ["chest_kit", 1], ["leather_jacket", 1], ["backpack", 1]]:
@@ -29,6 +30,14 @@ func _ready() -> void:
 	var world: Node = load("res://scenes/game.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(world)
 	await get_tree().create_timer(2.5).timeout
+	if args.size() > 4 and args[4] != "-":
+		var xz := args[4].split_floats(",")
+		Game.world.player.global_position = Vector3(xz[0], 0.0, xz[1])
+		Game.world.camera_rig.snap_to_target()
+	if args.size() > 5 and args[5] != "-":
+		Game.world.camera_rig.distance = float(args[5])
+		Game.world.camera_rig._target_distance = float(args[5])
+		await get_tree().create_timer(0.6).timeout
 	Game.world.player.select_hotbar(0)
 	await get_tree().create_timer(0.4).timeout
 	await _shot("hud")

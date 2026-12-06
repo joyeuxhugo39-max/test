@@ -211,8 +211,62 @@ func _validate() -> void:
 				load_errors.append("Zone %s : ressource inconnue %s" % [zid, res.get("id", "")])
 		for req in z.get("requires", []):
 			_check_item(str(req), "Zone " + zid)
+		for poi in z.get("poi", []):
+			if not PoiBuilder.TYPES.has(str(poi.get("id", ""))):
+				load_errors.append("Zone %s : lieu inconnu %s" % [zid, poi.get("id", "")])
+		if z.has("stash") and not loot_tables.has(str(z["stash"])):
+			load_errors.append("Zone %s : table de cache inconnue %s" % [zid, z["stash"]])
+		for res in z.get("rare", []):
+			if not resources.has(str(res.get("id", ""))):
+				load_errors.append("Zone %s : ressource rare inconnue %s" % [zid, res.get("id", "")])
+		for ev in z.get("events", {}):
+			if not ev in ["airdrop", "horde"]:
+				load_errors.append("Zone %s : événement inconnu %s" % [zid, ev])
+	for t in ["camp_poi", "luggage", "heli_crate", "airdrop"]:
+		if not loot_tables.has(t):
+			load_errors.append("Table de butin manquante : " + t)
 	for sid in structures:
 		var s: Dictionary = structures[sid]
 		for tier in s.get("tiers", []):
 			for ing in tier.get("cost", []):
 				_check_item(str(ing.get("id", "")), "Structure " + sid)
+	_validate_sounds()
+
+
+## Chaque son cité par les données ou le code doit exister (fichier ou variantes _1, _2...).
+func _check_sound(sound: String, context: String) -> void:
+	var base := "res://assets/sounds/" + sound
+	if not ResourceLoader.exists(base + ".wav") and not ResourceLoader.exists(base + "_1.wav"):
+		load_errors.append("%s : son introuvable « %s »" % [context, sound])
+
+
+func _validate_sounds() -> void:
+	for zid in zones:
+		var z: Dictionary = zones[zid]
+		_check_sound(str(z.get("ambience", "amb_forest")), "Zone " + zid)
+		_check_sound(str(z.get("ambience_night", z.get("ambience", "amb_forest"))), "Zone " + zid)
+		for key in ["ambient_day", "ambient_night"]:
+			for ev in z.get(key, {}):
+				if not AmbienceDirector.EVENTS.has(ev):
+					load_errors.append("Zone %s : événement d'ambiance inconnu « %s »" % [zid, ev])
+	for ev in AmbienceDirector.EVENTS:
+		_check_sound(str(AmbienceDirector.EVENTS[ev]["sound"]), "Ambiance " + ev)
+	for id in items:
+		var def: ItemDef = items[id]
+		if def.is_firearm():
+			for key in ["sound", "reload_sound", "cycle_sound", "shell"]:
+				if def.weapon.has(key):
+					_check_sound(str(def.weapon[key]), "Arme " + id)
+	for rid in resources:
+		if resources[rid].has("sound"):
+			_check_sound(str(resources[rid]["sound"]), "Ressource " + rid)
+	for m in LootContainer.OPEN_SOUNDS:
+		_check_sound(str(LootContainer.OPEN_SOUNDS[m]), "Conteneur " + m)
+	for sid in structures:
+		for t in structures[sid].get("tiers", []).size():
+			_check_sound(Structure.place_sound(sid, t), "Structure " + sid)
+	for surf in Zone.SURFACES:
+		_check_sound("step_" + surf, "Pas")
+	for sound in ["step_paw", "step_heavy", "step_drag", "loop_fire", "loop_water", "loop_toxic", "build_upgrade", "build_dismantle", "human_idle",
+			"plane_flyby", "crate_land", "poi_found", "horde_far"]:
+		_check_sound(sound, "Son")

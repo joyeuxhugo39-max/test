@@ -34,6 +34,11 @@ const CATEGORY_COLORS := {
 	"misc": Color("7a7a70"),
 }
 
+## Rareté, déduite de la valeur de l'objet (ou forcée par « rarity » dans items.json).
+const RARITY_NAMES := ["Commun", "Peu commun", "Rare", "Épique"]
+const RARITY_COLORS := [Color("a8a290"), Color("86b356"), Color("5a9ad8"), Color("b884e0")]
+const RARITY_THRESHOLDS := [12, 30, 60]
+
 var id: String = ""
 var name: String = ""
 var description: String = ""
@@ -55,6 +60,7 @@ var wear: Dictionary = {}
 ## Objet plaçable : structure (identifiant dans structures.json).
 var place: Dictionary = {}
 var tags: Array = []
+var rarity_override: int = -1
 
 var _icon: Texture2D = null
 
@@ -76,6 +82,7 @@ static func from_dict(data: Dictionary) -> ItemDef:
 	d.wear = data.get("wear", {})
 	d.place = data.get("place", {})
 	d.tags = data.get("tags", [])
+	d.rarity_override = int(data.get("rarity", -1))
 	return d
 
 
@@ -87,6 +94,25 @@ func get_icon() -> Texture2D:
 		else:
 			_icon = load("res://assets/icons/unknown.svg")
 	return _icon
+
+
+## 0 commun, 1 peu commun, 2 rare, 3 épique.
+func rarity() -> int:
+	if rarity_override >= 0:
+		return clampi(rarity_override, 0, 3)
+	var r := 0
+	for t in RARITY_THRESHOLDS:
+		if value >= t:
+			r += 1
+	return r
+
+
+func rarity_name() -> String:
+	return RARITY_NAMES[rarity()]
+
+
+func rarity_color() -> Color:
+	return RARITY_COLORS[rarity()]
 
 
 func category_name() -> String:
@@ -155,9 +181,21 @@ func describe_stats() -> PackedStringArray:
 			lines.append("Dégâts : %d%s" % [int(weapon.get("damage", 0)), (" x%d" % int(weapon.get("pellets", 1))) if int(weapon.get("pellets", 1)) > 1 else ""])
 			lines.append("Chargeur : %d  ·  Munitions : %s" % [int(weapon.get("mag", 0)), Database.item_name(str(weapon.get("ammo", "")))])
 			lines.append("Portée : %d m" % int(weapon.get("range", 0)))
+			if int(weapon.get("pellets", 1)) > 1:
+				lines.append("Renverse les ennemis à bout portant")
+			elif float(weapon.get("damage", 0)) >= 60.0:
+				lines.append("La balle traverse un premier ennemi")
 		else:
 			lines.append("Dégâts : %d  ·  Cadence : %.1f/s" % [int(weapon.get("damage", 0)), 1.0 / maxf(0.1, float(weapon.get("cooldown", 1.0)))])
 			lines.append("Allonge : %.1f m  ·  Endurance : %d" % [float(weapon.get("range", 1.5)), int(weapon.get("stamina", 0))])
+			match str(weapon.get("class", "")):
+				"blade":
+					lines.append("Tranchant : fait saigner" if float(weapon.get("bleed", 0.0)) > 0.0 else "Tranchant")
+				"blunt":
+					lines.append("Contondant : le 3e coup renverse")
+				"thrust":
+					lines.append("Estoc : perce et interrompt les attaques")
+			lines.append("Attaque surprise : dégâts x%s" % str(float(weapon.get("backstab", 1.5))))
 	if not tool.is_empty():
 		lines.append("Outil : %s (niveau %d)" % [_tool_label(str(tool.get("kind", ""))), int(tool.get("tier", 1))])
 	if not wear.is_empty():

@@ -54,13 +54,18 @@ func _refresh() -> void:
 	var data := Game.player
 	var prog := data.progression
 	var st := data.stats
-	_left.add_child(UITheme.label(data.name, "HeaderLabel"))
-	_left.add_child(UITheme.label("Niveau %d  ·  %s" % [prog.level, "Survie" if Game.mode == "survival" else "Extrême"], "AccentLabel"))
-	var xp := UITheme.progress_bar(UITheme.XP, 10.0)
-	xp.max_value = 1.0
-	xp.value = prog.xp_ratio()
-	_left.add_child(xp)
-	_left.add_child(UITheme.label("Expérience : %d / %d" % [prog.xp, prog.xp_to_next()], "SmallLabel"))
+	var id_row := HBoxContainer.new()
+	id_row.add_theme_constant_override("separation", 14)
+	_left.add_child(id_row)
+	id_row.add_child(_level_badge(prog.level, prog.xp_ratio()))
+	var names := VBoxContainer.new()
+	names.add_theme_constant_override("separation", -2)
+	names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	id_row.add_child(names)
+	names.add_child(UITheme.label(data.name, "HeaderLabel"))
+	names.add_child(UITheme.label("Mode %s" % ("Survie" if Game.mode == "survival" else "Extrême"), "AccentLabel"))
+	var xpl := UITheme.label("Expérience : %d / %d" % [prog.xp, prog.xp_to_next()] if prog.level < Progression.MAX_LEVEL else "Niveau maximal", "SmallLabel")
+	names.add_child(xpl)
 	_left.add_child(UITheme.separator())
 	_left.add_child(UITheme.label("CARACTÉRISTIQUES", "SubHeaderLabel"))
 	_line("Santé", "%d / %d" % [ceili(st.health), int(st.max_health)])
@@ -107,32 +112,79 @@ func _line(label_text: String, value: String) -> void:
 	_left.add_child(row)
 
 
+## Médaillon de niveau : anneau de progression vers le niveau suivant.
+func _level_badge(level: int, ratio: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(72, 72)
+	c.draw.connect(func() -> void:
+		var center := c.size * 0.5
+		c.draw_circle(center, 34, Color(0, 0, 0, 0.55))
+		c.draw_arc(center, 31, 0, TAU, 56, Color(1, 1, 1, 0.08), 5.0, true)
+		if ratio > 0.0:
+			c.draw_arc(center, 31, -PI * 0.5, -PI * 0.5 + TAU * ratio, 56, UITheme.XP, 5.0, true)
+		var txt := str(level)
+		var f := UITheme.font_title
+		var w := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+		c.draw_string(f, center + Vector2(-w * 0.5, 11), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, UITheme.TEXT)
+		var sub := "NIV."
+		var sw := UITheme.font_bold.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		c.draw_string(UITheme.font_bold, center + Vector2(-sw * 0.5, -14), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UITheme.TEXT_DIM))
+	return c
+
+
+## Rangs d'une compétence : losanges pleins (acquis) ou vides.
+func _rank_pips(rank: int, max_rank: int) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(max_rank * 16, 18)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.tooltip_text = "Rang %d / %d" % [rank, max_rank]
+	c.mouse_filter = Control.MOUSE_FILTER_PASS
+	c.draw.connect(func() -> void:
+		for i in max_rank:
+			var p := Vector2(8 + i * 16, 9)
+			var pts := PackedVector2Array([p + Vector2(0, -6), p + Vector2(6, 0), p + Vector2(0, 6), p + Vector2(-6, 0)])
+			if i < rank:
+				c.draw_colored_polygon(pts, UITheme.ACCENT)
+			else:
+				pts.append(pts[0])
+				c.draw_polyline(pts, UITheme.BORDER_LIGHT, 1.5, true))
+	return c
+
+
 func _skill_card(id: String, sdef: Dictionary) -> Control:
 	var prog := Game.player.progression
 	var rank := prog.skill_rank(id)
 	var max_rank := int(sdef.get("max_rank", 1))
+	var reason := prog.upgrade_block_reason(id)
+	var learnable := reason == "" and rank < max_rank
 	var card := PanelContainer.new()
-	card.theme_type_variation = "SoftPanel"
+	var sb := UITheme.flat_box(Color(0.075, 0.08, 0.07, 0.92), UITheme.ACCENT if learnable else UITheme.BORDER, 1, 2, 10.0)
+	if rank > 0:
+		sb.border_width_left = 3
+		sb.border_color = UITheme.ACCENT if learnable else UITheme.ACCENT_DIM
+	card.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
+	v.add_theme_constant_override("separation", 3)
 	card.add_child(v)
 	var head := HBoxContainer.new()
 	var n := UITheme.label(str(sdef.get("name", id)))
+	n.add_theme_font_override("font", UITheme.font_semibold)
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	n.add_theme_color_override("font_color", UITheme.ACCENT if rank > 0 else UITheme.TEXT)
 	head.add_child(n)
-	head.add_child(UITheme.label("%d / %d" % [rank, max_rank], "AccentLabel"))
+	head.add_child(_rank_pips(rank, max_rank))
 	v.add_child(head)
 	var d := UITheme.label(str(sdef.get("description", "")), "SmallLabel")
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size = Vector2(300, 0)
 	v.add_child(d)
-	var reason := prog.upgrade_block_reason(id)
 	if rank >= max_rank:
-		v.add_child(UITheme.label("Maîtrisée", "AccentLabel"))
-	else:
-		var b := UITheme.button("Apprendre (rang %d)" % (rank + 1), "AccentButton" if reason == "" else "")
-		b.disabled = reason != ""
+		var m := UITheme.label("Maîtrisée", "SmallLabel")
+		m.add_theme_color_override("font_color", UITheme.ACCENT)
+		v.add_child(m)
+	elif learnable:
+		var b := UITheme.button("Apprendre le rang %d" % (rank + 1), "AccentButton")
+		b.custom_minimum_size = Vector2(0, 36)
 		b.pressed.connect(func() -> void:
 			if prog.upgrade_skill(id):
 				Game.player.apply_skill_modifiers()
@@ -142,8 +194,15 @@ func _skill_card(id: String, sdef: Dictionary) -> Control:
 				Audio.ui("level_up")
 				_refresh())
 		v.add_child(b)
-		if reason != "":
-			var rl := UITheme.label(reason, "SmallLabel")
-			rl.add_theme_color_override("font_color", UITheme.TEXT_DARK)
-			v.add_child(rl)
+	else:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var lock := UITheme.icon_rect(UITheme.ui_icon("lock"), 16)
+		lock.modulate = Color(1, 1, 1, 0.5)
+		row.add_child(lock)
+		var rl := UITheme.label(reason, "SmallLabel")
+		rl.add_theme_color_override("font_color", UITheme.TEXT_DARK)
+		row.add_child(rl)
+		v.add_child(row)
+		card.modulate = Color(1, 1, 1, 0.82)
 	return card

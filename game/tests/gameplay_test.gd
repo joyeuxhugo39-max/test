@@ -2,8 +2,8 @@ extends Node
 ## Test de jeu de bout en bout, piloté comme par un joueur (touches et souris
 ## simulées) : déplacement, sprint, récolte avec et sans outil, fabrication,
 ## stations, consommables, inventaire et coffre, construction, amélioration,
-## voyage entre zones, sommeil, sauvegarde puis rechargement complet,
-## mode Extrême.
+## voyage entre zones, lieux à découvrir, carnets et cache secrète, largage,
+## horde, rareté, sommeil, sauvegarde puis rechargement complet, mode Extrême.
 ## Usage : xvfb-run godot --path . res://tests/gameplay_test.tscn -- <dossier captures>
 
 const SLOT := 7
@@ -141,16 +141,43 @@ func _run() -> void:
 		Game.add_xp(50, "Test")
 	var built0 := world.zone.structures_root.get_child_count()
 	var wood_before := inv.count_item("wood")
-	world.build_controller.start_piece("floor")
+	# Grille et fantôme : il glisse vers la case visée au lieu d'y sauter.
+	var bc := world.build_controller
+	bc.start_piece("floor")
+	for i in 6:
+		get_viewport().warp_mouse(world.camera_rig.camera.unproject_position(Vector3(1, 0, 1)))
+		await get_tree().process_frame
+	_check("Construction : grille et emprise au sol", bc._grid != null and bc._grid.is_inside_tree(), "")
+	var far := 0.0
+	for i in 4:
+		get_viewport().warp_mouse(world.camera_rig.camera.unproject_position(Vector3(5, 0, 1)))
+		await get_tree().process_frame
+		far = maxf(far, bc._ghost.position.distance_to(bc._target.origin))
+	await _wait(0.5)
+	var rest := bc._ghost.position.distance_to(bc._target.origin)
+	_check("Construction : le fantôme glisse jusqu'à la case visée", far > 0.3 and rest < 0.05, "écart %.2f m puis %.2f m" % [far, rest])
 	await _place_at(Vector3(1, 0, 1))
 	_check("Fantôme de construction valide", world.zone.structures_root.get_child_count() == built0 + 1, world.build_controller._reason)
 	world.build_controller.start_piece("wall")
 	await _place_at(Vector3(1, 0, 0.1))
 	world.build_controller.start_piece("door")
 	await _place_at(Vector3(0.1, 0, 1))
+	# Capture du mode construction : grille, emprise et fantôme d'un mur à poser.
+	if out_dir != "":
+		world.build_controller.start_piece("wall")
+		for i in 30:
+			get_viewport().warp_mouse(world.camera_rig.camera.unproject_position(Vector3(2.0, 0, 1.0)))
+			await get_tree().process_frame
+		await _shot("build_grid")
 	world.build_controller.stop()
 	var built := world.zone.structures_root.get_child_count() - built0
 	_check("Construction : plancher, mur et porte posés", built == 3, "%d élément(s)" % built)
+	var w0 := _structure_of_kind("wall")
+	if w0:
+		w0.play_build_anim()
+		var low := w0._visual.scale.y
+		await _wait(0.6)
+		_check("Construction : le mur sort de terre", low < 0.1 and absf(w0._visual.scale.y - 1.0) < 0.01, "hauteur %.2f puis %.2f" % [low, w0._visual.scale.y])
 	_check("Construction : bois consommé", inv.count_item("wood") < wood_before, "%d -> %d" % [wood_before, inv.count_item("wood")])
 	var wall := _structure_of_kind("wall")
 	if wall:
@@ -190,6 +217,57 @@ func _run() -> void:
 	var stations := world.zone.stations_near(player.global_position, 4.0)
 	_check("Feu de camp : station de cuisson disponible", stations.has("campfire"), str(stations))
 	_check("Recette de station acceptée près du feu", Game.queue_craft("clean_water", stations), Game.craft_block_reason("clean_water", stations))
+
+	# --- Son : surfaces, ambiance jour/nuit, boucles positionnées ---------------------------------
+	_check("Pas sur un plancher en bois", world.zone.footstep_surface(Vector3(1, 0, 1)) == "wood", world.zone.footstep_surface(Vector3(1, 0, 1)))
+	var waters: Array = world.zone.sound_anchors.get("water", [])
+	_check("Étang : ancrage sonore et pas dans l'eau", not waters.is_empty() and world.zone.surface_at(waters[0][0]) == "water", str(waters.size()))
+	var counts := {}
+	for v in world.zone.surface:
+		counts[Zone.SURFACES[v]] = int(counts.get(Zone.SURFACES[v], 0)) + 1
+	_check("Refuge : herbe et terre au sol", counts.get("grass", 0) > counts.get("dirt", 0) and counts.get("dirt", 0) > 0, str(counts))
+	var fire_loop := _structure_of_kind("", "campfire").get_node_or_null("Loop") as AudioStreamPlayer3D
+	_check("Feu de camp : crépitement en boucle", fire_loop != null and fire_loop.playing and fire_loop.bus == "Ambience", "")
+	var pond: Node = null
+	for c in world.zone.get_children():
+		if c is WaterSource:
+			pond = c
+	_check("Étang : clapotis en boucle", pond != null and pond.get_node_or_null("Loop") != null, "")
+	_check("Fonds de jour et de nuit du refuge", Audio._bed_want[0] == "amb_forest" and Audio._bed_want[1] == "amb_forest_night", str(Audio._bed_want))
+	var minutes_day := Game.world_minutes
+	Game.world_minutes += fposmod(23.0 - Game.hour(), 24.0) * 60.0
+	world.ambience._update_mix(true)
+	_check("La nuit, les grillons remplacent le fond de jour", Audio._bed_mix[1] > 0.95 and Audio._bed_mix[0] < 0.1, str(Audio._bed_mix))
+	var events := {}
+	for i in 40:
+		events[world.ambience.play_event()] = true
+	_check("Événements nocturnes (chouette, grenouilles...)", events.has("owl") and events.has("frog"), str(events.keys()))
+	Game.world_minutes = minutes_day
+	world.ambience._update_mix(true)
+	events.clear()
+	for i in 40:
+		events[world.ambience.play_event()] = true
+	_check("Événements de jour (oiseaux...)", events.has("bird") and not events.has("owl"), str(events.keys()))
+	Audio._npc_steps = 0
+	Audio._window_plays = 0
+	Audio._npc_window = 10.0
+	for i in 8:
+		Audio.footstep(player.global_position, "drag", -10.0, true)
+	_check("Pas des ennemis : nombre limité", Audio._npc_steps == Audio.NPC_STEP_BUDGET, "%d" % Audio._npc_steps)
+	# En plein combat (beaucoup d'effets lancés), les pas des ennemis cèdent la place.
+	Audio._npc_steps = 0
+	Audio._window_plays = Audio.NPC_STEP_BUSY
+	Audio.footstep(player.global_position, "drag", -10.0, true)
+	_check("Pas des ennemis couverts par le combat", Audio._npc_steps == 0, "%d" % Audio._npc_steps)
+	Audio._window_plays = 0
+	Audio._npc_window = 0.0
+	var town := ZoneBuilder.build("town")
+	var town_counts := {}
+	for v in town.surface:
+		town_counts[Zone.SURFACES[v]] = int(town_counts.get(Zone.SURFACES[v], 0)) + 1
+	_check("Ville : chaussée, planchers et herbe", town.surface_at(Vector3.ZERO) == "concrete" and town_counts.get("wood", 0) > 20 and town_counts.get("grass", 0) > 0, str(town_counts))
+	town.free()
+	_check("Conteneurs : bruit d'ouverture propre", LootContainer.OPEN_SOUNDS.size() == LootContainer.TITLES.size(), "")
 
 	# --- Sommeil ------------------------------------------------------------------------------------
 	Game.player.stats.energy = 30.0
@@ -242,6 +320,7 @@ func _run() -> void:
 	await _shot("forest")
 	for e in world.zone.enemies_root.get_children():
 		e.queue_free()
+	await _exploration()
 	await world.travel("refuge")
 	await _wait(0.5)
 	_check("Retour au refuge : base intacte", world.zone.structures_root.get_child_count() == snapshot["structures"], "%d constructions" % world.zone.structures_root.get_child_count())
@@ -254,6 +333,113 @@ func _run() -> void:
 	player.die("test")
 	await _wait(0.5)
 	_check("Mode Extrême : la mort efface la sauvegarde", not SaveSystem.has_save(SLOT), "")
+
+
+# --- Exploration (phase 8) ----------------------------------------------------------------------------
+
+func _exploration() -> void:
+	var zone := world.zone
+	# Mêmes lieux et même cache à graine égale : chaque joueur d'une partie à plusieurs les voit.
+	var again := ZoneBuilder.build("forest")
+	var same: bool = again.pois.size() == zone.pois.size() and again.get_meta("stash_pos", Vector3.INF) == zone.get_meta("stash_pos", Vector3.ZERO)
+	for i in mini(again.pois.size(), zone.pois.size()):
+		same = same and (again.pois[i]["pos"] as Vector3).distance_to(zone.pois[i]["pos"]) < 0.01
+	again.free()
+	_check("Lieux et cache identiques à graine égale", same, "%d lieu(x)" % zone.pois.size())
+	var keys := {}
+	var dup := false
+	for c in zone.containers_root.get_children():
+		if c is LootContainer:
+			dup = dup or keys.has(c.key)
+			keys[c.key] = true
+	_check("Cache posée, clés de conteneurs uniques", not dup and keys.has("stash"), "%d conteneurs" % keys.size())
+	var herbs := zone.resources_root.get_children().filter(func(h: Node) -> bool: return h is Harvestable and h.res_id == "herb_patch")
+	_check("Herbes médicinales dans la forêt, recettes associées", herbs.size() >= 3 and Database.recipes.has("antibiotics_herb"), "%d touffes" % herbs.size())
+
+	# Un lieu est annoncé (et rapporte de l'expérience) quand on s'en approche.
+	var poi: Dictionary = zone.pois[0] if not zone.pois.is_empty() else {}
+	if poi.is_empty():
+		poi = {"key": "poi_test", "kind": "camp", "name": "Camp abandonné", "pos": player.global_position + Vector3(6, 0, 0), "radius": 9.0, "xp": 25}
+		zone.pois.append(poi)
+	var xp0 := _xp_total()
+	player.global_position = (poi["pos"] as Vector3) + Vector3(2.0, 0, 2.0)
+	await _wait(0.8)
+	_check("Lieu découvert en s'approchant", (zone.state.get("found", []) as Array).has(poi["key"]) and _xp_total() > xp0, str(poi["name"]))
+
+	# Carnet : il signale une cache ; repère au bord de l'écran ; fouille de la cache.
+	Game.player.rumors.clear()
+	Game.player.give("scrap_note", 1)
+	player.use_item(Game.player.inventory, _slot_of("scrap_note"))
+	await _wait(2.0)
+	_check("Carnet lu : une cache est signalée", Game.player.rumors.size() == 1 and Game.player.inventory.count_item("scrap_note") == 0, str(Game.player.rumors))
+	Game.player.rumors.clear()
+	Game.player.rumors.append("forest")
+	var area := PoiBuilder.stash_area("forest")
+	var stash_pos: Vector3 = zone.get_meta("stash_pos", Vector3.INF)
+	var marks := world.events.markers().filter(func(m: Dictionary) -> bool: return m["kind"] == "stash")
+	_check("Repère de la cache signalée", marks.size() == 1 and stash_pos.distance_to(area["center"]) <= PoiBuilder.SEARCH_RADIUS * 1.7 + 0.1, "%s, %.0f m du centre" % [area["direction"], stash_pos.distance_to(area["center"])])
+	var stash := _container("stash")
+	if stash:
+		player.global_position = stash.global_position + Vector3(1.2, 0, 0)
+		await _wait(0.3)
+		xp0 = _xp_total()
+		stash.interact(player)
+		await _wait(0.3)
+		world.ui.close_screen()
+		_check("Cache fouillée : butin, expérience, piste close", not stash.inventory.is_empty() and not Game.player.rumors.has("forest") and _xp_total() > xp0 + 30, "%d objet(s)" % stash.inventory.to_array().filter(func(e: Dictionary) -> bool: return not e.is_empty()).size())
+
+	# Largage : la caisse descend, se pose, est signalée et reste dans la zone.
+	_check("Largage déclenché", world.events.trigger("airdrop"), "")
+	var falling := world.events.markers().filter(func(m: Dictionary) -> bool: return m["kind"] == "drop").size()
+	await _wait(EventDirector.FALL_TIME + 1.0)
+	var drop: Dictionary = (zone.state.get("drops", []) as Array).back()
+	var crate := _container(str(drop["key"]))
+	_check("Caisse larguée posée et signalée", crate != null and crate.table == "airdrop" and falling == 1, str(drop["key"]))
+	world.store_state()
+	world.load_zone("forest", player.global_position)
+	await _wait(0.5)
+	for e in world.zone.enemies_root.get_children():
+		e.queue_free()
+	_check("Caisse larguée conservée dans la zone", _container(str(drop["key"])) != null, "")
+
+	# Horde : des infectés surgissent d'un bord de la zone et marchent sur le joueur.
+	await _wait(0.1)
+	_check("Horde déclenchée", world.events.trigger("horde"), "")
+	var horde := world.zone.enemies_root.get_children().filter(func(e: Node) -> bool: return e is Enemy and str(e.spawn_key).begins_with("ev_h"))
+	var d0 := _mean_distance(horde)
+	await _wait(8.0)
+	var d1 := _mean_distance(horde)
+	_check("Horde : 4 infectés ou plus marchent sur le joueur", horde.size() >= 4 and d1 < d0 - 3.0, "%d infectés, %.0f m -> %.0f m" % [horde.size(), d0, d1])
+	for e in horde:
+		if is_instance_valid(e):
+			e.queue_free()
+
+	# Rareté (remplace la valeur de troc qui n'avait pas d'usage).
+	var tip := ItemTooltip.build(ItemStack.create("shotgun", 1))
+	var troc := tip.find_children("*", "Label", true, false).any(func(l: Node) -> bool: return (l as Label).text.contains("Troc"))
+	tip.free()
+	_check("Rareté des objets affichée", Database.get_item("wood").rarity() == 0 and Database.get_item("shotgun").rarity() == 3 and Database.get_item("antibiotics").rarity_name() == "Peu commun" and not troc, "")
+
+
+func _xp_total() -> int:
+	return Game.player.progression.xp + Game.player.progression.level * 100000
+
+
+func _container(key: String) -> LootContainer:
+	for c in world.zone.containers_root.get_children():
+		if c is LootContainer and c.key == key:
+			return c
+	return null
+
+
+func _mean_distance(nodes: Array) -> float:
+	var total := 0.0
+	var n := 0
+	for e in nodes:
+		if is_instance_valid(e):
+			total += (e as Node3D).global_position.distance_to(player.global_position)
+			n += 1
+	return total / maxf(n, 1)
 
 
 # --- Outils ---------------------------------------------------------------------------------------

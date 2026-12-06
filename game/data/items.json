@@ -29,6 +29,8 @@
 	 "description": "Le meilleur ami du survivant. Répare presque tout."},
 	{"id": "chemicals", "name": "Produits chimiques", "category": "material", "stack": 20, "weight": 0.2, "value": 7,
 	 "description": "Flacons d'alcool, de javel et de solvants. Utiles pour les soins et les filtres."},
+	{"id": "medicinal_herb", "name": "Herbe médicinale", "category": "material", "stack": 20, "weight": 0.05, "value": 12,
+	 "description": "Achillée et consoude, rares dans les sous-bois. Base de cataplasmes efficaces et d'antibiotiques artisanaux."},
 	{"id": "fuel", "name": "Bidon d'essence", "category": "material", "stack": 5, "weight": 2.0, "value": 12,
 	 "description": "Quelques litres d'essence siphonnée. Précieux."},
 
@@ -114,10 +116,10 @@
 	{"id": "knife", "name": "Couteau de combat", "category": "weapon", "stack": 1, "weight": 0.4, "value": 15, "durability": 120,
 	 "description": "Rapide et précis. Permet aussi de mieux dépecer le gibier.",
 	 "tool": {"kind": "knife", "tier": 1},
-	 "weapon": {"type": "melee", "class": "blade", "damage": 16, "cooldown": 0.45, "range": 1.5, "arc": 70, "stamina": 5, "knockback": 1.0, "stagger": 0, "bleed": 0.25, "anim": "stab"}},
+	 "weapon": {"type": "melee", "class": "blade", "damage": 16, "cooldown": 0.45, "range": 1.5, "arc": 70, "stamina": 5, "knockback": 1.0, "stagger": 0, "bleed": 0.25, "anim": "stab", "backstab": 2.5}},
 	{"id": "machete", "name": "Machette", "category": "weapon", "stack": 1, "weight": 1.0, "value": 25, "durability": 130,
 	 "description": "Longue lame tranchante. Peut provoquer des saignements.",
-	 "weapon": {"type": "melee", "class": "blade", "damage": 26, "cooldown": 0.65, "range": 1.9, "arc": 110, "stamina": 8, "knockback": 2.0, "stagger": 1, "bleed": 0.3, "anim": "swing"}},
+	 "weapon": {"type": "melee", "class": "blade", "damage": 26, "cooldown": 0.65, "range": 1.9, "arc": 110, "stamina": 8, "knockback": 2.0, "stagger": 1, "bleed": 0.3, "anim": "swing", "backstab": 1.7}},
 	{"id": "spiked_bat", "name": "Batte cloutée", "category": "weapon", "stack": 1, "weight": 1.5, "value": 20, "durability": 90,
 	 "description": "Batte de baseball hérissée de clous. Assomme et déchire.",
 	 "weapon": {"type": "melee", "class": "blunt", "damage": 30, "cooldown": 1.0, "range": 2.0, "arc": 110, "stamina": 12, "knockback": 4.5, "stagger": 2, "bleed": 0.15, "anim": "swing"}},
@@ -130,13 +132,13 @@
 	 "weapon": {"type": "melee", "class": "blade", "damage": 36, "cooldown": 1.15, "range": 2.1, "arc": 100, "stamina": 14, "knockback": 4.0, "stagger": 2, "anim": "swing"}},
 	{"id": "pistol", "name": "Pistolet 9 mm", "category": "weapon", "stack": 1, "weight": 1.0, "value": 60, "durability": 300,
 	 "description": "Arme de poing semi-automatique. Fiable, mais le bruit attire les infectés.",
-	 "weapon": {"type": "firearm", "class": "firearm", "damage": 30, "cooldown": 0.28, "range": 24, "spread": 3.0, "pellets": 1, "ammo": "ammo_9mm", "mag": 12, "reload": 1.5, "noise": 32, "knockback": 1.5, "anim": "pistol"}},
+	 "weapon": {"type": "firearm", "class": "firearm", "damage": 30, "cooldown": 0.28, "range": 24, "spread": 3.0, "pellets": 1, "ammo": "ammo_9mm", "mag": 12, "reload": 1.5, "noise": 32, "knockback": 1.5, "sound": "gunshot_pistol", "reload_sound": "reload_pistol", "shell": "shell_brass", "anim": "pistol"}},
 	{"id": "shotgun", "name": "Fusil à pompe", "category": "weapon", "stack": 1, "weight": 3.2, "value": 90, "durability": 200,
 	 "description": "Dévastateur à courte portée. Extrêmement bruyant.",
-	 "weapon": {"type": "firearm", "class": "firearm", "damage": 15, "cooldown": 0.95, "range": 13, "spread": 13.0, "pellets": 7, "ammo": "ammo_shells", "mag": 6, "reload": 2.6, "noise": 45, "knockback": 5.0, "anim": "rifle"}},
+	 "weapon": {"type": "firearm", "class": "firearm", "damage": 15, "cooldown": 0.95, "range": 13, "spread": 13.0, "pellets": 7, "ammo": "ammo_shells", "mag": 6, "reload": 2.6, "noise": 45, "knockback": 5.0, "sound": "gunshot_shotgun", "reload_sound": "reload_shotgun", "cycle_sound": "shotgun_pump", "shell": "shell_shotgun", "anim": "rifle"}},
 	{"id": "hunting_rifle", "name": "Fusil de chasse", "category": "weapon", "stack": 1, "weight": 3.6, "value": 110, "durability": 220,
 	 "description": "Carabine à verrou. Précise et puissante à longue distance.",
-	 "weapon": {"type": "firearm", "class": "firearm", "damage": 85, "cooldown": 1.3, "range": 42, "spread": 0.8, "pellets": 1, "ammo": "ammo_rifle", "mag": 5, "reload": 2.4, "noise": 50, "knockback": 4.0, "anim": "rifle"}},
+	 "weapon": {"type": "firearm", "class": "firearm", "damage": 85, "cooldown": 1.3, "range": 42, "spread": 0.8, "pellets": 1, "ammo": "ammo_rifle", "mag": 5, "reload": 2.4, "noise": 50, "knockback": 4.0, "sound": "gunshot_rifle", "reload_sound": "reload_rifle", "cycle_sound": "rifle_bolt", "shell": "shell_brass", "anim": "rifle"}},
 
 	{"id": "ammo_9mm", "name": "Munitions 9 mm", "category": "ammo", "stack": 60, "weight": 0.01, "value": 1,
 	 "description": "Cartouches de pistolet."},
@@ -210,5 +212,6 @@
 	{"id": "keycard", "name": "Badge d'accès K-7", "category": "misc", "stack": 1, "weight": 0.01, "value": 50,
 	 "description": "Badge magnétique d'un officier. Ouvre le bunker militaire K-7."},
 	{"id": "scrap_note", "name": "Carnet trempé", "category": "misc", "stack": 5, "weight": 0.05, "value": 5,
-	 "description": "Quelques pages lisibles griffonnées par un autre survivant. On y parle d'une cache..."}
+	 "description": "Quelques pages lisibles griffonnées par un autre survivant. On y parle d'une cache...",
+	 "use": {"read": true, "use_time": 1.4}}
 ]
