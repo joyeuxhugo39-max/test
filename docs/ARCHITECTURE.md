@@ -448,6 +448,11 @@ Ryzen 5 3600), dans le navigateur.
 - **Effets** : une gerbe de particules = un seul nœud (couleurs tirées d'une palette par
   particule), deux matériaux partagés pour toutes les gerbes ; traçantes et taches de sang
   réutilisent leurs maillages. Le réglage « Particules » ajuste le nombre de particules.
+- **Lieux à découvrir et événements** : en ville, la plus chargée, les lieux et leurs gardes
+  ajoutent environ 9 appels de rendu et 0,7 ms de scripts et de physique par image (navigateur,
+  rendu logiciel). Les gardes éloignés dorment comme les autres ennemis (`Enemy.SLEEP_DISTANCE`),
+  sauf ceux d'une horde en marche. Les repères (`WorldMarkers`) ne se recalculent que tous les
+  dixièmes de seconde, la découverte des lieux toutes les demi-secondes.
 - **Écrans** : le fond de la carte est calculé une fois par session pendant le chargement ; les
   lignes de recettes de l'écran de fabrication sont créées une fois, puis seulement actualisées.
 - Mesure du coût CPU seul, sans carte graphique : `godot --headless --fixed-fps 60 --path game --
