@@ -60,6 +60,12 @@ Il installe Godot 4.7.2, vérifie les scripts et les données, puis exporte la v
 Pour activer la mise en ligne, une seule fois : *Settings > Pages > Build and deployment >
 Source : GitHub Actions*. Le jeu est ensuite à jour à chaque push sur `main`.
 
+Chaque version mise en ligne porte sa date et son identifiant, affichés en bas du menu principal
+(« mise à jour du … »). Le paquet du jeu change de nom à chaque version (`tools/web_release.py`) :
+dès que le navigateur recharge la page, il télécharge la nouvelle version au lieu de reprendre
+l'ancienne dans son cache. GitHub Pages peut garder l'ancienne page jusqu'à dix minutes après une
+mise à jour ; Ctrl+F5 force le rechargement.
+
 ### Fichiers du joueur
 
 Dans le navigateur, les sauvegardes (3 emplacements, plus une copie de secours), le survivant

@@ -79,6 +79,9 @@ jobs:
           mkdir -p ../build/web
           godot --headless --path . --export-release "Web" ../build/web/index.html
           test -s ../build/web/index.html && test -s ../build/web/index.pck && test -s ../build/web/index.wasm
+          # Paquet renommé à chaque version (les navigateurs gardent les fichiers en cache)
+          # et date de la mise à jour affichée dans le menu.
+          python3 tools/web_release.py ../build/web "${GITHUB_SHA::7}" "mise à jour du $(date -u +%d/%m/%Y) (${GITHUB_SHA::7})"
           ls -la ../build/web
 
       - name: Version Web (artefact téléchargeable)

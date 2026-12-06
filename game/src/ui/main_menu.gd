@@ -285,7 +285,7 @@ func _build_ui() -> void:
 	var filler := Control.new()
 	filler.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(filler)
-	var version := UITheme.label("Version 0.1  ·  Godot %s  ·  Fait de code, de bruit et de cendres" % Engine.get_version_info()["string"], "SmallLabel")
+	var version := UITheme.label("Version 0.1%s  ·  Godot %s  ·  Fait de code, de bruit et de cendres" % [_build_label(), Engine.get_version_info()["string"]], "SmallLabel")
 	version.modulate = Color(1, 1, 1, 0.55)
 	left.add_child(version)
 	_refresh_continue()
@@ -718,3 +718,12 @@ func _fade_to(alpha: float, duration: float) -> void:
 	var tw := create_tween()
 	tw.tween_property(_fade, "color:a", alpha, duration)
 	await tw.finished
+
+
+## Version en ligne : date et identifiant de la mise à jour, inscrits dans la page
+## par tools/web_release.py (vide ailleurs).
+func _build_label() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var b: Variant = JavaScriptBridge.eval("window.CENDRES_BUILD || ''", true)
+	return "  ·  %s" % str(b) if b is String and str(b) != "" else ""
