@@ -123,3 +123,24 @@ densité de détails au sol et les silhouettes, pas par le nombre de polygones.
   par effet, post-traitement en une seule passe (`screen_fx`).
 - Textures d'interface générées une fois (`tools/gen_ui_textures.py`), en petites tuiles.
 - Toute modification visuelle est mesurée avant/après avec le banc d'essai intégré.
+
+## Mesures de la refonte visuelle
+
+Banc d'essai intégré, rendu logiciel (sans carte graphique), même machine, versions avant
+(`3f4066c`) et après lancées en alternance. Temps moyen par image (plus bas = mieux).
+
+| Séquence | Avant | Après | Écart |
+|---|---|---|---|
+| Natif 640x360, forêt de jour (3 passages de 20 s) | 52,0 ms | 53,1 ms | +2 % |
+| Natif, refuge de nuit (lanterne allumée) | 52,9 ms | 55,4 ms | +5 % |
+| Natif, bunker | 53,5 ms | 52,1 ms | dans le bruit |
+| Natif, ville, zone industrielle, cratère, combat | — | — | dans le bruit |
+| Navigateur (Chromium, WebGL logiciel), moyenne des 4 séquences | 193 ms | 197 ms | +2 % |
+
+- Les fougères, d'abord coûteuses (+20 % en forêt), sont dessinées par carrés de 24 m effacés
+  hors de l'écran ; la lanterne du refuge n'est allumée que la nuit et une seule lumière
+  éclaire les deux lanternes.
+- Le préchauffage des shaders compile une vingtaine de variantes de plus au démarrage
+  (environ 0,1 s dans le navigateur).
+- Vérifié aussi : 1280x720, 1600x900, 2560x1440, 1024x768 (4:3) et 2560x1080 (21:9), version
+  Web sans erreur dans la console, test multijoueur à deux instances.
