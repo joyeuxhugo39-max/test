@@ -93,11 +93,11 @@ func set_look(l: BiomeLook) -> void:
 	_lamps = -1
 	if env == null:
 		return
-	env.adjustment_saturation = look.saturation
+	env.adjustment_saturation = look.saturation * Retro.SATURATION
 	env.adjustment_contrast = look.contrast
-	env.tonemap_exposure = look.exposure
+	env.tonemap_exposure = look.exposure * Retro.EXPOSURE
 	env.fog_height = look.ground_fog_height
-	env.fog_height_density = look.ground_fog
+	env.fog_height_density = look.ground_fog * Retro.GROUND_FOG
 	update_lighting()
 
 
@@ -194,7 +194,7 @@ func update_lighting() -> void:
 	sun_energy *= lift
 	amb_energy *= lift
 	sun_col *= look.sun_tint
-	sun_energy *= look.sun_energy
+	sun_energy *= look.sun_energy * Retro.SUN
 	amb_col *= look.ambient_tint
 	amb_energy *= look.ambient_energy
 	fog_col *= look.fog_tint * zone_fog_tint
@@ -228,4 +228,4 @@ func update_lighting() -> void:
 	env.ambient_light_energy = amb_energy
 	env.background_color = fog_col.darkened(0.3)
 	env.fog_light_color = fog_col
-	env.fog_density = 0.0075 + look.fog_density + zone_fog_density + (0.004 if not day else 0.0)
+	env.fog_density = 0.0075 + look.fog_density + Retro.FOG_ADD + zone_fog_density + (0.004 if not day else 0.0)

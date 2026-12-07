@@ -2,6 +2,8 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://assets/shaders/retro.gdshaderinc"
+
 uniform float flash = 0.0;
 uniform vec4 flash_color : source_color = vec4(1.0, 0.85, 0.75, 1.0);
 uniform float dissolve = 0.0;
@@ -30,6 +32,7 @@ vec3 srgb_to_linear(vec3 c) {
 
 void vertex() {
 	local_pos = VERTEX;
+	POSITION = retro_position(PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)), VIEWPORT_SIZE);
 }
 
 void fragment() {
@@ -40,17 +43,21 @@ void fragment() {
 	// Les sommets « yeux » ont une couleur pure rouge saturée : on les fait briller.
 	float is_eye = step(0.9, COLOR.r) * step(COLOR.g, 0.1) * step(COLOR.b, 0.1);
 	// Matériau codé dans l'alpha des couleurs de sommet (HumanoidModel.MAT_*) :
-	// 0 tissu, 1 peau, 2 cuir, 3 métal, 4 cheveux. Tables plutôt que branches.
+	// 0 tissu, 1 peau, 2 cuir, 3 métal, 4 cheveux. Tables plutôt que branches. Pas de
+	// métallicité : l'éclairage simple (light()) n'ajoute aucun reflet, le métal serait noir.
 	int mat_id = clamp(int(floor((1.0 - COLOR.a) * 16.0 + 0.5)), 0, 4);
 	float rough = mat_id == 0 ? roughness_value : MAT_ROUGH[mat_id];
 	float spec = MAT_SPEC[mat_id];
-	float metal = mat_id == 3 ? 0.55 : 0.0;
 	ALBEDO = mix(col, flash_color.rgb, flash * 0.55);
 	ROUGHNESS = rough;
 	SPECULAR = spec;
-	METALLIC = metal;
 	float fres = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	fres *= fres * sqrt(fres);
 	EMISSION = flash_color.rgb * flash * 0.9 + eye_glow.rgb * is_eye * 3.0
 		+ (col * 0.6 + vec3(0.1, 0.13, 0.18)) * fres * character_rim;
+}
+
+// Éclairage diffus simple (style 32 bits).
+void light() {
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION;
 }

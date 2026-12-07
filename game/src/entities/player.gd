@@ -98,6 +98,8 @@ func _ready() -> void:
 	add_child(cs)
 	model = HumanoidModel.new()
 	model.name = "Model"
+	# En multijoueur, chaque joueur a son corps (le même chez tous les participants).
+	model.body_id = CharacterBodies.pick("remote", Net.my_id()) if Net.is_guest() else CharacterBodies.pick("player")
 	model.skin_color = Color("c49a7c")
 	model.hair_color = Color("3a2a1c")
 	add_child(model)

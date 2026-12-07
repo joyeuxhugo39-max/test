@@ -4,6 +4,7 @@ extends RefCounted
 
 const PROP_SHADER := preload("res://assets/shaders/prop.gdshader")
 const CHARACTER_SHADER := preload("res://assets/shaders/character.gdshader")
+const CHARACTER_TEX_SHADER := preload("res://assets/shaders/character_tex.gdshader")
 const GROUND_SHADER := preload("res://assets/shaders/ground.gdshader")
 const GRASS_SHADER := preload("res://assets/shaders/grass.gdshader")
 const WATER_SHADER := preload("res://assets/shaders/water.gdshader")

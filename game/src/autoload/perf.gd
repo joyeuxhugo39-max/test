@@ -359,7 +359,7 @@ func _summarize(segments: Array, load_ms: float) -> Dictionary:
 		"resolution": "%d x %d" % [int(vp_size.x * get_window().content_scale_factor), int(vp_size.y * get_window().content_scale_factor)],
 		"window": "%d x %d" % [get_window().size.x, get_window().size.y],
 		"quality": Settings.QUALITY_NAMES[clampi(Settings.quality(), 0, Settings.QUALITY_NAMES.size() - 1)],
-		"render_scale": float(Settings.get_value("graphics", "render_scale")),
+		"render_scale": get_window().scaling_3d_scale,
 		"avg_fps": 1000.0 / maxf(avg_ms, 0.001),
 		"avg_ms": avg_ms,
 		"low_1pct_fps": 1000.0 / maxf(worst_p99, 0.001),
@@ -373,7 +373,7 @@ func report_text(r: Dictionary) -> String:
 	lines.append("Cendres %s — banc d'essai" % r.get("version", ""))
 	lines.append("Plateforme : %s %s" % [r.get("platform", ""), ("(" + str(r["browser"]) + ")") if str(r.get("browser", "")) != "" else ""])
 	lines.append("Carte graphique : %s · rendu %s" % [r.get("gpu", ""), r.get("renderer", "")])
-	lines.append("Fenêtre : %s · qualité %s · échelle de rendu %d %%" % [r.get("window", ""), r.get("quality", ""), roundi(float(r.get("render_scale", 1.0)) * 100.0)])
+	lines.append("Fenêtre : %s · qualité %s · image 3D à %d %% (pixellisation)" % [r.get("window", ""), r.get("quality", ""), roundi(float(r.get("render_scale", 1.0)) * 100.0)])
 	lines.append("")
 	lines.append("Moyenne : %.0f i/s (%.1f ms)  ·  1 %% bas : %.0f i/s  ·  changement de zone : %.0f ms" % [
 		r.get("avg_fps", 0.0), r.get("avg_ms", 0.0), r.get("low_1pct_fps", 0.0), r.get("zone_load_ms", 0.0)])

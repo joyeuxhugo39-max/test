@@ -2,6 +2,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_always, cull_back, diffuse_burley, specular_schlick_ggx;
 
+#include "res://assets/shaders/retro.gdshaderinc"
+
 uniform vec4 deep : source_color = vec4(0.05, 0.08, 0.08, 1.0);
 uniform vec4 shallow : source_color = vec4(0.16, 0.2, 0.17, 1.0);
 uniform float alpha = 0.88;
@@ -12,6 +14,7 @@ varying vec3 world_pos;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	POSITION = retro_position(PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)), VIEWPORT_SIZE);
 }
 
 void fragment() {

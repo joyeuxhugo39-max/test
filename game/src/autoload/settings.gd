@@ -22,13 +22,15 @@ const GRAPHICS_OPTIONS := {
 	"particles": {"name": "Particules", "choices": ["Réduites", "Moyennes", "Élevées", "Ultra"]},
 	"antialiasing": {"name": "Anticrénelage", "choices": ["Désactivé", "MSAA 2x", "MSAA 4x"]},
 	"textures": {"name": "Qualité des textures", "choices": ["Basse", "Moyenne", "Haute"]},
+	# Style rétro 32 bits : taille des pixels de l'image 3D (voir Retro).
+	"pixels": {"name": "Pixellisation", "choices": ["Légère", "Moyenne", "Forte"]},
 }
 ## Préréglages Faible, Moyen, Élevé, Ultra.
 const PRESETS := [
-	{"shadows": 1, "view_distance": 0, "vegetation": 0, "effects": 0, "particles": 0, "antialiasing": 0, "textures": 0, "render_scale": 0.8},
-	{"shadows": 2, "view_distance": 1, "vegetation": 1, "effects": 1, "particles": 1, "antialiasing": 1, "textures": 1, "render_scale": 1.0},
-	{"shadows": 2, "view_distance": 2, "vegetation": 2, "effects": 2, "particles": 2, "antialiasing": 2, "textures": 2, "render_scale": 1.0},
-	{"shadows": 3, "view_distance": 3, "vegetation": 3, "effects": 3, "particles": 3, "antialiasing": 2, "textures": 2, "render_scale": 1.0},
+	{"shadows": 1, "view_distance": 0, "vegetation": 0, "effects": 0, "particles": 0, "antialiasing": 0, "textures": 0},
+	{"shadows": 2, "view_distance": 1, "vegetation": 1, "effects": 1, "particles": 1, "antialiasing": 1, "textures": 1},
+	{"shadows": 2, "view_distance": 2, "vegetation": 2, "effects": 2, "particles": 2, "antialiasing": 2, "textures": 2},
+	{"shadows": 3, "view_distance": 3, "vegetation": 3, "effects": 3, "particles": 3, "antialiasing": 2, "textures": 2},
 ]
 const DEFAULT_PRESET := 1
 const FPS_LIMITS := [30, 60, 90, 120, 144, 165, 240, 0]
@@ -37,7 +39,7 @@ const FPS_LIMITS := [30, 60, 90, 120, 144, 165, 240, 0]
 const DEFAULTS := {
 	"display": {"window_mode": 0, "resolution": 2, "vsync": true, "max_fps": 7},
 	"graphics": {"quality": 1, "shadows": 2, "view_distance": 1, "vegetation": 1, "effects": 1, "particles": 1,
-		"antialiasing": 1, "textures": 1, "render_scale": 1.0, "brightness": 1.0},
+		"antialiasing": 1, "textures": 1, "pixels": 1, "brightness": 1.0},
 	"audio": {"master": 0.8, "music": 0.55, "sfx": 0.85, "ambience": 0.7},
 	"game": {"camera_shake": true, "damage_numbers": true, "show_tutorial": true, "show_performance": false},
 }
@@ -99,6 +101,8 @@ func _ready() -> void:
 	load_settings()
 	_setup_input_map()
 	apply_display()
+	# Image 3D en basse résolution : sa taille suit celle de la fenêtre.
+	get_window().size_changed.connect(func() -> void: Retro.apply(get_window()))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -136,8 +140,7 @@ func load_settings() -> void:
 		if cfg.has_section_key("graphics", "quality") and not cfg.has_section_key("graphics", "shadows"):
 			var q := clampi(int(cfg.get_value("graphics", "quality")), 0, PRESETS.size() - 1)
 			for key in PRESETS[q]:
-				if key != "render_scale":
-					data["graphics"][key] = PRESETS[q][key]
+				data["graphics"][key] = PRESETS[q][key]
 		for action in REBINDABLE:
 			if cfg.has_section_key("controls", action):
 				var codes: Array = (bindings[action] as Array).duplicate()
@@ -173,7 +176,7 @@ func apply_display() -> void:
 	if OS.has_feature("web"):
 		# Navigateur : la page fixe la taille du jeu (plein écran : touche F11 du navigateur).
 		Engine.max_fps = FPS_LIMITS[clampi(int(get_value("display", "max_fps")), 0, FPS_LIMITS.size() - 1)]
-		window.scaling_3d_scale = float(get_value("graphics", "render_scale"))
+		Retro.apply(window)
 		return
 	var mode := int(get_value("display", "window_mode"))
 	match mode:
@@ -192,7 +195,7 @@ func apply_display() -> void:
 			window.move_to_center()
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if get_value("display", "vsync") else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = FPS_LIMITS[clampi(int(get_value("display", "max_fps")), 0, FPS_LIMITS.size() - 1)]
-	window.scaling_3d_scale = float(get_value("graphics", "render_scale"))
+	Retro.apply(window)
 
 
 func quality() -> int:
@@ -220,8 +223,8 @@ func apply_preset(index: int) -> void:
 func set_graphics(key: String, value: Variant) -> void:
 	data["graphics"][key] = value
 	data["graphics"]["quality"] = _matching_preset()
-	if key == "render_scale":
-		apply_display()
+	if key == "pixels":
+		Retro.apply(get_window())
 	changed.emit()
 
 
@@ -229,8 +232,6 @@ func _matching_preset() -> int:
 	for i in PRESETS.size():
 		var same := true
 		for key in PRESETS[i]:
-			if key == "render_scale":
-				continue
 			if int(get_value("graphics", key)) != int(PRESETS[i][key]):
 				same = false
 				break

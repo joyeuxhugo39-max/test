@@ -178,6 +178,17 @@ var hunch := 0.0
 ## Boiterie (asymétrie de la démarche).
 var limp := 0.0
 var eye_color := Color(0, 0, 0)
+## Corps (CharacterBodies) ; vide = corps par défaut du style.
+var body_id := ""
+## Vêtements reteints aux couleurs shirt_color (x : haut) et pants_color (y : bas),
+## 0 = couleurs d'origine du corps, 1 = couleurs du jeu.
+var cloth_tint := Vector2.ZERO
+## Salissures (poussière, boue) et sang sur le corps et les vêtements (0 à 1).
+var grime := 0.25
+var blood := 0.0
+## Foulard sur le bas du visage (pillards).
+var masked := false
+var mask_color := Color("2a2622")
 
 ## Squelette animé ; le corps entier est un seul maillage pondéré (voir SkinnedRig).
 var skeleton: Skeleton3D
@@ -186,6 +197,10 @@ var hand_mount: Node3D
 var material: ShaderMaterial
 var _bones: Dictionary = {}
 var _hips_bone := 0
+var _hips_rest := Vector3(0, 0.93, 0)
+var _body: Dictionary = {}
+var _acc_material: ShaderMaterial
+static var _acc_cache: Dictionary = {}
 # Accessoires portés : couvre-chef, sac à dos, gilet (identifiants d'objet).
 var _acc_head := ""
 var _acc_back := ""
@@ -236,61 +251,142 @@ func _ready() -> void:
 	build()
 
 
-## (Re)construit le personnage selon ses couleurs, proportions et accessoires.
+## (Re)construit le personnage selon son corps, ses couleurs et ses accessoires.
 ## Les nœuds ajoutés de l'extérieur et marqués « attachment » (lampe torche) sont conservés.
 ##
-## Corps lisse d'un seul tenant (MeshBuilder.loft) : chaque anneau de section est pondéré
-## sur un ou deux os, si bien que taille, coudes, genoux et cou plient sans fente.
-## Les os (noms et positions) sont ceux qu'utilisent les animations et les objets tenus.
+## Corps : modèle low-poly aux proportions réalistes (CharacterBodies, pack CC0), un seul
+## maillage texturé pondéré sur 19 os. Ses os portent les noms et les repères qu'utilisent
+## les animations procédurales (rotation de repos nulle, personnage tourné vers -Z) ;
+## les accessoires (casque, gilet, sac) sont générés par code et ajustés à sa tête et son torse.
 func build() -> void:
 	for c in get_children():
 		if not c.has_meta("attachment"):
 			c.queue_free()
-	material = Materials.character()
-	if style == Style.ZOMBIE:
-		material.set_shader_parameter("eye_glow", eye_color if eye_color != Color(0, 0, 0) else Color(0.9, 0.25, 0.1))
-	var w := bulk
-	var rig := SkinnedRig.new()
-	rig.bone("hips", "", Vector3(0, 0.93, 0))
-	rig.bone("spine", "hips", Vector3(0, 0.08, 0))
-	rig.bone("head", "spine", Vector3(0, 0.55, 0))
-	for side in [-1, 1]:
-		var sname := "l" if side < 0 else "r"
-		rig.bone("shoulder_" + sname, "spine", Vector3(0.25 * w * side, 0.44, 0))
-		rig.bone("elbow_" + sname, "shoulder_" + sname, Vector3(0, -0.29, 0))
-		if side > 0:
-			rig.bone("hand_r", "elbow_r", Vector3(0, -0.31, 0))
-		rig.bone("hip_" + sname, "hips", Vector3(0.1 * w * side, -0.08, 0))
-		rig.bone("knee_" + sname, "hip_" + sname, Vector3(0, -0.43, 0))
-	var bn: Dictionary = rig.bones
-	rig.part("", "torso", _build_torso.bind(bn))
-	rig.part("", "head", _build_head.bind(bn))
-	for side in [-1, 1]:
-		rig.part("", "arm_%d" % side, _build_arm.bind(bn, side))
-		rig.part("", "leg_%d" % side, _build_leg.bind(bn, side))
-	if _acc_head != "":
-		var hdef := Database.get_item(_acc_head)
-		var hcol := Color(str(hdef.wear.get("color", "555555"))) if hdef else Color.GRAY
-		rig.part("", "acc_head", _build_headgear.bind(bn, _acc_head, hcol))
-	if _acc_vest != "":
-		rig.part("", "acc_vest", _build_vest.bind(bn, _acc_vest))
-	if _acc_back != "":
-		rig.part("", "acc_back", _build_backpack.bind(bn, _acc_back))
-	skeleton = rig.skeleton
+	if not CharacterBodies.has(body_id):
+		body_id = CharacterBodies.pick("walker" if style == Style.ZOMBIE else "survivor")
+	_body = CharacterBodies.meta(body_id)
+	skeleton = CharacterBodies.instantiate(body_id)
 	skeleton.name = "Skeleton"
 	add_child(skeleton)
-	var key := "h|%d|%s|%s|%s|%s|%s|%.3f|%s|%s|%s" % [style, skin_color.to_html(), shirt_color.to_html(), pants_color.to_html(),
-		boots_color.to_html(), hair_color.to_html(), bulk, _acc_head, _acc_back, _acc_vest]
-	rig.finish(key, material, 0.02)
-	_bones = rig.bones
+	material = ShaderMaterial.new()
+	material.shader = Materials.CHARACTER_TEX_SHADER
+	_setup_material()
+	var body: MeshInstance3D = skeleton.get_node("Body")
+	body.material_override = material
+	# Les membres peuvent sortir de la boîte englobante de repos (bras levés, chute).
+	body.custom_aabb = AABB(Vector3(-1.4, -0.4, -1.4), Vector3(2.8, 2.8, 2.8))
+	_bones.clear()
+	for i in skeleton.get_bone_count():
+		_bones[skeleton.get_bone_name(i)] = i
 	_hips_bone = int(_bones["hips"])
+	_hips_rest = skeleton.get_bone_rest(_hips_bone).origin
+	# Carrure : bassin et torse élargis, tête, bras et jambes gardent leur taille.
+	if not is_equal_approx(bulk, 1.0):
+		var wide := Vector3(bulk, 1.0, bulk * 1.06)
+		var back := Vector3(1.0 / wide.x, 1.0, 1.0 / wide.z)
+		skeleton.set_bone_pose_scale(_hips_bone, wide)
+		for bn in ["head", "clavicle_l", "clavicle_r", "hip_l", "hip_r"]:
+			skeleton.set_bone_pose_scale(int(_bones[bn]), back)
+	_build_accessories()
+	var att := BoneAttachment3D.new()
+	att.bone_name = "hand_r"
+	skeleton.add_child(att)
 	hand_mount = Node3D.new()
 	hand_mount.name = "HandMount"
-	rig.attachment("hand_r").add_child(hand_mount)
+	# L'os de la main est au poignet : la prise se fait au creux de la paume.
+	hand_mount.position = Vector3(-0.008, -0.065, -0.03)
+	att.add_child(hand_mount)
 	for j in JOINTS:
 		_pose[j] = Vector3.ZERO
 	if _held_id != "":
 		set_held_item(_held_id)
+
+
+## Réglages du shader : vêtements reteints, salissures, peau d'infecté, foulard.
+func _setup_material() -> void:
+	var m := material
+	m.set_shader_parameter("albedo_tex", CharacterBodies.texture(body_id))
+	var lum: Dictionary = _body.get("lum", {})
+	m.set_shader_parameter("lum_upper", float(lum.get("upper", 0.3)))
+	m.set_shader_parameter("lum_lower", float(lum.get("lower", 0.2)))
+	# Couleurs converties en linéaire ici (le shader travaille en linéaire).
+	m.set_shader_parameter("upper_color", shirt_color.srgb_to_linear())
+	m.set_shader_parameter("lower_color", pants_color.srgb_to_linear())
+	m.set_shader_parameter("cloth_tint", cloth_tint)
+	m.set_shader_parameter("grime", grime)
+	m.set_shader_parameter("blood", blood)
+	m.set_shader_parameter("seed", fmod(float(hash(body_id)) * 0.001 + _seed, 97.0))
+	m.set_shader_parameter("head_y", float((_body.get("head", {}) as Dictionary).get("y", 1.55)))
+	m.set_shader_parameter("mask", 1.0 if masked else 0.0)
+	m.set_shader_parameter("mask_color", mask_color.srgb_to_linear())
+	if style == Style.ZOMBIE:
+		m.set_shader_parameter("zombie", 1.0)
+		m.set_shader_parameter("zombie_skin", skin_color.srgb_to_linear())
+		var sk := Color(str(_body.get("skin", "c09a7a"))).srgb_to_linear()
+		m.set_shader_parameter("skin_lum", sk.r * 0.2126 + sk.g * 0.7152 + sk.b * 0.0722)
+		m.set_shader_parameter("eye_glow", eye_color if eye_color != Color(0, 0, 0) else Color(0.9, 0.25, 0.1))
+
+
+## Casque, gilet et sac : pièces générées par code (repère de l'ancien corps), ajustées à la
+## tête et au torse de ce corps puis rattachées à ses os (maillage pondéré à part).
+func _build_accessories() -> void:
+	if _acc_head == "" and _acc_vest == "" and _acc_back == "":
+		return
+	var head: Dictionary = _body.get("head", {})
+	var torso: Dictionary = _body.get("torso", {})
+	# Calage de la tête : voir plus bas. Sous un casque rigide ou un bonnet, le haut du crâne
+	# du corps (cheveux volumineux) est masqué juste au-dessus du bord.
+	var eye := float(head.get("y", 1.55)) + 0.14
+	var sy := clampf((float(head.get("top", 1.8)) - eye) / 0.172, 0.85, 1.05)
+	if _acc_head != "" and _acc_head != "gas_mask":
+		var rim := 0.029 if _acc_head == "wool_hat" else 0.035
+		material.set_shader_parameter("hat_clip", eye + 0.004 + (rim + 0.012) * sy)
+	var key := "acc|%s|%s|%s|%s" % [body_id, _acc_head, _acc_back, _acc_vest]
+	var mesh: ArrayMesh = _acc_cache.get(key)
+	if mesh == null:
+		var b := MeshBuilder.new(hash(key))
+		b.color_jitter = 0.02
+		b.set_bone(0)
+		if _acc_head != "":
+			# Ancienne tête : yeux à 1,733 m, sommet du crâne à 1,905 m, demi-largeur 0,093 m,
+			# demi-profondeur 0,105 m. Calage sur les yeux (vers +0,14 m au-dessus de l'os de
+			# la tête dans le pack), largeur du crâne sans les oreilles ni la coiffure.
+			var hw := clampf(float(head.get("hw", 0.11)) * 0.92, 0.095, 0.118)
+			var hd := clampf(float(head.get("hd", 0.125)) * 0.92, 0.105, 0.13)
+			var s := Vector3(hw / 0.093, sy, hd / 0.105)
+			var org := Vector3(0, eye + 0.004 - 1.733 * s.y, float(head.get("cz", 0.0)) - 0.004 * s.z)
+			b.set_transform(Transform3D(Basis.from_scale(s), org))
+			var hdef := Database.get_item(_acc_head)
+			var hcol := Color(str(hdef.wear.get("color", "555555"))) if hdef else Color.GRAY
+			_build_headgear(b, _bones, _acc_head, hcol)
+		if _acc_vest != "" or _acc_back != "":
+			# Ancien torse : bassin 0,93 m, base du cou 1,50 m, demi-largeur 0,2 m, demi-profondeur 0,115 m.
+			var hips := float(torso.get("hips", 0.92))
+			var neck := float(torso.get("neck", 1.45))
+			var s := Vector3(float(torso.get("hw", 0.17)) / 0.19, (neck - hips) / 0.57, float(torso.get("hd", 0.115)) / 0.115)
+			var org := Vector3(0, hips - 0.93 * s.y, float(torso.get("cz", 0.0)))
+			b.set_transform(Transform3D(Basis.from_scale(s), org))
+			if _acc_vest != "":
+				_build_vest(b, _bones, _acc_vest)
+			if _acc_back != "":
+				_build_backpack(b, _bones, _acc_back)
+		b.reset_transform()
+		b.st.index()
+		mesh = b.st.commit()
+		if _acc_cache.size() > 64:
+			_acc_cache.clear()
+		_acc_cache[key] = mesh
+	var mi := MeshInstance3D.new()
+	mi.name = "Accessories"
+	mi.mesh = mesh
+	var mat := Materials.character()
+	if style == Style.ZOMBIE:
+		mat.set_shader_parameter("tint", Color(0.8, 0.78, 0.72))
+	mi.material_override = mat
+	mi.skeleton = NodePath("..")
+	mi.custom_aabb = AABB(Vector3(-1.4, -0.4, -1.4), Vector3(2.8, 2.8, 2.8))
+	skeleton.add_child(mi)
+	_acc_material = mat
 
 
 # --- Corps ----------------------------------------------------------------------
@@ -310,7 +406,8 @@ const TORSO := [
 ]
 
 
-## Section du torse à la hauteur y (interpolée), ventre plus rond pour les fortes carrures.
+## Section du torse (ancien corps, repère des accessoires) à la hauteur y (interpolée).
+## La carrure est appliquée par l'échelle de l'os du bassin (voir build()).
 func _torso_at(y: float) -> Array:
 	var a: Array = TORSO[0]
 	var b: Array = TORSO[TORSO.size() - 1]
@@ -321,10 +418,7 @@ func _torso_at(y: float) -> Array:
 			break
 	var f := clampf((y - float(a[0])) / maxf(float(b[0]) - float(a[0]), 0.001), 0.0, 1.0)
 	f = f * f * (3.0 - 2.0 * f)
-	var belly := clampf(bulk - 1.15, 0.0, 0.35) * exp(-pow((y - 1.12) / 0.14, 2.0))
-	var gaunt := 0.92 if style == Style.ZOMBIE and bulk < 1.2 and y > 1.0 and y < 1.25 else 1.0
-	return [lerpf(a[1], b[1], f) * bulk * gaunt + belly * 0.08, lerpf(a[2], b[2], f) * bulk * gaunt + belly * 0.3,
-		-lerpf(a[3], b[3], f) - belly * 0.12]
+	return [lerpf(a[1], b[1], f), lerpf(a[2], b[2], f), -lerpf(a[3], b[3], f)]
 
 
 func _ring(y_or_p: Variant, rx: float, rz: float, col: Variant, bones: Array, weights: Array = [1.0]) -> Dictionary:
@@ -363,215 +457,6 @@ func _cloth(base: Color, dirt: float) -> Callable:
 		return c
 
 
-## Peau : marbrures discrètes ; plaies et teint cireux chez les infectés.
-func _skin(base: Color) -> Callable:
-	var zombie := style == Style.ZOMBIE
-	return func(p: Vector3) -> Color:
-		var n := _noise(p * 14.0)
-		var c := base.darkened((n - 0.5) * 0.08)
-		if zombie:
-			c = c.lerp(Color("6a7060"), clampf(_noise(p * 5.0 + Vector3(3, 7, 1)) - 0.35, 0.0, 0.4))
-			if _noise(p * 9.0 + Vector3(11, 2, 5)) > 0.7:
-				c = c.lerp(Color("4a1612"), 0.7)
-		return c
-
-
-func _build_torso(b: MeshBuilder, bn: Dictionary) -> void:
-	var H: int = bn["hips"]
-	var S: int = bn["spine"]
-	var Hd: int = bn["head"]
-	var pants := _cloth(pants_color, 0.14)
-	var shirt := _cloth(shirt_color, 0.12)
-	var skin := _skin(skin_color)
-	var belt := boots_color.lightened(0.08)
-	var rings := [
-		_torso_ring(0.76, pants, [H], [1.0]),
-		_torso_ring(0.84, pants, [H], [1.0]),
-		_torso_ring(0.93, pants, [H], [1.0]),
-		_torso_ring(0.962, pants, [H, S], [0.8, 0.2]),
-		_torso_ring(0.966, belt, [H, S], [0.8, 0.2], 0.006),
-		_torso_ring(1.004, belt, [H, S], [0.65, 0.35], 0.006),
-		_torso_ring(1.008, shirt, [H, S], [0.65, 0.35], 0.01),
-		_torso_ring(1.08, shirt, [H, S], [0.25, 0.75]),
-		_torso_ring(1.20, shirt, [S]),
-		_torso_ring(1.31, shirt, [S]),
-		_torso_ring(1.40, shirt, [S]),
-		_torso_ring(1.46, shirt, [S]),
-		_ring(1.495, 0.1 * bulk, 0.08 * bulk, shirt_color.darkened(0.2), [S]),
-		_ring(1.50, 0.058 * bulk, 0.058 * bulk, skin, [S]),
-		_ring(1.545, 0.052 * bulk, 0.054 * bulk, skin, [S, Hd], [0.6, 0.4]),
-		_ring(Vector3(0, 1.6, 0.005), 0.05 * bulk, 0.052 * bulk, skin, [Hd]),
-	]
-	b.layer = MAT_CLOTH
-	b.loft(rings.slice(0, 13), 12)
-	b.layer = MAT_SKIN
-	b.loft(rings.slice(12, 16), 8)
-	# Boucle de ceinture, poches de poitrine.
-	b.set_bone(H)
-	b.layer = MAT_METAL
-	var t := _torso_at(0.985)
-	_plate(b, Vector3(0, 0.985, t[2] - t[1] - 0.009), Vector2(0.024, 0.016), Color("8a8270"))
-	b.set_bone(S)
-	b.layer = MAT_CLOTH
-	t = _torso_at(1.33)
-	for sx in [-1.0, 1.0]:
-		var px: float = 0.085 * bulk * sx
-		var zf: float = t[2] - t[1] * sqrt(maxf(0.0, 1.0 - pow(px / t[0], 2.0)))
-		var yaw: float = -0.3 * sx
-		_plate(b, Vector3(px, 1.33, zf - 0.004), Vector2(0.034, 0.036), shirt_color.darkened(0.12), yaw)
-		_plate(b, Vector3(px, 1.362, zf - 0.006), Vector2(0.036, 0.01), shirt_color.darkened(0.22), yaw)
-	b.layer = MAT_CLOTH
-
-
-## Plaque (deux triangles) tournée vers l'avant (-Z), pivotée de `yaw` puis inclinée de
-## `roll` : détails du visage et des vêtements, bien moins coûteux qu'une boîte.
-func _plate(b: MeshBuilder, center: Vector3, half: Vector2, col: Color, yaw: float = 0.0, roll: float = 0.0) -> void:
-	var basis := Basis.from_euler(Vector3(0, yaw, roll))
-	var a := center + basis * Vector3(-half.x, -half.y, 0)
-	var bb := center + basis * Vector3(half.x, -half.y, 0)
-	var c := center + basis * Vector3(half.x, half.y, 0)
-	var d := center + basis * Vector3(-half.x, half.y, 0)
-	b.quad(a, d, c, bb, col)
-
-
-func _build_head(b: MeshBuilder, bn: Dictionary) -> void:
-	var Hd: int = bn["head"]
-	var zombie := style == Style.ZOMBIE
-	var skin := _skin(skin_color)
-	var hair := hair_color
-	var scalp := skin_color.darkened(0.12)
-	var head_col := func(p: Vector3) -> Color:
-		var y := p.y - 1.56
-		var line := lerpf(0.235, 0.1, clampf((p.z + 0.05) / 0.12, 0.0, 1.0))
-		if y > line:
-			if zombie and _noise(p * 16.0) < 0.55:
-				return scalp
-			return hair.darkened((_noise(p * 30.0) - 0.5) * 0.25)
-		return skin.call(p)
-	var rings := [
-		_ring(Vector3(0, 1.60, -0.022), 0.05, 0.055, head_col, [Hd]),
-		_ring(Vector3(0, 1.63, -0.014), 0.068, 0.084, head_col, [Hd]),
-		_ring(Vector3(0, 1.68, -0.006), 0.078, 0.095, head_col, [Hd]),
-		_ring(Vector3(0, 1.73, 0.0), 0.083, 0.1, head_col, [Hd]),
-		_ring(Vector3(0, 1.78, 0.004), 0.085, 0.102, head_col, [Hd]),
-		_ring(Vector3(0, 1.83, 0.008), 0.077, 0.094, head_col, [Hd]),
-		_ring(Vector3(0, 1.862, 0.01), 0.056, 0.07, head_col, [Hd]),
-	]
-	b.layer = MAT_SKIN
-	b.loft(rings, 12, 0.5, 0.55, Vector3(0, 0, -1))
-	b.set_bone(Hd)
-	# Visage : yeux, sourcils, nez, bouche, oreilles.
-	var eye := Color(1, 0, 0) if zombie else Color("1a1512")
-	var brow := hair_color.darkened(0.1)
-	for sx in [-1.0, 1.0]:
-		var yaw: float = -0.32 * sx
-		b.layer = MAT_SKIN
-		_plate(b, Vector3(0.033 * sx, 1.733, -0.0915), Vector2(0.012, 0.0068), Color("e8e0d4") if not zombie else Color("c8c0a0"), yaw)
-		b.layer = MAT_METAL
-		_plate(b, Vector3(0.0335 * sx, 1.733, -0.0928), Vector2(0.0058, 0.0058), eye, yaw)
-		b.layer = MAT_HAIR
-		_plate(b, Vector3(0.034 * sx, 1.754, -0.0935), Vector2(0.016, 0.0042), brow, yaw, -0.12 * sx)
-		b.layer = MAT_SKIN
-		_plate(b, Vector3(0.0855 * sx, 1.715, 0.004), Vector2(0.015, 0.021), skin_color.darkened(0.08), -PI * 0.5 * sx)
-	b.layer = MAT_SKIN
-	var nose := skin_color.darkened(0.04)
-	var top := Vector3(0, 1.728, -0.098)
-	var bl := Vector3(-0.013, 1.69, -0.1)
-	var br := Vector3(0.013, 1.69, -0.1)
-	var tip := Vector3(0, 1.695, -0.121)
-	b.tri(top, tip, bl, nose)
-	b.tri(top, br, tip, nose)
-	b.tri(bl, tip, br, nose.darkened(0.15))
-	var mouth := Color("3a1a16") if zombie else skin_color.darkened(0.35)
-	_plate(b, Vector3(0, 1.657, -0.1015), Vector2(0.017 if not zombie else 0.022, 0.0035 if not zombie else 0.008), mouth)
-	b.layer = MAT_CLOTH
-
-
-func _build_arm(b: MeshBuilder, bn: Dictionary, side: int) -> void:
-	var sname := "l" if side < 0 else "r"
-	var Sh: int = bn["shoulder_" + sname]
-	var El: int = bn["elbow_" + sname]
-	var Hn: int = bn["hand_r"] if side > 0 else El
-	var S: int = bn["spine"]
-	var aw := bulk * (0.86 if style == Style.ZOMBIE and bulk < 1.2 else 1.0)
-	var x := 0.25 * bulk * side
-	var zombie := style == Style.ZOMBIE
-	var shirt := _cloth(shirt_color, 0.12)
-	var skin := _skin(skin_color)
-	# Manches courtes ; déchirées chez les infectés.
-	var arm_col := func(p: Vector3) -> Color:
-		var hem := 1.122
-		if zombie:
-			hem = 1.2 + (_noise(p * 22.0) - 0.5) * 0.14
-		return shirt.call(p) if p.y > hem else skin.call(p)
-	var rings := [
-		_ring(Vector3(x, 1.46, 0), 0.062 * aw, 0.066 * aw, arm_col, [Sh, S], [0.6, 0.4]),
-		_ring(Vector3(x, 1.41, 0), 0.066 * aw, 0.068 * aw, arm_col, [Sh, S], [0.85, 0.15]),
-		_ring(Vector3(x, 1.32, 0), 0.056 * aw, 0.06 * aw, arm_col, [Sh]),
-		_ring(Vector3(x, 1.23, 0), 0.05 * aw, 0.053 * aw, arm_col, [Sh]),
-		_ring(Vector3(x, 1.135, 0), 0.054 * aw, 0.056 * aw, arm_col, [Sh, El], [0.55, 0.45]),
-		_ring(Vector3(x, 1.12, 0), 0.044 * aw, 0.046 * aw, arm_col, [Sh, El], [0.45, 0.55]),
-		_ring(Vector3(x, 1.06, -0.004), 0.046 * aw, 0.048 * aw, arm_col, [El]),
-		_ring(Vector3(x, 0.98, 0), 0.04 * aw, 0.042 * aw, arm_col, [El]),
-		_ring(Vector3(x, 0.915, 0), 0.031 * aw, 0.036 * aw, arm_col, [El, Hn], [0.7, 0.3]),
-		_ring(Vector3(x, 0.89, -0.004), 0.038, 0.046, skin, [Hn]),
-		_ring(Vector3(x, 0.85, -0.006), 0.043, 0.052, skin, [Hn]),
-		_ring(Vector3(x, 0.81, -0.004), 0.038, 0.047, skin, [Hn]),
-	]
-	b.layer = MAT_CLOTH
-	b.loft(rings, 6, 0.5, 0.7)
-
-
-func _build_leg(b: MeshBuilder, bn: Dictionary, side: int) -> void:
-	var sname := "l" if side < 0 else "r"
-	var H: int = bn["hips"]
-	var Hp: int = bn["hip_" + sname]
-	var Kn: int = bn["knee_" + sname]
-	var w := bulk
-	var x := 0.1 * w * side
-	var zombie := style == Style.ZOMBIE
-	var pants := _cloth(pants_color, 0.14)
-	var skin := _skin(skin_color)
-	var boot := _cloth(boots_color, 0.1)
-	# Pantalon déchiré au bas des jambes chez les infectés.
-	var leg_col := func(p: Vector3) -> Color:
-		if zombie and p.y < 0.33 + (_noise(p * 20.0) - 0.5) * 0.12 and p.y > 0.2:
-			return skin.call(p)
-		return pants.call(p)
-	var rings := [
-		_ring(Vector3(x, 0.93, 0.004), 0.086 * w, 0.092 * w, leg_col, [H, Hp], [0.5, 0.5]),
-		_ring(Vector3(x, 0.86, 0.004), 0.09 * w, 0.096 * w, leg_col, [H, Hp], [0.2, 0.8]),
-		_ring(Vector3(x, 0.74, 0.0), 0.081 * w, 0.087 * w, leg_col, [Hp]),
-		_ring(Vector3(x, 0.6, 0.0), 0.069 * w, 0.075 * w, leg_col, [Hp]),
-		_ring(Vector3(x, 0.48, -0.002), 0.059 * w, 0.063 * w, leg_col, [Hp, Kn], [0.85, 0.15]),
-		_ring(Vector3(x, 0.42, -0.008), 0.057 * w, 0.06 * w, leg_col, [Hp, Kn], [0.5, 0.5]),
-		_ring(Vector3(x, 0.36, 0.004), 0.057 * w, 0.063 * w, leg_col, [Kn]),
-		_ring(Vector3(x, 0.27, 0.006), 0.055 * w, 0.06 * w, leg_col, [Kn]),
-		_ring(Vector3(x, 0.205, 0.002), 0.05 * w, 0.054 * w, leg_col, [Kn]),
-	]
-	b.layer = MAT_CLOTH
-	b.loft(rings, 7)
-	# Botte : tige, puis pied allongé vers l'avant (sur l'os du genou : pas de cheville).
-	var shaft := [
-		_ring(Vector3(x, 0.215, 0.002), 0.058 * w, 0.062 * w, boot, [Kn]),
-		_ring(Vector3(x, 0.15, 0.004), 0.053 * w, 0.058 * w, boot, [Kn]),
-		_ring(Vector3(x, 0.08, 0.008), 0.05 * w, 0.056 * w, boot, [Kn]),
-	]
-	b.layer = MAT_LEATHER
-	b.loft(shaft, 7)
-	var sole := boots_color.darkened(0.45)
-	var foot_col := func(p: Vector3) -> Color:
-		return sole if p.y < 0.024 else boot.call(p)
-	var foot := [
-		_ring(Vector3(x, 0.058, 0.06), 0.048 * w, 0.052, foot_col, [Kn]),
-		_ring(Vector3(x, 0.05, -0.02), 0.054 * w, 0.05, foot_col, [Kn]),
-		_ring(Vector3(x, 0.038, -0.11), 0.051 * w, 0.036, foot_col, [Kn]),
-		_ring(Vector3(x, 0.032, -0.15), 0.043 * w, 0.028, foot_col, [Kn]),
-	]
-	b.loft(foot, 6, 0.6, 0.7, Vector3.UP)
-	b.layer = MAT_CLOTH
-
-
 # --- Apparence ------------------------------------------------------------------
 
 ## Change l'objet tenu en main (identifiant d'objet, ou "" pour mains nues).
@@ -600,19 +485,22 @@ func set_held_item(item_id: String) -> void:
 		hold_style = "one_hand"
 
 
-## Accessoires visibles selon l'équipement porté (couvre-chef, sac à dos, gilet).
-func set_equipment(head_id: String, body_id: String, legs_id: String, back_id: String) -> void:
+## Accessoires visibles selon l'équipement porté (couvre-chef, sac à dos, gilet) ; les
+## vêtements portés reteignent ceux du corps (sans vêtement : tenue d'origine).
+func set_equipment(head_id: String, body_id_item: String, legs_id: String, back_id: String) -> void:
 	var changed := false
 	if style == Style.HUMAN:
-		var body_def := Database.get_item(body_id)
+		var body_def := Database.get_item(body_id_item)
 		var legs_def := Database.get_item(legs_id)
-		var new_shirt := Color(str(body_def.wear.get("color", "4d5243"))) if body_def else Color("4d5243")
-		var new_pants := Color(str(legs_def.wear.get("color", "3a3a36"))) if legs_def else Color("3a3a36")
-		if new_shirt != shirt_color or new_pants != pants_color:
+		var new_shirt := Color(str(body_def.wear.get("color", "4d5243"))) if body_def else shirt_color
+		var new_pants := Color(str(legs_def.wear.get("color", "3a3a36"))) if legs_def else pants_color
+		var new_tint := Vector2(0.9 if body_def else 0.0, 0.9 if legs_def else 0.0)
+		if new_shirt != shirt_color or new_pants != pants_color or new_tint != cloth_tint:
 			shirt_color = new_shirt
 			pants_color = new_pants
+			cloth_tint = new_tint
 			changed = true
-	var vest := body_id if body_id == "makeshift_armor" or body_id == "military_vest" else ""
+	var vest := body_id_item if body_id_item == "makeshift_armor" or body_id_item == "military_vest" else ""
 	if head_id != _acc_head or back_id != _acc_back or vest != _acc_vest:
 		_acc_head = head_id
 		_acc_back = back_id
@@ -628,26 +516,40 @@ func _build_headgear(b: MeshBuilder, bn: Dictionary, id: String, col: Color) -> 
 	b.set_bone(Hd)
 	match id:
 		"gas_mask":
+			# Masque complet : jupe en caoutchouc du menton au front, deux oculaires ronds,
+			# cartouche filtrante devant la bouche, sangles autour du crâne.
 			b.layer = MAT_LEATHER
-			var dark := Color("2e302c")
+			var rubber := col.lightened(0.12)
+			var edge := rubber.darkened(0.25)
 			b.loft([
-				_ring(Vector3(0, 1.703, -0.045), 0.08, 0.085, col, [Hd]),
-				_ring(Vector3(0, 1.7, -0.092), 0.074, 0.078, col, [Hd]),
-				_ring(Vector3(0, 1.69, -0.114), 0.056, 0.058, col.darkened(0.1), [Hd]),
-			], 10, -1.0, 0.5, Vector3.UP)
-			b.loft([
-				_ring(Vector3(0, 1.728, 0.0), 0.088, 0.106, dark, [Hd]),
-				_ring(Vector3(0, 1.748, 0.0), 0.088, 0.106, dark, [Hd]),
-			], 12)
-			b.cylinder(Vector3(0, 1.665, -0.172), 0.032, 0.028, 0.06, 8, Color("3a3a36"), true, Vector3(PI / 2, 0, 0))
-			b.layer = MAT_METAL
+				_ring(Vector3(0, 1.612, -0.052), 0.05, 0.052, edge, [Hd]),
+				_ring(Vector3(0, 1.635, -0.048), 0.074, 0.078, rubber, [Hd]),
+				_ring(Vector3(0, 1.69, -0.04), 0.094, 0.098, rubber, [Hd]),
+				_ring(Vector3(0, 1.75, -0.03), 0.097, 0.1, rubber, [Hd]),
+				_ring(Vector3(0, 1.79, -0.026), 0.09, 0.092, edge, [Hd]),
+			], 14, 0.25, -1.0, Vector3.UP)
+			for k in 2:
+				var y := 1.752 + k * 0.03
+				b.loft([
+					_ring(Vector3(0, y, 0.004), 0.099, 0.112, Color("2a2a28"), [Hd]),
+					_ring(Vector3(0, y + 0.012, 0.004), 0.099, 0.112, Color("2a2a28"), [Hd]),
+				], 12)
+			b.cylinder(Vector3(0, 1.664, -0.128), 0.036, 0.034, 0.052, 10, Color("55584e"), true, Vector3(-PI / 2, 0, 0))
+			b.cylinder(Vector3(0, 1.664, -0.178), 0.03, 0.03, 0.006, 10, Color("6b6e62"), true, Vector3(-PI / 2, 0, 0))
 			for sx in [-1.0, 1.0]:
-				b.box(Vector3(0.034 * sx, 1.735, -0.118), Vector3(0.036, 0.032, 0.008), Color("2a3a3a"))
+				b.cylinder(Vector3(0.036 * sx, 1.738, -0.124), 0.029, 0.029, 0.016, 10, Color("3a3c38"), true, Vector3(-PI / 2, 0, 0))
+				b.layer = MAT_METAL
+				b.cylinder(Vector3(0.036 * sx, 1.738, -0.137), 0.023, 0.023, 0.005, 10, Color("a9bcbe"), true, Vector3(-PI / 2, 0, 0))
+				b.layer = MAT_LEATHER
 		"military_helmet", "hard_hat":
 			var hard := id == "hard_hat"
-			b.layer = MAT_LEATHER if hard else MAT_METAL
+			b.layer = MAT_LEATHER
+			if not hard:
+				col = col.lightened(0.14)
 			var rim := 0.122 if hard else 0.108
+			# Dessous du bord refermé vers le crâne (sinon on voit l'intérieur, noir).
 			b.loft([
+				_ring(Vector3(0, 1.762, 0.004), 0.088, 0.1, col.darkened(0.35), [Hd]),
 				_ring(Vector3(0, 1.768, 0.004), rim, rim + 0.014, col.darkened(0.12), [Hd]),
 				_ring(Vector3(0, 1.776, 0.004), rim, rim + 0.014, col.darkened(0.06), [Hd]),
 				_ring(Vector3(0, 1.782, 0.004), 0.1, 0.116, col, [Hd]),
@@ -679,7 +581,7 @@ func _build_backpack(b: MeshBuilder, bn: Dictionary, id: String) -> void:
 	var top := bottom + 0.34 * size
 	var hw := 0.14 * size
 	var hd := 0.07 * size
-	var zc := 0.108 * bulk + hd
+	var zc := 0.108 + hd
 	var fabric := _cloth(col, 0.16)
 	b.layer = MAT_CLOTH if id == "fiber_bag" else MAT_LEATHER
 	b.loft([
@@ -693,11 +595,11 @@ func _build_backpack(b: MeshBuilder, bn: Dictionary, id: String) -> void:
 	b.box(Vector3(0, bottom + 0.1 * size, zc + hd + 0.02), Vector3(hw * 1.3, 0.12 * size, 0.05), col.darkened(0.08))
 	var strap := col.darkened(0.35)
 	for sx in [-1.0, 1.0]:
-		var px: float = 0.1 * bulk * sx
+		var px: float = 0.1 * sx
 		var t := _torso_at(1.3)
 		var zf: float = t[2] - t[1] * sqrt(maxf(0.0, 1.0 - pow(px / t[0], 2.0)))
 		b.box(Vector3(px, 1.3, zf - 0.006), Vector3(0.035, 0.3, 0.012), strap, Vector3(0.12, 0, 0))
-		b.box(Vector3(px, 1.488, 0.0), Vector3(0.04, 0.012, 0.2 * bulk), strap)
+		b.box(Vector3(px, 1.488, 0.0), Vector3(0.04, 0.012, 0.2), strap)
 	b.layer = MAT_CLOTH
 
 
@@ -705,28 +607,47 @@ func _build_vest(b: MeshBuilder, bn: Dictionary, id: String) -> void:
 	var S: int = bn["spine"]
 	var H: int = bn["hips"]
 	b.set_bone(S)
-	var col := Color("4a4c44") if id == "makeshift_armor" else Color("3a4430")
-	var fabric := _cloth(col, 0.16)
+	var makeshift := id == "makeshift_armor"
+	# Porte-plaques : couleurs assez claires pour rester lisibles sous l'éclairage simple.
+	var col := Color("6f6656") if makeshift else Color("66704e")
+	var fabric := _cloth(col, 0.14)
+	var dark := col.darkened(0.22)
 	b.layer = MAT_CLOTH
 	b.loft([
-		_torso_ring(1.05, fabric, [H, S], [0.3, 0.7], 0.016),
-		_torso_ring(1.12, fabric, [S], [1.0], 0.018),
-		_torso_ring(1.25, fabric, [S], [1.0], 0.02),
-		_torso_ring(1.36, fabric, [S], [1.0], 0.02),
-		_torso_ring(1.44, fabric, [S], [1.0], 0.018),
-		_torso_ring(1.475, col.darkened(0.15), [S], [1.0], 0.006),
-	], 12)
+		_torso_ring(1.08, dark, [H, S], [0.3, 0.7], 0.022),
+		_torso_ring(1.1, fabric, [S], [1.0], 0.026),
+		_torso_ring(1.25, fabric, [S], [1.0], 0.028),
+		_torso_ring(1.36, fabric, [S], [1.0], 0.028),
+		_torso_ring(1.43, fabric, [S], [1.0], 0.024),
+		_torso_ring(1.455, dark, [S], [1.0], 0.012),
+	], 14)
+	# Bretelles d'épaules (devant et dos).
+	for sx in [-1.0, 1.0]:
+		var px: float = 0.105 * sx
+		b.box(Vector3(px, 1.475, 0.0), Vector3(0.06, 0.014, 0.21), dark)
 	var t := _torso_at(1.24)
-	var front: float = t[2] - t[1] - 0.02
-	if id == "makeshift_armor":
+	var front: float = t[2] - t[1] - 0.028
+	var tb := _torso_at(1.3)
+	var back: float = tb[2] + tb[1] + 0.028
+	if makeshift:
+		# Plaques de tôle rivetées sur une toile.
 		b.layer = MAT_METAL
 		for i in 3:
-			b.box(Vector3(-0.1 + i * 0.1, 1.27, front - 0.006), Vector3(0.085, 0.1, 0.014), Color("6a5a48").darkened(i * 0.06), Vector3(0, 0, (i - 1) * 0.08))
-		b.box(Vector3(0, 1.15, front - 0.004), Vector3(0.22, 0.05, 0.012), Color("5a4a3a"))
+			var plate := Color("8c8476").darkened(i * 0.07)
+			b.box(Vector3(-0.1 + i * 0.1, 1.3, front - 0.008), Vector3(0.09, 0.12, 0.014), plate, Vector3(0, 0, (i - 1) * 0.07))
+			b.box(Vector3(-0.1 + i * 0.1, 1.3, back + 0.008), Vector3(0.09, 0.12, 0.014), plate.darkened(0.08))
+		b.box(Vector3(0, 1.17, front - 0.006), Vector3(0.24, 0.06, 0.014), Color("7a6a54"))
+		b.layer = MAT_LEATHER
+		b.box(Vector3(0, 1.235, front - 0.01), Vector3(0.26, 0.022, 0.01), Color("4a3a2c"))
 	else:
-		b.layer = MAT_CLOTH
+		# Plaque avant marquée, trois porte-chargeurs, poche administrative, plaque dorsale.
+		b.box(Vector3(0, 1.31, front - 0.006), Vector3(0.24, 0.17, 0.016), col.lightened(0.04))
+		b.box(Vector3(0, 1.39, front - 0.016), Vector3(0.12, 0.05, 0.016), dark)
 		for i in 3:
-			b.box(Vector3(-0.08 + i * 0.08, 1.15, front - 0.012), Vector3(0.06, 0.08, 0.03), col.darkened(0.1))
+			var x := -0.075 + i * 0.075
+			b.box(Vector3(x, 1.17, front - 0.022), Vector3(0.062, 0.1, 0.034), col.darkened(0.06 + i * 0.02))
+			b.box(Vector3(x, 1.222, front - 0.024), Vector3(0.064, 0.012, 0.036), dark)
+		b.box(Vector3(0, 1.28, back + 0.006), Vector3(0.24, 0.2, 0.016), col.darkened(0.08))
 	b.layer = MAT_CLOTH
 
 
@@ -802,6 +723,8 @@ func revive() -> void:
 func set_dissolve(v: float) -> void:
 	if material:
 		material.set_shader_parameter("dissolve", v)
+	if _acc_material:
+		_acc_material.set_shader_parameter("dissolve", v)
 
 
 func _process(delta: float) -> void:
@@ -812,6 +735,8 @@ func _process(delta: float) -> void:
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 6.0)
 		material.set_shader_parameter("flash", _flash)
+		if _acc_material:
+			_acc_material.set_shader_parameter("flash", _flash)
 	if _hit > 0.0:
 		_hit = maxf(0.0, _hit - delta * 4.0)
 	if skeleton == null:
@@ -827,7 +752,8 @@ func _process(delta: float) -> void:
 		skeleton.set_bone_pose_rotation(_bones[j], Quaternion.from_euler(v * DEG))
 	_hips_offset = _hips_offset.lerp(target.get("hips", Vector3.ZERO), k)
 	_pelvis = _pelvis.lerp(target.get("pelvis", Vector3.ZERO), k)
-	skeleton.set_bone_pose_position(_hips_bone, Vector3(_hips_offset.x, 0.93 + _hips_offset.y, 0))
+	# Décalages du bassin réglés pour un bassin à 0,93 m : proportionnels à la taille du corps.
+	skeleton.set_bone_pose_position(_hips_bone, _hips_rest + Vector3(_hips_offset.x, _hips_offset.y, 0.0) * (_hips_rest.y / 0.93))
 	skeleton.set_bone_pose_rotation(_hips_bone, Quaternion.from_euler(_pelvis * DEG))
 	if _dead:
 		_death_t = minf(_death_t + delta * 1.35, 1.0)

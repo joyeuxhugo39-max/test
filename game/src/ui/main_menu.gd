@@ -66,6 +66,8 @@ func _ready() -> void:
 	get_tree().paused = false
 	Input.set_custom_mouse_cursor(null)
 	_build_backdrop()
+	# Couleurs tramées du rendu rétro 32 bits (sous l'interface du menu).
+	Retro.add_post(self)
 	_build_ui()
 	Audio.play_music("music_menu", 2.5)
 	Audio.play_ambience("amb_wind", 2.5)
@@ -162,6 +164,10 @@ func _build_backdrop() -> void:
 		z.style = HumanoidModel.Style.ZOMBIE
 		z.skin_color = Color("6f7a62")
 		z.shirt_color = Color(["4d4a3f", "5e2f2a", "3e4a32", "4a4a48"][i])
+		z.body_id = CharacterBodies.pick("walker", i * 2 + 1)
+		z.cloth_tint = Vector2(0.45, 0.35)
+		z.grime = 0.8
+		z.blood = 0.5
 		z.hunch = 16.0
 		z.limp = 0.4
 		add_child(z)
@@ -206,8 +212,10 @@ func _build_camp() -> void:
 	var seat := Vector3(-1.6, 0, -0.75)
 	_prop("stump", seat + Vector3(0, -0.08, 0.05), 0.3, 0.85)
 	var survivor := HumanoidModel.new()
+	survivor.body_id = CharacterBodies.pick("player")
 	survivor.shirt_color = Color("4a4234")
 	survivor.pants_color = Color("34362f")
+	survivor.grime = 0.4
 	survivor.sitting = true
 	survivor.set_equipment("wool_hat", "leather_jacket", "", "")
 	add_child(survivor)

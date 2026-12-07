@@ -173,7 +173,11 @@ func _ready() -> void:
 
 
 func _make_model() -> Node3D:
-	return make_model(def, _rng)
+	# Apparence tirée d'une graine commune à l'hôte et aux autres joueurs (type, point
+	# d'apparition, position transmise) : chacun voit le même corps.
+	var look := RandomNumberGenerator.new()
+	look.seed = hash("%s|%s|%.2f|%.2f" % [enemy_id, spawn_key, position.x, position.z])
+	return make_model(def, look)
 
 
 ## Modèle d'un ennemi d'après sa définition (apparence, carrure, équipement).
@@ -191,15 +195,25 @@ static func make_model(d: Dictionary, rng: RandomNumberGenerator) -> Node3D:
 	h.skin_color = Color(str(d.get("skin", "c09a7a")))
 	h.shirt_color = Color(str(d.get("shirt", "4d5243")))
 	h.pants_color = Color(str(d.get("pants", "3a4a5e")))
+	# Corps réaliste choisi selon le rôle ; les couleurs du type d'ennemi reteignent en
+	# partie ses vêtements (silhouette et teinte reconnaissables, corps variés).
+	var role := beh if beh in ["runner", "brute", "bloater", "screamer", "gunner", "bandit"] else "walker"
+	if d.get("helmet", false):
+		role = "soldier"
+	h.body_id = CharacterBodies.pick(role, rng.randi_range(0, 99))
 	if kind == "zombie":
-		h.hair_color = h.skin_color.darkened(0.55)
-		h.boots_color = Color("2a2622")
 		h.hunch = 16.0 if beh != "screamer" else 6.0
 		h.limp = rng.randf_range(0.0, 0.7) if beh == "" else 0.0
 		h.bulk = 1.3 if beh == "brute" else (1.45 if beh == "bloater" else 1.0)
+		h.cloth_tint = Vector2(1.0, 1.0) if role == "soldier" else Vector2(0.45, 0.35)
+		h.grime = rng.randf_range(0.6, 0.9)
+		h.blood = rng.randf_range(0.35, 0.8)
 	else:
-		h.hair_color = Color("221a14")
-		h.boots_color = Color("1e1a16")
+		h.cloth_tint = Vector2(0.75, 0.6)
+		h.grime = rng.randf_range(0.4, 0.6)
+		h.blood = rng.randf_range(0.0, 0.25)
+		h.masked = beh == "bandit" or rng.randf() < 0.5
+		h.mask_color = Color("5a2a24") if rng.randf() < 0.5 else Color("2a2a2c")
 		h.set_held_item(str(d.get("weapon", "")))
 	# Avant l'entrée dans l'arbre : le modèle est construit une seule fois, équipement compris.
 	if d.get("helmet", false):

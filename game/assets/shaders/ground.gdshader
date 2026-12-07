@@ -8,14 +8,16 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://assets/shaders/retro.gdshaderinc"
+
 #include "res://assets/shaders/ground_layers.gdshaderinc"
 
 uniform sampler2D splat : filter_linear, repeat_disable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 // Couleurs stockées en sRGB, décodées dans le shader (le rendu Compatibilité ne décode
 // pas les textures en couches marquées source_color).
-uniform sampler2DArray albedo_arr : filter_linear_mipmap, repeat_enable;
-uniform sampler2DArray normal_arr : filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray albedo_arr : filter_nearest_mipmap, repeat_enable;
+uniform sampler2DArray normal_arr : filter_nearest_mipmap, repeat_enable;
 uniform float zone_size = 100.0;
 uniform vec4 grass_a : source_color = vec4(0.23, 0.27, 0.16, 1.0);
 uniform vec4 grass_b : source_color = vec4(0.31, 0.31, 0.19, 1.0);
@@ -53,6 +55,7 @@ float height_blend(float w, float h_top, float h_under, float sharpness) {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	POSITION = retro_position(PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)), VIEWPORT_SIZE);
 }
 
 void fragment() {
@@ -130,4 +133,9 @@ void fragment() {
 		ROUGHNESS = 0.9;
 	}
 	EMISSION = special.rgb * special_w * special_glow * (0.6 + 0.4 * sin(TIME * 1.5 + n1 * 6.0));
+}
+
+// Éclairage diffus simple (style 32 bits).
+void light() {
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION;
 }
