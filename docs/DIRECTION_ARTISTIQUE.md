@@ -154,3 +154,24 @@ Banc d'essai intégré, rendu logiciel (sans carte graphique), même machine, ve
   (environ 0,1 s dans le navigateur).
 - Vérifié aussi : 1280x720, 1600x900, 2560x1440, 1024x768 (4:3) et 2560x1080 (21:9), version
   Web sans erreur dans la console, test multijoueur à deux instances.
+
+## Mesures du style rétro réaliste
+
+Banc d'essai intégré, rendu logiciel (sans carte graphique), réglages par défaut (qualité
+« Moyen »), même machine, versions avant (`bd105a7`, image 3D à 100 %) et après (pixellisation
+« Moyenne », 300 lignes) lancées en alternance. Temps moyen par image (plus bas = mieux).
+
+| Séquence | Avant | Après | Écart |
+|---|---|---|---|
+| Natif 1600x840, moyenne des 4 séquences (2 passages chacun) | 182 ms | 87 ms | −52 % |
+| Natif, forêt de jour | 184 ms | 89 ms | −52 % |
+| Natif, combat contre 16 ennemis | 193 ms | 95 ms | −51 % |
+| Navigateur 1280x720 (Chromium, WebGL logiciel), moyenne des 4 séquences | 548 ms | 262 ms | −52 % |
+
+- Appels de rendu et triangles restent du même ordre (forêt : 220 à 240 appels, 30 k à 40 k
+  triangles ; combat : environ 300 appels). Les personnages pèsent plus lourd (environ
+  1 190 triangles chacun), mais l'image 3D en basse définition divise le nombre de pixels
+  calculés : c'est ce qui l'emporte.
+- Version Web sans erreur dans la console. Pendant le banc d'essai, les échantillons du
+  préchauffage des shaders restent visibles un instant au changement de zone (le banc d'essai
+  ne passe pas par l'écran noir) ; en jeu, ils sont cachés derrière le fondu.
