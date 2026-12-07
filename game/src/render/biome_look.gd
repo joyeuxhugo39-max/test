@@ -10,6 +10,8 @@ var sun_tint := Color(1, 1, 1)
 var sun_energy := 1.0
 var ambient_tint := Color(1, 1, 1)
 var ambient_energy := 1.0
+## Multiplicateur de lune et d'ambiance la nuit (lisibilité des zones sombres).
+var night_lift := 1.0
 var fog_tint := Color(1, 1, 1)
 ## Densité ajoutée au brouillard exponentiel.
 var fog_density := 0.0
@@ -32,21 +34,27 @@ static func for_zone(zone_id: String) -> BiomeLook:
 	match zone_id:
 		"refuge":
 			# Le seul endroit chaud : ambiance dorée, peu de brume.
-			l.sun_tint = Color(1.06, 1.0, 0.9)
-			l.ambient_tint = Color(1.08, 1.0, 0.9)
+			l.sun_tint = Color(1.05, 1.0, 0.93)
+			l.ambient_tint = Color(1.05, 1.0, 0.93)
 			l.fog_tint = Color(1.1, 1.0, 0.86)
-			l.saturation = 0.84
+			l.ambient_energy = 1.08
+			l.night_lift = 1.25
+			l.saturation = 0.8
 			l.motes = "pollen"
 			l.motes_color = Color(1.0, 0.86, 0.6, 0.55)
 		"forest":
 			# Brume froide entre les troncs, sous-bois humide.
 			l.sun_tint = Color(0.94, 1.0, 0.98)
-			l.ambient_tint = Color(0.9, 1.0, 0.98)
-			l.fog_tint = Color(0.86, 0.98, 1.0)
-			l.fog_density = 0.004
-			l.ground_fog = 0.06
+			l.ambient_tint = Color(0.88, 0.98, 0.95)
+			l.ambient_energy = 1.12
+			l.night_lift = 1.5
+			l.fog_tint = Color(0.84, 0.95, 0.96)
+			l.fog_density = 0.002
+			l.ground_fog = 0.012
 			l.ground_fog_height = 1.2
-			l.saturation = 0.74
+			l.saturation = 0.8
+			l.contrast = 1.12
+			l.exposure = 1.05
 			l.motes = "dust"
 			l.motes_color = Color(0.8, 0.86, 0.8, 0.4)
 			l.fog_banks = 6
@@ -55,18 +63,19 @@ static func for_zone(zone_id: String) -> BiomeLook:
 			# Poussière minérale, lumière crue et blanchie.
 			l.sun_tint = Color(1.04, 1.0, 0.94)
 			l.ambient_tint = Color(1.05, 1.02, 0.96)
-			l.fog_tint = Color(1.12, 1.06, 0.96)
-			l.fog_density = 0.003
-			l.saturation = 0.66
-			l.contrast = 1.12
+			l.fog_tint = Color(1.04, 1.0, 0.92)
+			l.fog_density = 0.0015
+			l.saturation = 0.7
+			l.contrast = 1.14
+			l.exposure = 1.02
 			l.motes = "dust"
 			l.motes_color = Color(0.9, 0.86, 0.78, 0.5)
 		"town":
 			# Béton froid, gris bleuté.
 			l.sun_tint = Color(0.94, 0.97, 1.04)
 			l.ambient_tint = Color(0.92, 0.97, 1.06)
-			l.fog_tint = Color(0.9, 0.96, 1.08)
-			l.fog_density = 0.002
+			l.fog_tint = Color(0.9, 0.96, 1.06)
+			l.fog_density = 0.001
 			l.saturation = 0.62
 			l.contrast = 1.12
 			l.motes = "ash"
@@ -75,9 +84,9 @@ static func for_zone(zone_id: String) -> BiomeLook:
 			# Brume de rouille, ciel jaunâtre et lourd.
 			l.sun_tint = Color(1.06, 0.98, 0.84)
 			l.ambient_tint = Color(1.04, 0.98, 0.88)
-			l.fog_tint = Color(1.16, 1.02, 0.78)
-			l.fog_density = 0.005
-			l.saturation = 0.7
+			l.fog_tint = Color(1.06, 0.98, 0.82)
+			l.fog_density = 0.003
+			l.saturation = 0.72
 			l.contrast = 1.14
 			l.motes = "ash"
 			l.motes_color = Color(0.62, 0.55, 0.48, 0.55)
@@ -85,21 +94,21 @@ static func for_zone(zone_id: String) -> BiomeLook:
 			# Le plus froid : bleu acier, aucune chaleur.
 			l.sun_tint = Color(0.88, 0.95, 1.08)
 			l.ambient_tint = Color(0.86, 0.94, 1.1)
-			l.fog_tint = Color(0.82, 0.92, 1.12)
-			l.fog_density = 0.003
+			l.fog_tint = Color(0.88, 0.95, 1.06)
+			l.fog_density = 0.002
 			l.saturation = 0.6
 			l.contrast = 1.14
 			l.motes = "snow"
 			l.motes_color = Color(0.86, 0.9, 0.96, 0.5)
 		"crater":
 			# Brouillard toxique vert, spores luminescentes.
-			l.sun_tint = Color(0.9, 1.0, 0.78)
-			l.ambient_tint = Color(0.88, 1.02, 0.8)
-			l.fog_tint = Color(0.82, 1.0, 0.62)
-			l.fog_density = 0.012
-			l.ground_fog = 0.1
+			l.sun_tint = Color(0.96, 1.0, 0.9)
+			l.ambient_tint = Color(0.94, 1.0, 0.9)
+			l.fog_tint = Color(0.86, 0.94, 0.8)
+			l.fog_density = 0.006
+			l.ground_fog = 0.02
 			l.ground_fog_height = 1.8
-			l.saturation = 0.72
+			l.saturation = 0.6
 			l.motes = "spores"
 			l.motes_color = Color(0.72, 0.9, 0.3, 0.75)
 			l.fog_banks = 8

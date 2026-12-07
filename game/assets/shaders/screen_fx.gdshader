@@ -24,7 +24,8 @@ void fragment() {
 	col *= mix(1.0, v, vignette);
 	float edge = smoothstep(0.25, 0.75, length(d));
 	col = mix(col, vec3(0.45, 0.02, 0.0), edge * clamp(damage + low_health * (0.35 + 0.2 * sin(TIME * 4.0)), 0.0, 1.0) * 0.75);
-	col = mix(col, col * vec3(0.82, 1.04, 0.66) + vec3(0.02, 0.04, 0.0), toxic * 0.45);
+	// Voile maladif léger : la teinte du cratère vient surtout de son étalonnage (BiomeLook).
+	col = mix(col, col * vec3(0.88, 1.0, 0.8) + vec3(0.01, 0.025, 0.0), toxic * 0.3);
 	col += (rand(UV * 731.0 + fract(TIME * 7.13)) - 0.5) * grain;
 	col = mix(col, vec3(0.0), fade);
 	COLOR = vec4(col, 1.0);

@@ -87,24 +87,38 @@ densité de détails au sol et les silhouettes, pas par le nombre de polygones.
   brouillard exponentiel qui donne la profondeur, un étalonnage (contraste, saturation) par
   biome, et une vignette légère. Les sources chaudes (feux, lampes) sont les seules lumières
   ponctuelles.
-- **Identité des biomes** (réglages dans `BiomeLook`) :
+- **Identité des lieux** : `src/render/biome_look.gd` (`BiomeLook`) décrit chaque lieu (teintes
+  du soleil, de l'ambiance et du brouillard, densité du brouillard, brume au ras du sol,
+  saturation, contraste, exposition, regain de lune la nuit, particules, nappes de brume).
+  `DayNight.set_look()` l'applique par-dessus le cycle jour/nuit ; `GameWorld._apply_look()`
+  ajoute les particules et les nappes (`src/render/atmosphere.gd`) selon le réglage « Effets ».
+  Les couleurs du sol et de l'herbe sont dans `BIOMES` (`zone_builder.gd`).
 
 | Zone | Température | Signature |
 |---|---|---|
-| Le Refuge | chaude | lumière dorée, herbe vert-olive, fumée de feu de camp |
-| Forêt des Pendus | fraîche | sous-bois profond, brume bleutée, feuilles mortes, fougères |
-| Carrière Sainte-Agathe | neutre, crue | pierre pâle, poussière en suspension, contrastes durs |
-| Vasseur, ville en ruines | froide | béton gris-bleu, ciel couvert, papiers qui volent |
-| Zone industrielle Kessel | sale, chaude-rouille | rouille et acier sombre, brume jaunâtre |
-| Le Cratère | toxique | brume vert-jaune, végétation morte, spores |
-| Bunker K-7 | très froide | béton militaire, vert-gris, éclairage bas |
+| Le Refuge | chaude | lumière dorée, pollen, lanternes allumées à l'entrée du camp |
+| Forêt des Pendus | fraîche | sous-bois vert profond, brume au sol, fougères, troncs couchés |
+| Carrière Sainte-Agathe | neutre, crue | pierre pâle, poussière, tas de gravats, ornières, panneaux de danger |
+| Vasseur, ville en ruines | froide | béton gris-bleu, voitures calcinées, barrage à l'entrée |
+| Zone industrielle Kessel | sale, chaude-rouille | rouille, cuves de stockage, brume jaunâtre |
+| Le Cratère | toxique | terre cendreuse olive, fûts qui fuient, arbres morts, ossements, spores |
+| Bunker K-7 | très froide | béton gris-bleu, miradors, hérissons antichars, barbelés |
+
+- **Habillage** (`ZoneBuilder._dress_biome`) : posé en dernier, avec ses propres tirages
+  aléatoires, uniquement sur des cases libres (loin de l'arrivée, des sorties, de la zone de
+  construction, des ennemis, des constructions et des sacs). La génération des parties
+  existantes (ressources, conteneurs, ennemis) n'est donc pas modifiée. Chaque lieu a une entrée
+  reconnaissable dès l'arrivée. Les fougères sont dessinées en un seul lot (`MultiMesh`) par
+  teinte.
+- **Nuits** : sombres mais lisibles ; le joueur et les ennemis restent visibles sans lampe.
 
 - **Lisibilité des combats** : les ennemis gardent un liseré, les zones d'attaque au sol sont
   les seuls éléments rouge-orangé vifs du décor, les effets ne masquent jamais un ennemi.
 
 ## Budget technique (WebGL 2, rendu Compatibilité)
 
-- Pas de nouvelle lumière dynamique en dehors des feux et lampes existants.
+- Pas de nouvelle lumière dynamique en dehors des feux et lampes : seules exceptions, le feu
+  du menu principal et les deux lanternes de l'entrée du refuge (sans ombres).
 - Matériaux partagés (`Materials`), maillages fusionnés par zone, particules en un seul nœud
   par effet, post-traitement en une seule passe (`screen_fx`).
 - Textures d'interface générées une fois (`tools/gen_ui_textures.py`), en petites tuiles.

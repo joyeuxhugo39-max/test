@@ -148,7 +148,8 @@ func _build_backdrop() -> void:
 	var saved_seed := Game.world_seed
 	Game.world_seed = 20261204
 	Game.zone_states = {}
-	_zone = ZoneBuilder.build("forest")
+	# Le camp (feu, survivant, tente, voiture) est composé à la main : l'habillage l'évite.
+	_zone = ZoneBuilder.build("forest", [[Vector3(0, 0, -4), 12.5]])
 	Game.zone_states = saved_states
 	Game.world_seed = saved_seed
 	add_child(_zone)

@@ -73,6 +73,14 @@ anciennes sauvegardes.
     et la densité de végétation choisie par un joueur ne change rien pour les autres.
   - L'habillage avec collision est posé en dernier, seulement sur des cases libres, loin de
     l'arrivée, des sorties, des ennemis prévus, des constructions et des sacs (`_dress_free`).
+  - `_dress_biome()` donne à chaque lieu ses objets typiques et une entrée reconnaissable :
+    fougères (en `MultiMesh`, un lot par teinte) et troncs couchés en forêt, lanternes allumées
+    au refuge, tas de gravats en carrière, voitures calcinées en ville, cuves en zone
+    industrielle, miradors, hérissons et barbelés au bunker, fûts qui fuient, arbres morts et
+    ossements au cratère. `_dress_ground_wild()` varie le sol des lieux sauvages (litière,
+    ornières, dalles, traînées brûlées). Les objets qui dépendent d'un réglage du joueur (nombre
+    de fougères) ont leur propre tirage, pour que les objets solides soient les mêmes chez tous
+    les joueurs d'une partie.
   - `PoiBuilder` pose, juste après l'habillage du sol, les **lieux à découvrir** de la zone
     (`"poi"` dans `zones.json` : camp, carambolage, hélicoptère, chacun avec sa probabilité), sa
     **cache secrète** (`"stash"` : table de butin) et ses **ressources rares** (`"rare"`). Il tire
@@ -110,7 +118,8 @@ anciennes sauvegardes.
     (`Enemy.horde`) tant que la horde est active.
   - `markers()` fournit les repères affichés par `WorldMarkers` : zone de recherche d'une cache
     signalée, caisses pleines, horde à son arrivée.
-- `DayNight` règle le soleil, la lune, le brouillard et l'étalonnage selon l'heure. `CameraRig`
+- `DayNight` règle le soleil, la lune, le brouillard et l'étalonnage selon l'heure, puis
+  applique l'identité du lieu (`BiomeLook`, voir Rendu). `CameraRig`
   fournit la vue plongeante, avec suivi amorti, anticipation vers la souris et dans le sens de la
   marche, zoom (la vue est moins plongeante de près), champ un peu plus large en course et
   tremblements lissés.
@@ -287,6 +296,14 @@ anciennes sauvegardes.
   affiché, il fournit la lumière ambiante et les reflets. Il n'utilise pas la direction du soleil,
   pour que la lumière ambiante ne soit recalculée que lorsque ses couleurs changent
   (`DayNight._update_sky`). En dessous, couleur ambiante unie compensée.
+- **Identité des lieux** : `BiomeLook` (`src/render/biome_look.gd`) regroupe les teintes du
+  soleil, de l'ambiance et du brouillard, la densité de brouillard, la brume au ras du sol
+  (brouillard de hauteur), l'étalonnage, le regain de lune la nuit (`night_lift`) et
+  l'atmosphère d'un lieu ; `BiomeLook.menu()` sert au menu principal. `Atmosphere`
+  (`src/render/atmosphere.gd`) fabrique les nappes de brume (`fog_bank.gdshader` : quad
+  transparent sans écriture de profondeur, bruit qui dérive, bords et abords de la caméra
+  effacés) et les particules en suspension (cendre, poussière, pollen, spores) qui suivent le
+  joueur et s'effacent près de la caméra.
 - `Effects` produit les gerbes de particules (éclats de bois et de pierre, sang, étincelles…), le
   feu, les traçantes, les éclairs de bouche, les taches de sang et les textes flottants.
 

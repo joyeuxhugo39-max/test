@@ -99,6 +99,17 @@ static func get_model(model: String, variant: int = 0) -> Dictionary:
 		"heli_wreck": _heli_wreck(result, seed_value)
 		"campfire_cold": _campfire_cold(result, seed_value)
 		"car_burnt": _car_burnt(result, seed_value)
+		"fern": _fern(result, seed_value, variant)
+		"log_fallen": _log_fallen(result, seed_value)
+		"watchtower": _watchtower(result, seed_value)
+		"hedgehog": _hedgehog(result, seed_value)
+		"barbed_wire": _barbed_wire(result, seed_value)
+		"tank": _tank(result, seed_value, variant)
+		"toxic_barrel": _toxic_barrel(result, seed_value, variant)
+		"hazard_sign": _hazard_sign(result, seed_value, variant)
+		"gravel_pile": _gravel_pile(result, seed_value)
+		"lantern_post": _lantern_post(result, seed_value)
+		"bones": _bones(result, seed_value)
 		_:
 			if model.begins_with("held_"):
 				_held(result, seed_value, model.substr(5))
@@ -1409,3 +1420,303 @@ static func _heli_wreck(r: Dictionary, s: int) -> void:
 	_box_shape(r, Vector3(2.4, 2.2, 4.4), Vector3(0, 1.1, 0.0))
 	r["height"] = 2.8
 
+
+# --- Habillage propre à chaque lieu (direction artistique V8) ---------------------
+
+## Fougère : couronne de frondes arquées et dentelées (sous-bois). Variante = teinte.
+static func _fern(r: Dictionary, s: int, variant: int) -> void:
+	var b := MeshBuilder.new(s)
+	var rng := b.rng
+	b.layer = MeshBuilder.FOLIAGE
+	b.color_jitter = 0.05
+	var base: Color = [Color("3f5a2b"), Color("596030"), Color("4a5a30")][variant % 3]
+	var n := rng.randi_range(6, 8)
+	for i in n:
+		var a := TAU * float(i) / float(n) + rng.randf_range(-0.25, 0.25)
+		var dir := Vector3(cos(a), 0.0, sin(a))
+		var side := Vector3(-dir.z, 0.0, dir.x)
+		var length := rng.randf_range(0.65, 1.05)
+		var rise := rng.randf_range(0.4, 0.62)
+		var col := base.lerp(Color("6e6a36"), rng.randf_range(0.0, 0.3))
+		var prev := Vector3(0, 0.02, 0)
+		var prev_w := 0.015
+		var steps := 6
+		for k in range(1, steps + 1):
+			var t := float(k) / float(steps)
+			var p := dir * length * t + Vector3(0, 0.02 + rise * (2.0 * t - 1.6 * t * t), 0)
+			# Folioles : la largeur alterne pour dessiner les dents de la fronde.
+			var w := (0.035 + 0.16 * sin(t * PI) * (1.0 - 0.45 * t)) * (1.0 if k % 2 == 1 else 0.55)
+			if k == steps:
+				w = 0.0
+			var c := col.lerp(col.lightened(0.12), t)
+			b.quad(prev - side * prev_w, prev + side * prev_w, p + side * w, p - side * w, c)
+			b.quad(p - side * w, p + side * w, prev + side * prev_w, prev - side * prev_w, c.darkened(0.18))
+			prev = p
+			prev_w = w
+	_add(r, b, Materials.prop(false, 0.35), false)
+	r["height"] = 0.6
+
+
+## Tronc couché : écorce, galette de racines arrachées, branches cassées, mousse.
+static func _log_fallen(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	var rng := b.rng
+	var L := rng.randf_range(3.6, 4.6)
+	var x0 := -L * 0.5
+	var x1 := L * 0.5
+	b.layer = MeshBuilder.BARK
+	b.limb(Vector3(x0, 0.3, 0), Vector3(x1, 0.2, 0), 0.3, 0.19, 9, BARK.darkened(0.12))
+	# Galette de racines côté souche, bout cassé de l'autre côté.
+	for i in 7:
+		var a := TAU * float(i) / 7.0 + rng.randf_range(-0.2, 0.2)
+		var tip := Vector3(x0 - rng.randf_range(0.15, 0.45), 0.3 + sin(a) * rng.randf_range(0.45, 0.7), cos(a) * rng.randf_range(0.45, 0.7))
+		tip.y = maxf(tip.y, 0.0)
+		b.limb(Vector3(x0 + 0.1, 0.3, 0), tip, 0.11, 0.03, 5, BARK_DARK)
+	b.layer = MeshBuilder.PLAIN
+	b.cylinder(Vector3(x1 - 0.01, 0.2, 0), 0.17, 0.12, 0.08, 8, Color("7a6648"), true, Vector3(0, 0, -PI / 2))
+	b.layer = MeshBuilder.BARK
+	for i in 3:
+		var x := rng.randf_range(x0 + 1.0, x1 - 0.6)
+		var a := rng.randf_range(-1.2, 1.2)
+		b.limb(Vector3(x, 0.4, 0), Vector3(x + rng.randf_range(0.2, 0.5), 0.45 + cos(a) * 0.55, sin(a) * 0.6), 0.06, 0.025, 5, BARK)
+	b.layer = MeshBuilder.MOSS
+	for i in 4:
+		var x := lerpf(x0 + 0.4, x1 - 0.5, (float(i) + rng.randf()) / 4.0)
+		b.blob(Vector3(x, 0.5 - (x - x0) / L * 0.08, rng.randf_range(-0.05, 0.05)), Vector3(0.38, 0.06, 0.2), MOSS, 0, 0.25)
+	_add(r, b, Materials.prop())
+	_box_shape(r, Vector3(L, 0.6, 0.62), Vector3(0, 0.3, 0))
+	r["height"] = 0.6
+
+
+## Mirador en bois : quatre pieds contreventés, plateforme à garde-corps, toit de tôle,
+## échelle du côté +Z.
+static func _watchtower(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	var H := 3.4
+	b.layer = MeshBuilder.WOOD
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			b.limb(Vector3(sx * 1.35, 0, sz * 1.35), Vector3(sx * 1.05, H + 1.25, sz * 1.05), 0.09, 0.07, 5, PLANK_DARK)
+	# Contreventement en croix sur trois côtés (l'échelle occupe le quatrième).
+	for angle in [0.0, PI * 0.5, -PI * 0.5]:
+		var basis := Basis(Vector3.UP, float(angle))
+		var l0 := basis * Vector3(-1.3, 0.3, -1.3)
+		var l1 := basis * Vector3(1.3, 0.3, -1.3)
+		var u0 := basis * Vector3(-1.1, H - 0.2, -1.1)
+		var u1 := basis * Vector3(1.1, H - 0.2, -1.1)
+		b.limb(l0, u1, 0.05, 0.05, 4, PLANK_DARK.darkened(0.1))
+		b.limb(l1, u0, 0.05, 0.05, 4, PLANK_DARK.darkened(0.1))
+	b.box(Vector3(0, H, 0), Vector3(2.5, 0.12, 2.5), PLANK)
+	for angle in [PI, PI * 0.5, -PI * 0.5]:
+		var basis := Basis(Vector3.UP, float(angle))
+		b.set_transform(Transform3D(basis, Vector3.ZERO))
+		b.box(Vector3(0, H + 0.45, 1.2), Vector3(2.3, 0.14, 0.06), PLANK.darkened(0.06))
+		b.box(Vector3(0, H + 0.85, 1.2), Vector3(2.3, 0.14, 0.06), PLANK.darkened(0.1))
+	b.reset_transform()
+	# Sacs de sable contre le garde-corps avant.
+	b.layer = MeshBuilder.FABRIC
+	for i in 4:
+		b.blob(Vector3(-0.75 + i * 0.5, H + 0.18, -1.0), Vector3(0.26, 0.12, 0.18), Color("7a6e50"), 0, 0.1)
+	b.layer = MeshBuilder.CORRUGATED
+	b.box(Vector3(0, H + 1.32, 0.05), Vector3(2.9, 0.06, 2.9), METAL.darkened(0.1), Vector3(-0.1, 0, 0))
+	b.layer = MeshBuilder.WOOD
+	for x in [-0.25, 0.25]:
+		b.limb(Vector3(x, 0, 2.1), Vector3(x, H + 0.1, 1.3), 0.035, 0.035, 4, PLANK_DARK)
+	for i in 9:
+		var t := (float(i) + 0.6) / 10.0
+		var y := t * H
+		var z := lerpf(2.1, 1.3, t)
+		b.box(Vector3(0, y, z), Vector3(0.5, 0.05, 0.06), PLANK)
+	_add(r, b, Materials.prop(true))
+	_box_shape(r, Vector3(2.7, H + 1.3, 2.7))
+	r["height"] = H + 1.4
+
+
+## Hérisson tchèque : trois cornières d'acier croisées, trois pieds au sol (barrage antichar).
+static func _hedgehog(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.RUST
+	var col := METAL_DARK.lerp(RUST, 0.45)
+	var c := Vector3(0, 0.62, 0)
+	for i in 3:
+		var a := TAU * float(i) / 3.0
+		var v := Vector3(cos(a) * 0.85, 0.62, sin(a) * 0.85)
+		b.limb(c - v, c + v, 0.07, 0.07, 4, col.darkened(b.rng.randf_range(0.0, 0.15)))
+	_add(r, b, Materials.prop(false, 0.0, 0.6, 0.4))
+	_cyl_shape(r, 0.85, 1.2)
+	r["height"] = 1.3
+
+
+## Barbelés : rouleau de fil en spirale tendu sur des piquets (3 m).
+static func _barbed_wire(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.RUST
+	for x in [-1.5, 0.0, 1.5]:
+		b.limb(Vector3(x, 0, 0), Vector3(x, 0.95, 0), 0.03, 0.025, 4, METAL_DARK)
+	var wire := Color("5e5852")
+	var prev := Vector3(-1.5, 0.42, 0.36)
+	var n := 88
+	for k in range(1, n + 1):
+		var t := float(k) / float(n)
+		var ang := t * TAU * 11.0
+		var p := Vector3(-1.5 + 3.0 * t, 0.42 + sin(ang) * 0.36, cos(ang) * 0.36)
+		b.limb(prev, p, 0.014, 0.014, 3, wire)
+		prev = p
+	_add(r, b, Materials.prop(false, 0.0, 0.5, 0.5), false)
+	_box_shape(r, Vector3(3.0, 0.85, 0.8))
+	r["height"] = 0.9
+
+
+## Cuve de stockage industrielle : tôle peinte, cerclages, coulures de rouille, échelle.
+## Variante = couleur.
+static func _tank(r: Dictionary, s: int, variant: int) -> void:
+	var b := MeshBuilder.new(s)
+	var rng := b.rng
+	var R := 2.2
+	var H := 4.6
+	var col: Color = [Color("77776e"), Color("6a5c46"), Color("4c5a58")][variant % 3]
+	b.layer = MeshBuilder.PAINTED
+	b.cylinder(Vector3.ZERO, R, R, H, 18, col)
+	b.cylinder(Vector3(0, H, 0), R, R * 0.2, 0.55, 18, col.darkened(0.08))
+	b.layer = MeshBuilder.RUST
+	for y in [0.12, H * 0.34, H * 0.67]:
+		b.cylinder(Vector3(0, y, 0), R + 0.04, R + 0.04, 0.12, 18, col.darkened(0.3).lerp(RUST, 0.4), false)
+	for i in 8:
+		var a := rng.randf() * TAU
+		var streak := rng.randf_range(0.8, 2.4)
+		var y := rng.randf_range(streak * 0.5, H - streak * 0.5)
+		b.box(Vector3(cos(a) * (R + 0.012), y, sin(a) * (R + 0.012)), Vector3(rng.randf_range(0.15, 0.45), streak, 0.02), RUST.darkened(rng.randf_range(0.0, 0.25)), Vector3(0, -a - PI / 2, 0))
+	# Échelle à crinoline et tuyau de vidange.
+	b.layer = MeshBuilder.PAINTED
+	for z in [-0.22, 0.22]:
+		b.limb(Vector3(R + 0.22, 0, z), Vector3(R + 0.22, H + 0.4, z), 0.03, 0.03, 4, METAL_DARK)
+	for i in 14:
+		b.box(Vector3(R + 0.22, 0.3 + i * 0.32, 0), Vector3(0.04, 0.04, 0.44), METAL_DARK)
+	b.limb(Vector3(-R * 0.7, 0.35, R * 0.72), Vector3(-R * 0.9 - 1.2, 0.3, R * 0.95), 0.16, 0.16, 8, RUST.darkened(0.15))
+	b.cylinder(Vector3(-R * 0.9 - 1.25, 0.0, R * 0.95), 0.18, 0.18, 0.55, 8, METAL_DARK)
+	_add(r, b, Materials.prop(true, 0.0, 0.6, 0.35))
+	_cyl_shape(r, R, H)
+	r["height"] = H + 0.5
+
+
+## Fût de déchets toxiques qui fuit : flaque luminescente. Variante 0 couché, 1 debout.
+static func _toxic_barrel(r: Dictionary, s: int, variant: int) -> void:
+	var b := MeshBuilder.new(s)
+	var col := Color("8a7a2a").lerp(RUST, 0.25)
+	b.layer = MeshBuilder.RUST
+	var leak := Vector3.ZERO
+	if variant == 0:
+		b.cylinder(Vector3(-0.47, 0.33, 0), 0.32, 0.32, 0.95, 10, col, true, Vector3(0, 0, -PI / 2))
+		b.layer = MeshBuilder.PAINTED
+		for x in [-0.2, 0.25]:
+			b.cylinder(Vector3(x - 0.03, 0.33, 0), 0.335, 0.335, 0.06, 10, Color("1c1c18"), false, Vector3(0, 0, -PI / 2))
+		leak = Vector3(0.75, 0.012, 0.05)
+	else:
+		b.cylinder(Vector3.ZERO, 0.32, 0.31, 0.95, 10, col)
+		b.layer = MeshBuilder.PAINTED
+		for y in [0.25, 0.68]:
+			b.cylinder(Vector3(0, y, 0), 0.335, 0.335, 0.06, 10, Color("1c1c18"), false)
+		leak = Vector3(0.45, 0.012, 0.2)
+	_add(r, b, Materials.prop(false, 0.0, 0.55, 0.3))
+	var g := MeshBuilder.new(s + 1)
+	g.color_jitter = 0.02
+	g.blob(leak, Vector3(0.62, 0.012, 0.48), Color("6a8a26"), 1, 0.3)
+	_add(r, g, Materials.emissive(Color("8fd23a"), 0.55), false)
+	_cyl_shape(r, 0.42, 0.66)
+	r["height"] = 0.9
+
+
+## Panneau de danger : poteau d'acier, triangle jaune à point d'exclamation (variante 0)
+## ou plaque « zone interdite » blanche à bande rouge (variante 1).
+static func _hazard_sign(r: Dictionary, s: int, variant: int) -> void:
+	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.RUST
+	b.limb(Vector3.ZERO, Vector3(0, 1.75, 0), 0.035, 0.03, 5, METAL_DARK)
+	b.layer = MeshBuilder.PAINTED
+	var z := 0.05
+	if variant == 0:
+		var yellow := Color("b8962a")
+		for side in [1.0, -1.0]:
+			var zz: float = z * side
+			var a := Vector3(-0.42, 1.12, zz)
+			var c := Vector3(0.42, 1.12, zz)
+			var top := Vector3(0, 1.85, zz)
+			if side > 0:
+				b.tri(a, top, c, Color("1a1a16"))
+				b.tri(a * Vector3(0.82, 1, 1) + Vector3(0, 0.07, 0.005), top - Vector3(0, 0.1, -0.005), c * Vector3(0.82, 1, 1) + Vector3(0, 0.07, 0.005), yellow)
+			else:
+				b.tri(c, top, a, yellow.darkened(0.3))
+		b.box(Vector3(0, 1.48, z + 0.012), Vector3(0.06, 0.22, 0.01), Color("16140f"))
+		b.box(Vector3(0, 1.3, z + 0.012), Vector3(0.06, 0.06, 0.01), Color("16140f"))
+	else:
+		b.box(Vector3(0, 1.45, 0), Vector3(0.8, 0.55, 0.03), Color("cfc8b4"))
+		b.box(Vector3(0, 1.62, 0.02), Vector3(0.8, 0.16, 0.01), Color("8a2a22"))
+		for i in 3:
+			b.box(Vector3(-0.25 + i * 0.25, 1.38, 0.02), Vector3(0.16, 0.05, 0.01), Color("2a2622"))
+	b.layer = MeshBuilder.RUST
+	for i in 3:
+		b.box(Vector3(b.rng.randf_range(-0.3, 0.3), b.rng.randf_range(1.25, 1.6), z + 0.016), Vector3(0.12, 0.09, 0.01), RUST)
+	_add(r, b, Materials.prop(false, 0.0, 0.6, 0.3))
+	_cyl_shape(r, 0.1, 1.8)
+	r["height"] = 1.9
+
+
+## Tas de gravats de carrière : cône de cailloux avec quelques blocs.
+static func _gravel_pile(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	var rng := b.rng
+	b.layer = MeshBuilder.ROCK
+	var col := Color("7a756a").lerp(Color("8a7a62"), rng.randf())
+	b.blob(Vector3(0, 0.0, 0), Vector3(1.7, 1.0, 1.4), col, 1, 0.1, 0.0)
+	for i in 6:
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(0.9, 1.7)
+		b.blob(Vector3(cos(a) * d, 0.1, sin(a) * d * 0.8), Vector3.ONE * rng.randf_range(0.15, 0.3), (ROCK[i % 3] as Color), 0, 0.25, -0.3)
+	_add(r, b, Materials.prop())
+	_cyl_shape(r, 1.4, 0.9)
+	r["height"] = 1.0
+
+
+## Poteau à lanterne du refuge : bois, potence, lanterne à flamme chaude.
+static func _lantern_post(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	b.layer = MeshBuilder.WOOD
+	b.box(Vector3(0, 1.0, 0), Vector3(0.12, 2.0, 0.12), PLANK_DARK)
+	b.box(Vector3(0.28, 1.95, 0), Vector3(0.6, 0.08, 0.08), PLANK_DARK)
+	b.limb(Vector3(0.05, 1.6, 0), Vector3(0.4, 1.93, 0), 0.03, 0.03, 4, PLANK_DARK)
+	b.layer = MeshBuilder.PAINTED
+	b.box(Vector3(0.5, 1.6, 0), Vector3(0.2, 0.04, 0.2), METAL_DARK)
+	b.box(Vector3(0.5, 1.88, 0), Vector3(0.16, 0.04, 0.16), METAL_DARK)
+	b.limb(Vector3(0.5, 1.9, 0), Vector3(0.5, 1.95, 0), 0.01, 0.01, 3, METAL_DARK)
+	for x in [-0.08, 0.08]:
+		for z in [-0.08, 0.08]:
+			b.box(Vector3(0.5 + x, 1.74, z), Vector3(0.02, 0.26, 0.02), METAL_DARK)
+	b.layer = MeshBuilder.ROCK
+	for i in 4:
+		var a := TAU * float(i) / 4.0 + 0.4
+		b.blob(Vector3(cos(a) * 0.16, 0.06, sin(a) * 0.16), Vector3(0.1, 0.08, 0.09), ROCK[i % 3], 0, 0.2, -0.3)
+	_add(r, b, Materials.prop())
+	var f := MeshBuilder.new(s + 1)
+	f.color_jitter = 0.0
+	f.box(Vector3(0.5, 1.73, 0), Vector3(0.12, 0.22, 0.12), Color("ffb060"))
+	_add(r, f, Materials.emissive(Color("ff9a40"), 3.0), false)
+	_cyl_shape(r, 0.12, 2.0)
+	r["height"] = 2.0
+
+
+## Ossements épars (cratère) : crâne et os longs blanchis.
+static func _bones(r: Dictionary, s: int) -> void:
+	var b := MeshBuilder.new(s)
+	var rng := b.rng
+	var bone := Color("bdb49a")
+	b.blob(Vector3(0, 0.08, 0), Vector3(0.1, 0.085, 0.12), bone, 1, 0.08, -0.5)
+	b.layer = MeshBuilder.PLAIN
+	b.box(Vector3(-0.035, 0.1, -0.1), Vector3(0.04, 0.035, 0.02), Color("1a1814"))
+	b.box(Vector3(0.035, 0.1, -0.1), Vector3(0.04, 0.035, 0.02), Color("1a1814"))
+	for i in 4:
+		var a := rng.randf() * TAU
+		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.25, 0.6)
+		var d := Vector3(cos(a + 1.3), 0, sin(a + 1.3)) * rng.randf_range(0.18, 0.3)
+		b.limb(p - d + Vector3(0, 0.025, 0), p + d + Vector3(0, 0.025, 0), 0.022, 0.02, 4, bone.darkened(rng.randf_range(0.0, 0.15)))
+	_add(r, b, Materials.prop(), false)
+	r["height"] = 0.2

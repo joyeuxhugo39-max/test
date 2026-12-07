@@ -7,16 +7,16 @@ extends Node3D
 
 ## Images-clés : heure -> [couleur soleil, énergie soleil, couleur ambiante, énergie ambiante, couleur brouillard]
 const KEYS := [
-	[0.0, Color("7088c0"), 0.38, Color("2a3858"), 0.9, Color("101624")],
-	[4.5, Color("7088c0"), 0.34, Color("2a3858"), 0.85, Color("101624")],
+	[0.0, Color("7690c8"), 0.46, Color("2e3e60"), 1.15, Color("121a2a")],
+	[4.5, Color("7690c8"), 0.42, Color("2e3e60"), 1.1, Color("121a2a")],
 	[6.0, Color("d08a5a"), 0.55, Color("4a4450"), 0.8, Color("4a4040")],
 	[7.5, Color("f4c08a"), 1.05, Color("62625e"), 0.8, Color("6e6a62")],
 	[12.0, Color("fff0d6"), 1.35, Color("6e7468"), 0.8, Color("767a72")],
 	[17.0, Color("ffd9a6"), 1.15, Color("686a60"), 0.75, Color("72706a")],
 	[19.5, Color("e8955a"), 0.8, Color("54484c"), 0.8, Color("5a4842")],
-	[21.0, Color("8a6a88"), 0.42, Color("34364e"), 0.85, Color("1c2030")],
-	[22.5, Color("7088c0"), 0.38, Color("2a3858"), 0.9, Color("101624")],
-	[24.0, Color("7088c0"), 0.38, Color("2a3858"), 0.9, Color("101624")],
+	[21.0, Color("8a6a88"), 0.46, Color("36394f"), 1.0, Color("1c2232")],
+	[22.5, Color("7690c8"), 0.46, Color("2e3e60"), 1.15, Color("121a2a")],
+	[24.0, Color("7690c8"), 0.46, Color("2e3e60"), 1.15, Color("121a2a")],
 ]
 const SKY_SHADER := preload("res://assets/shaders/ambient_sky.gdshader")
 
@@ -33,6 +33,8 @@ var _sky_ambient := false
 ## Teinte supplémentaire propre à la zone (ex. vert toxique).
 var zone_fog_tint := Color(1, 1, 1)
 var zone_fog_density := 0.0
+## Lumières allumées seulement la nuit (groupe « night_lights », lanternes du refuge).
+var _lamps := -1   ## -1 : à réappliquer (nouvelle zone), 0 éteintes, 1 allumées
 ## Identité visuelle du lieu (teintes, étalonnage, brume au sol) : voir BiomeLook.
 var look := BiomeLook.new()
 ## Heure forcée (tests et menu) ; négatif = heure du jeu.
@@ -88,6 +90,7 @@ func _ready() -> void:
 ## Change l'identité visuelle (zone chargée, menu) et l'applique aussitôt.
 func set_look(l: BiomeLook) -> void:
 	look = l if l else BiomeLook.new()
+	_lamps = -1
 	if env == null:
 		return
 	env.adjustment_saturation = look.saturation
@@ -181,6 +184,15 @@ func update_lighting() -> void:
 	var amb_col: Color = (a[3] as Color).lerp(b[3], f)
 	var amb_energy := lerpf(a[4], b[4], f)
 	var fog_col: Color = (a[5] as Color).lerp(b[5], f)
+	# Nuits : certaines zones (sous-bois, refuge) reçoivent un peu plus de lune pour rester lisibles.
+	var night_w := clampf((1.0 - sun_energy) / 0.5, 0.0, 1.0)
+	var lamps := 1 if night_w > 0.35 else 0
+	if lamps != _lamps and is_inside_tree():
+		_lamps = lamps
+		get_tree().call_group("night_lights", "set_visible", lamps == 1)
+	var lift := lerpf(1.0, look.night_lift, night_w)
+	sun_energy *= lift
+	amb_energy *= lift
 	sun_col *= look.sun_tint
 	sun_energy *= look.sun_energy
 	amb_col *= look.ambient_tint
