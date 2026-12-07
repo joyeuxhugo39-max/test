@@ -42,6 +42,8 @@ var focus: Interactable = null
 var input_blocked := false
 ## Mode construction : le clic gauche place un élément au lieu d'attaquer.
 var build_mode := false
+## Invincibilité du code HUGO44 (CheatCodes) : aucun dégât, santé maintenue au maximum.
+var god_mode := false
 
 var _attack_cd := 0.0
 var _invulnerable := 0.0
@@ -272,6 +274,9 @@ func _physics_process(delta: float) -> void:
 		"near_fire": zone != null and zone.is_near_fire(global_position),
 	}
 	var cause := stats.tick(delta, ctx)
+	if god_mode:
+		stats.health = stats.max_health
+		cause = ""
 	if cause != "":
 		die(cause)
 		return
@@ -890,7 +895,7 @@ func _perfect_dodge(info: Dictionary) -> void:
 
 ## Dégâts reçus. info : bleed_chance, infection_chance, knockback.
 func take_damage(amount: float, source_pos: Vector3, info: Dictionary = {}) -> void:
-	if state == State.DEAD:
+	if state == State.DEAD or god_mode:
 		return
 	if _invulnerable > 0.0:
 		if _perfect_ready and state == State.DODGE:

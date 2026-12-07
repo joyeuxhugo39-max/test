@@ -106,6 +106,11 @@ anciennes sauvegardes.
 - `Exploration` (fonctions statiques) : lecture d'un carnet (`read_note` : choisit une cache encore
   pleine dans une zone à portée du niveau du joueur, de préférence la zone courante), cache
   trouvée, lieu découvert (annoncé une fois par réinitialisation, `state["found"]`).
+- `CheatCodes` (nœud de `GameWorld`) : codes tapés au clavier, lus dans `_input` sauf quand un
+  champ de saisie a le focus. Les chiffres sont reconnus par la position de la touche (AZERTY sans
+  Maj). `HUGO44` bascule `Player.god_mode` (aucun dégât, santé maintenue au maximum, non sauvegardé)
+  et, à l'activation, donne les armes manquantes chargées, deux piles de chaque munition et la
+  meilleure pièce de chaque emplacement d'équipement (l'ancienne retourne dans le sac).
 - `EventDirector` (nœud `Events` de `GameWorld`) : découverte des lieux à l'approche et
   **événements du monde**, tirés par l'hôte toutes les heures de jeu après un délai de grâce, avec
   un temps de recharge (`airdrop` et `horde` dans `zones.json`, chance par heure).
