@@ -25,6 +25,9 @@ var _tween: Tween
 var _closing := false
 ## Allonge l'animation d'ouverture (écran de mort : apparition lente).
 var open_time_scale := 1.0
+## Mise en page : "panel" (panneau centré), "left" (colonne à gauche façon menu
+## principal, sans cadre) ou "center" (plein écran centré, sans cadre : écran de mort).
+var layout := "panel"
 
 const OPEN_TIME := 0.18
 const CLOSE_TIME := 0.11
@@ -39,29 +42,52 @@ func _init() -> void:
 func _ready() -> void:
 	_dim = _make_dim()
 	add_child(_dim)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
 	_frame = VBoxContainer.new()
 	_frame.add_theme_constant_override("separation", 0)
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame.resized.connect(func() -> void: _frame.pivot_offset = _frame.size * 0.5)
-	center.add_child(_frame)
+	var framed := layout == "panel"
+	if framed:
+		var center := CenterContainer.new()
+		center.set_anchors_preset(Control.PRESET_FULL_RECT)
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(center)
+		center.add_child(_frame)
+	else:
+		add_child(_frame)
+		_frame.anchor_top = 0.5
+		_frame.anchor_bottom = 0.5
+		_frame.grow_vertical = Control.GROW_DIRECTION_BOTH
+		if layout == "left":
+			_frame.offset_left = 120
+			_frame.offset_right = 120
+			_frame.grow_horizontal = Control.GROW_DIRECTION_END
+		else:
+			_frame.anchor_left = 0.5
+			_frame.anchor_right = 0.5
+			_frame.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	if _in_nav():
 		_frame.add_child(_build_nav())
 	panel = PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UITheme.panel_box())
-	UITheme.add_corner_frame(panel, UITheme.ACCENT_DIM, 18.0, 3.0)
+	if framed:
+		panel.add_theme_stylebox_override("panel", UITheme.panel_box())
+		UITheme.add_corner_frame(panel, UITheme.ACCENT_DIM, 18.0, 3.0)
+	else:
+		panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_frame.add_child(panel)
 	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 12)
+	outer.add_theme_constant_override("separation", 12 if framed else 18)
 	panel.add_child(outer)
 	header = HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 	outer.add_child(header)
-	_title_label = UITheme.label(title.to_upper(), "ScreenTitleLabel")
+	_title_label = UITheme.label(title.to_upper(), "ScreenTitleLabel" if framed else "TitleLabel")
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not framed:
+		_title_label.add_theme_font_size_override("font_size", 92)
+		_title_label.add_theme_constant_override("outline_size", 0)
+		if layout == "center":
+			_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header.add_child(_title_label)
 	var esc := UITheme.keycap(Settings.action_label("pause"), 14)
 	esc.modulate.a = 0.75
@@ -70,8 +96,16 @@ func _ready() -> void:
 	close.tooltip_text = "Fermer (%s)" % Settings.action_label("pause")
 	close.pressed.connect(request_close)
 	header.add_child(close)
+	if not framed:
+		# Sans cadre, Échap ferme toujours : pas de bouton à côté du titre.
+		esc.visible = false
+		close.visible = false
 	var sep := UITheme.separator()
 	sep.color = UITheme.BORDER_LIGHT.darkened(0.3)
+	if not framed:
+		sep.color = Color(UITheme.BRASS, 0.55)
+		sep.custom_minimum_size = Vector2(160, 1)
+		sep.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if layout == "center" else Control.SIZE_SHRINK_BEGIN
 	outer.add_child(sep)
 	body = VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
@@ -83,12 +117,28 @@ func _ready() -> void:
 func _make_dim() -> Control:
 	var tex := GradientTexture2D.new()
 	var g := Gradient.new()
-	g.set_color(0, Color(0.02, 0.025, 0.02, 0.5))
-	g.set_color(1, Color(0.0, 0.0, 0.0, 0.86))
+	match layout:
+		"left":
+			# Colonne sombre à gauche, le monde reste visible à droite.
+			g.set_color(0, Color(0.01, 0.012, 0.012, 0.92))
+			g.add_point(0.45, Color(0.01, 0.012, 0.012, 0.72))
+			g.set_color(g.get_point_count() - 1, Color(0.0, 0.0, 0.0, 0.4))
+			tex.fill_from = Vector2(0, 0)
+			tex.fill_to = Vector2(1, 0)
+		"center":
+			# Voile rouge sombre qui se referme sur les bords.
+			g.set_color(0, Color(0.1, 0.015, 0.012, 0.62))
+			g.set_color(1, Color(0.0, 0.0, 0.0, 0.95))
+			tex.fill = GradientTexture2D.FILL_RADIAL
+			tex.fill_from = Vector2(0.5, 0.5)
+			tex.fill_to = Vector2(1.1, 1.1)
+		_:
+			g.set_color(0, Color(0.02, 0.025, 0.02, 0.5))
+			g.set_color(1, Color(0.0, 0.0, 0.0, 0.86))
+			tex.fill = GradientTexture2D.FILL_RADIAL
+			tex.fill_from = Vector2(0.5, 0.5)
+			tex.fill_to = Vector2(1.15, 1.15)
 	tex.gradient = g
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.15, 1.15)
 	tex.width = 128
 	tex.height = 128
 	var r := TextureRect.new()

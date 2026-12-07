@@ -23,6 +23,11 @@ func _ready() -> void:
 	world = load("res://scenes/game.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(world)
 	await _wait(4.0)
+	# Écran noir tant que les shaders se préparent (plus ou moins long selon la machine).
+	var waited := 0.0
+	while waited < 30.0 and float((world.screen_fx.material as ShaderMaterial).get_shader_parameter("fade")) > 0.01:
+		await _wait(0.25)
+		waited += 0.25
 	# Casque porté, pistolet en main : silhouette d'équipement et compteur de munitions.
 	var inv := Game.player.inventory
 	for i in inv.size():

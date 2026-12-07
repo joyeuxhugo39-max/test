@@ -97,47 +97,72 @@ func pulse() -> void:
 	tw.tween_property(self, "flash", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
+## Contour de la case : coin inférieur droit biseauté, comme les panneaux.
+func _shape(inset: float) -> PackedVector2Array:
+	var c := minf(9.0, size.x * 0.12)
+	var w := size.x - inset
+	var h := size.y - inset
+	return PackedVector2Array([Vector2(inset, inset), Vector2(w, inset), Vector2(w, h - c + inset * 0.4),
+		Vector2(w - c + inset * 0.4, h), Vector2(inset, h)])
+
+
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	var s := stack()
 	var def: ItemDef = s.def() if s else null
 	var top := UITheme.SLOT_TOP.lerp(UITheme.SLOT_TOP_HOVER, lift)
-	UITheme.draw_vgradient(self, r, top, UITheme.SLOT_BOTTOM)
+	var bottom := UITheme.SLOT_BOTTOM.lerp(Color(0.12, 0.12, 0.1, 0.95), lift * 0.5)
+	var shape := _shape(0.0)
+	var cols := PackedColorArray()
+	for p in shape:
+		cols.append(top.lerp(bottom, p.y / maxf(size.y, 1.0)))
+	draw_polygon(shape, cols)
+	# Ombre intérieure en haut : la case paraît creusée dans le panneau.
+	UITheme.draw_vgradient(self, Rect2(1, 1, size.x - 2, 6), Color(0, 0, 0, 0.35), Color(0, 0, 0, 0))
 	if def:
 		# Teinte de catégorie montant du bas de la case.
 		var cat := def.category_color()
-		UITheme.draw_vgradient(self, Rect2(1, size.y * 0.5, size.x - 2, size.y * 0.5 - 1), Color(cat, 0.0), Color(cat, 0.16 + 0.06 * lift))
+		UITheme.draw_vgradient(self, Rect2(1, size.y * 0.45, size.x - 10, size.y * 0.55 - 1), Color(cat, 0.0), Color(cat, 0.15 + 0.06 * lift))
 		# Rareté : coin coloré en haut à gauche (rien pour les objets communs).
 		var rar := def.rarity()
 		if rar > 0:
 			var rc := def.rarity_color()
 			var k := 9.0 + 3.0 * rar
-			draw_colored_polygon(PackedVector2Array([Vector2(1, 1), Vector2(k, 1), Vector2(1, k)]), Color(rc, 0.85))
-	draw_line(Vector2(1, 1.5), Vector2(size.x - 1, 1.5), Color(1, 1, 1, 0.05 + 0.04 * lift))
+			draw_colored_polygon(PackedVector2Array([Vector2(1, 1), Vector2(k, 1), Vector2(1, k)]), Color(rc, 0.9))
+			draw_line(Vector2(1, size.y - 1.5), Vector2(size.x * 0.5, size.y - 1.5), Color(rc, 0.5), 1.0)
 	var border := UITheme.BORDER.lerp(UITheme.BORDER_LIGHT, lift)
 	if active:
 		border = UITheme.ACCENT
-	draw_rect(r.grow(-0.5), border, false, 1.0)
+	var outline := _shape(0.5)
+	outline.append(outline[0])
+	draw_polyline(outline, border, 1.0)
 	if active:
-		draw_rect(r.grow(-1.5), Color(UITheme.ACCENT, 0.45), false, 1.0)
-		var k := minf(14.0, size.x * 0.2)
-		for c in [[Vector2(0, 0), 1, 1], [Vector2(size.x, 0), -1, 1], [Vector2(0, size.y), 1, -1], [Vector2(size.x, size.y), -1, -1]]:
+		var inner := _shape(1.5)
+		inner.append(inner[0])
+		draw_polyline(inner, Color(UITheme.ACCENT, 0.4), 1.0)
+		var k := minf(13.0, size.x * 0.18)
+		for c in [[Vector2(0, 0), 1, 1], [Vector2(size.x, 0), -1, 1], [Vector2(0, size.y), 1, -1]]:
 			var p: Vector2 = c[0]
-			draw_line(p, p + Vector2(k * c[1], 0), Color("f2c46e"), 3.0)
-			draw_line(p, p + Vector2(0, k * c[2]), Color("f2c46e"), 3.0)
+			draw_line(p, p + Vector2(k * c[1], 0), UITheme.ACCENT_LIGHT, 2.0)
+			draw_line(p, p + Vector2(0, k * c[2]), UITheme.ACCENT_LIGHT, 2.0)
+		UITheme.draw_vgradient(self, Rect2(1, size.y * 0.6, size.x - 10, size.y * 0.4 - 1), Color(UITheme.ACCENT, 0.0), Color(UITheme.ACCENT, 0.14))
 	if _drop_ok:
-		draw_rect(r.grow(-2), Color(UITheme.ACCENT, 0.16))
-		draw_rect(r.grow(-2), Color(UITheme.ACCENT, 0.8), false, 2.0)
+		draw_colored_polygon(_shape(2.0), Color(UITheme.ACCENT, 0.16))
+		var d := _shape(2.0)
+		d.append(d[0])
+		draw_polyline(d, Color(UITheme.ACCENT, 0.85), 2.0)
 	if flash > 0.0:
-		draw_rect(r.grow(-1), Color(1.0, 0.85, 0.55, 0.22 * flash))
-		draw_rect(r.grow(-0.5), Color(1.0, 0.85, 0.55, 0.9 * flash), false, 2.0)
+		draw_colored_polygon(_shape(1.0), Color(1.0, 0.85, 0.55, 0.22 * flash))
+		var fl := _shape(0.5)
+		fl.append(fl[0])
+		draw_polyline(fl, Color(1.0, 0.85, 0.55, 0.9 * flash), 2.0)
 	if s == null:
 		if placeholder_icon:
 			var pad := size.x * 0.22
 			draw_texture_rect(placeholder_icon, Rect2(pad, pad, size.x - pad * 2, size.y - pad * 2), false, Color(1, 1, 1, 0.1 + 0.06 * lift))
 		elif placeholder != "":
-			var f := UITheme.font_semibold
-			var fs := 15
+			var f := UITheme.font_caps
+			var fs := 13
 			var w := f.get_string_size(placeholder, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
 			draw_string(f, Vector2((size.x - w) * 0.5, size.y * 0.5 + 5), placeholder, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.TEXT_DARK)
 		_draw_hotkey()
@@ -148,24 +173,24 @@ func _draw() -> void:
 		var ir := Rect2(pad, pad * 0.75, size.x - pad * 2, size.y - pad * 2)
 		draw_texture_rect(tex, Rect2(ir.position + Vector2(2, 3), ir.size), false, Color(0, 0, 0, 0.45))
 		draw_texture_rect(tex, ir, false)
-	var font := UITheme.font_bold
+	var font := UITheme.font_title
 	if s.count > 1:
 		var txt := str(s.count)
-		var fs := 19 if size.x >= 70 else 17
+		var fs := 23 if size.x >= 70 else 20
 		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var pos := Vector2(size.x - w - 6, size.y - 8)
+		var pos := Vector2(size.x - w - 7, size.y - 7)
 		draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0, 0, 0, 0.9))
 		draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("f2ead2"))
 	if s.durability >= 0.0 and def.has_durability():
 		var ratio := s.durability_ratio()
-		var bw := size.x - 12
+		var bw := size.x - 18
 		draw_rect(Rect2(6, size.y - 7, bw, 3), Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(6, size.y - 7, bw * ratio, 3), ItemTooltip.durability_color(ratio))
 	if def.is_firearm():
 		var txt := "%d/%d" % [s.ammo, int(def.weapon.get("mag", 0))]
-		var fs := 15
+		var fs := 17
 		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var pos := Vector2(size.x - w - 5, 17)
+		var pos := Vector2(size.x - w - 5, 18)
 		draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.85))
 		draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.WARN if s.ammo == 0 else UITheme.TEXT)
 	_draw_hotkey()
@@ -174,11 +199,11 @@ func _draw() -> void:
 func _draw_hotkey() -> void:
 	if hotkey <= 0:
 		return
-	var font := UITheme.font_bold
+	var font := UITheme.font_title
 	var txt := str(hotkey)
-	var col := UITheme.ACCENT if active else UITheme.TEXT_DIM
-	draw_rect(Rect2(1, 1, 17, 18), Color(0, 0, 0, 0.55))
-	draw_string(font, Vector2(5, 16), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col)
+	var col := UITheme.ACCENT_LIGHT if active else UITheme.TEXT_DIM
+	draw_string_outline(font, Vector2(6, 19), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 4, Color(0, 0, 0, 0.8))
+	draw_string(font, Vector2(6, 19), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
 
 
 func _gui_input(event: InputEvent) -> void:

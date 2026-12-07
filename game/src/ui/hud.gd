@@ -4,17 +4,17 @@ extends Control
 ## horloge, file de fabrication, invite d'interaction, barre d'action,
 ## notifications et bandeaux (niveau, zone).
 
-const RINGS := [
+const NEEDS := [
 	["hunger", "stat_hunger", "Faim", UITheme.HUNGER],
 	["thirst", "stat_thirst", "Soif", UITheme.THIRST],
 	["energy", "stat_energy", "Énergie", UITheme.ENERGY],
 ]
 const MAX_NOTES := 6
-const BAR_WIDTH := 300.0
+const BAR_WIDTH := 310.0
 
 
-## Barre de vitalité : remplissage en dégradé, graduations, et « traîne » claire
-## qui montre la perte récente avant de se résorber.
+## Barre de vitalité en lame biseautée : remplissage en dégradé, graduations obliques,
+## et « traîne » claire qui montre la perte récente avant de se résorber.
 class VitalBar extends Control:
 	var color := Color.WHITE
 	var ratio := 1.0
@@ -41,56 +41,83 @@ class VitalBar extends Control:
 		if dirty:
 			queue_redraw()
 
+	## Parallélogramme de x0 à x1 (bord droit en biais), dans le rectangle r.
+	func _blade(r: Rect2, x0: float, x1: float) -> PackedVector2Array:
+		var s := r.size.y * 0.7
+		var top := r.position.y
+		var bot := r.end.y
+		return PackedVector2Array([Vector2(r.position.x + x0, top), Vector2(r.position.x + x1, top),
+			Vector2(maxf(r.position.x + x1 - s, r.position.x), bot), Vector2(maxf(r.position.x + x0 - s, r.position.x), bot)])
+
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
-		draw_rect(r, Color(0.0, 0.0, 0.0, 0.62))
+		var s := size.y * 0.7
+		var shell := PackedVector2Array([Vector2(0, 0), Vector2(size.x, 0), Vector2(size.x - s, size.y), Vector2(0, size.y)])
+		draw_colored_polygon(shell, Color(0.0, 0.0, 0.0, 0.58))
 		var inner := r.grow(-2.0)
+		var w := inner.size.x
 		if ghost > ratio:
-			draw_rect(Rect2(inner.position.x + inner.size.x * ratio, inner.position.y, inner.size.x * (ghost - ratio), inner.size.y), Color(1.0, 0.88, 0.72, 0.7))
+			draw_colored_polygon(_blade(inner, w * ratio, w * ghost), Color(1.0, 0.88, 0.72, 0.6))
 		if ratio > 0.0:
-			var f := Rect2(inner.position, Vector2(inner.size.x * ratio, inner.size.y))
-			UITheme.draw_vgradient(self, f, color.lightened(0.22), color.darkened(0.18))
+			var pts := _blade(inner, 0.0, w * ratio)
+			var top := color.lightened(0.2)
+			var bot := color.darkened(0.25)
+			draw_polygon(pts, PackedColorArray([top, top, bot, bot]))
 			if inner.size.y >= 8.0:
-				draw_line(f.position + Vector2(0, 1), Vector2(f.end.x, f.position.y + 1), Color(1, 1, 1, 0.22))
+				draw_line(pts[0] + Vector2(0, 1), pts[1] + Vector2(0, 1), Color(1, 1, 1, 0.25))
 		for i in range(1, segments):
-			var x := inner.position.x + inner.size.x * float(i) / segments
-			draw_line(Vector2(x, inner.position.y), Vector2(x, inner.end.y), Color(0, 0, 0, 0.5), 1.0)
-		var border := Color(0, 0, 0, 0.9)
+			var x := inner.position.x + w * float(i) / segments
+			draw_line(Vector2(x, inner.position.y), Vector2(x - inner.size.y * 0.7, inner.end.y), Color(0, 0, 0, 0.55), 1.0)
+		var border := Color(0, 0, 0, 0.85)
 		if low:
 			border = Color(UITheme.BAD, 0.45 + 0.55 * absf(sin(Time.get_ticks_msec() * 0.005)))
-		draw_rect(r.grow(-0.5), border, false, 1.0)
+		var outline := shell.duplicate()
+		outline.append(shell[0])
+		draw_polyline(outline, border, 1.0)
 
 
-## Jauge circulaire (faim, soif, énergie) : discrète tant que tout va bien,
-## rouge et pulsante quand la valeur devient critique.
-class RingGauge extends Control:
+## Jauge de besoin (faim, soif, énergie) : icône et rangée de cellules obliques,
+## discrète tant que tout va bien, rouge et pulsante quand la valeur devient critique.
+class NeedGauge extends Control:
+	const CELLS := 8
+	const CELL := Vector2(9, 12)
+	const GAP := 3.0
+	const ICON := 24.0
 	var color := Color.WHITE
 	var icon: Texture2D
 	var ratio := 1.0
 	var low := false
 	var _shown := -1.0
 
+	func _init() -> void:
+		custom_minimum_size = Vector2(ICON + 7.0 + CELLS * (CELL.x + GAP) + CELL.y * 0.4, ICON)
+
 	func update_ratio(r: float) -> void:
 		r = clampf(r, 0.0, 1.0)
 		if absf(r - _shown) > 0.004 or low:
 			ratio = r
 			_shown = r
-			modulate.a = 1.0 if low or r < 0.5 else 0.78
+			modulate.a = 1.0 if low or r < 0.5 else 0.82
 			queue_redraw()
 
 	func _draw() -> void:
-		var c := size * 0.5
-		var rad := minf(size.x, size.y) * 0.5 - 3.0
-		draw_circle(c, rad + 2.5, Color(0.0, 0.0, 0.0, 0.6))
-		draw_arc(c, rad - 1.0, 0.0, TAU, 48, Color(1, 1, 1, 0.08), 4.0, true)
+		if icon:
+			draw_texture_rect(icon, Rect2(Vector2(0, (size.y - ICON) * 0.5), Vector2(ICON, ICON)), false)
 		var col := color
 		if low:
 			col = UITheme.BAD.lerp(Color("ffd0c0"), 0.35 * absf(sin(Time.get_ticks_msec() * 0.006)))
-		if ratio > 0.002:
-			draw_arc(c, rad - 1.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, maxi(6, int(48 * ratio)), col, 4.0, true)
-		if icon:
-			var s := rad * 1.08
-			draw_texture_rect(icon, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false)
+		var x0 := ICON + 7.0
+		var y0 := (size.y - CELL.y) * 0.5
+		var sl := CELL.y * 0.4
+		var filled := ratio * CELLS
+		for i in CELLS:
+			var x := x0 + i * (CELL.x + GAP)
+			var pts := PackedVector2Array([Vector2(x + sl, y0), Vector2(x + sl + CELL.x, y0), Vector2(x + CELL.x, y0 + CELL.y), Vector2(x, y0 + CELL.y)])
+			draw_colored_polygon(pts, Color(0, 0, 0, 0.55))
+			var f := clampf(filled - i, 0.0, 1.0)
+			if f > 0.0:
+				var c := Color(col, 0.35 + 0.65 * f)
+				draw_polygon(pts, PackedColorArray([c.lightened(0.15), c.lightened(0.15), c.darkened(0.2), c.darkened(0.2)]))
 
 
 ## Frise des 24 heures : nuit, aube, jour, crépuscule, et l'heure courante.
@@ -107,18 +134,22 @@ class DayTrack extends Control:
 	func _draw() -> void:
 		var w := size.x
 		var hgt := size.y
-		var y := hgt - 6.0
-		var night := Color(0.16, 0.22, 0.38, 0.85)
-		var day := Color(0.78, 0.6, 0.28, 0.7)
-		draw_rect(Rect2(0, y, w, 4), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(0, y, w * 5.5 / 24.0, 4), night)
-		UITheme.draw_hgradient(self, Rect2(w * 5.5 / 24.0, y, w * 1.5 / 24.0, 4), night, day)
-		draw_rect(Rect2(w * 7.0 / 24.0, y, w * 12.0 / 24.0, 4), day)
-		UITheme.draw_hgradient(self, Rect2(w * 19.0 / 24.0, y, w * 1.5 / 24.0, 4), day, night)
-		draw_rect(Rect2(w * 20.5 / 24.0, y, w * 3.5 / 24.0, 4), night)
+		var y := hgt - 5.0
+		var night := Color(0.2, 0.27, 0.42, 0.9)
+		var day := Color(0.82, 0.64, 0.32, 0.8)
+		draw_rect(Rect2(0, y, w, 3), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(0, y, w * 5.5 / 24.0, 3), night)
+		UITheme.draw_hgradient(self, Rect2(w * 5.5 / 24.0, y, w * 1.5 / 24.0, 3), night, day)
+		draw_rect(Rect2(w * 7.0 / 24.0, y, w * 12.0 / 24.0, 3), day)
+		UITheme.draw_hgradient(self, Rect2(w * 19.0 / 24.0, y, w * 1.5 / 24.0, 3), day, night)
+		draw_rect(Rect2(w * 20.5 / 24.0, y, w * 3.5 / 24.0, 3), night)
+		# Graduations toutes les six heures.
+		for i in range(1, 4):
+			var gx := w * i / 4.0
+			draw_line(Vector2(gx, y - 3), Vector2(gx, y), Color(1, 1, 1, 0.25), 1.0)
 		var x := w * hour / 24.0
-		draw_line(Vector2(x, y - 3), Vector2(x, y + 5), Color("f2e6c4"), 2.0)
-		draw_colored_polygon(PackedVector2Array([Vector2(x - 5, y - 9), Vector2(x + 5, y - 9), Vector2(x, y - 3)]), Color("f2e6c4"))
+		draw_line(Vector2(x, y - 4), Vector2(x, y + 5), Color("f2e6c4"), 2.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 4, y - 9), Vector2(x + 4, y - 9), Vector2(x, y - 4)]), Color("f2e6c4"))
 
 
 var _health_bar: VitalBar
@@ -181,7 +212,7 @@ func _ready() -> void:
 	Events.new_day.connect(func(d: int) -> void: show_banner("JOUR %d" % d, "Un jour de plus à survivre"))
 	Events.poi_discovered.connect(func(title: String, sub: String) -> void: show_banner(title, sub))
 	Events.world_event.connect(func(kind: String, text: String, _pos: Vector3) -> void:
-		show_banner("HORDE" if kind == "horde" else "RAVITAILLEMENT", text)
+		show_banner("HORDE" if kind == "horde" else "RAVITAILLEMENT", text, "bad" if kind == "horde" else "")
 		_on_notify(text, "bad" if kind == "horde" else "info"))
 	SaveSystem.saved.connect(func(_slot: int) -> void: _flash_save())
 	Game.player.inventory.changed.connect(_update_weapon_label)
@@ -215,92 +246,134 @@ func _panel(variation: String = "SoftPanel") -> PanelContainer:
 	return p
 
 
-## Santé, endurance (en bas à gauche) et jauges circulaires faim / soif / énergie.
+## Ombre douce dans un coin de l'écran : lisibilité du HUD sur un sol clair, sans cadre.
+func _shade(preset: Control.LayoutPreset, from: Vector2, extent: Vector2, alpha: float) -> void:
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0, 0, 0, alpha))
+	grad.add_point(0.45, Color(0, 0, 0, alpha * 0.45))
+	grad.set_color(grad.get_point_count() - 1, Color(0, 0, 0, 0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = from
+	gt.fill_to = from + Vector2(1.0 - from.x * 2.0, 0.0)
+	gt.width = 128
+	gt.height = 128
+	var r := TextureRect.new()
+	r.texture = gt
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(r)
+	r.set_anchors_preset(preset)
+	var sx := -extent.x if from.x > 0.5 else 0.0
+	var sy := -extent.y if from.y > 0.5 else 0.0
+	r.offset_left = sx
+	r.offset_top = sy
+	r.offset_right = sx + extent.x
+	r.offset_bottom = sy + extent.y
+
+
+## Santé, endurance et besoins (en bas à gauche), effets actifs au-dessus.
 func _build_vitals() -> void:
+	_shade(Control.PRESET_BOTTOM_LEFT, Vector2(0, 1), Vector2(620, 260), 0.5)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 7)
+	box.add_theme_constant_override("separation", 9)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(box)
-	_anchor(box, Control.PRESET_BOTTOM_LEFT, Vector2(26, -26), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BEGIN)
+	_anchor(box, Control.PRESET_BOTTOM_LEFT, Vector2(30, -28), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BEGIN)
 	_effects_row = HBoxContainer.new()
 	_effects_row.add_theme_constant_override("separation", 6)
 	_effects_row.mouse_filter = Control.MOUSE_FILTER_PASS
 	box.add_child(_effects_row)
-	var rings := HBoxContainer.new()
-	rings.add_theme_constant_override("separation", 10)
-	rings.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(rings)
-	for st in RINGS:
-		var g := RingGauge.new()
+	var needs := HBoxContainer.new()
+	needs.add_theme_constant_override("separation", 16)
+	needs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(needs)
+	var pad := Control.new()
+	pad.custom_minimum_size = Vector2(2, 0)
+	needs.add_child(pad)
+	for st in NEEDS:
+		var g := NeedGauge.new()
 		g.color = st[3]
 		g.icon = UITheme.ui_icon(st[1])
-		g.custom_minimum_size = Vector2(50, 50)
 		g.mouse_filter = Control.MOUSE_FILTER_PASS
 		g.tooltip_text = st[2]
-		rings.add_child(g)
+		needs.add_child(g)
 		_rings[st[0]] = g
 	var hrow := HBoxContainer.new()
-	hrow.add_theme_constant_override("separation", 8)
+	hrow.add_theme_constant_override("separation", 10)
 	hrow.mouse_filter = Control.MOUSE_FILTER_PASS
 	hrow.tooltip_text = "Santé"
 	box.add_child(hrow)
-	hrow.add_child(UITheme.icon_rect(UITheme.ui_icon("stat_health"), 24))
+	var heart := UITheme.icon_rect(UITheme.ui_icon("stat_health"), 26)
+	heart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hrow.add_child(heart)
+	_health_value = UITheme.label("100", "", HORIZONTAL_ALIGNMENT_RIGHT)
+	_health_value.add_theme_font_override("font", UITheme.font_title)
+	_health_value.add_theme_font_size_override("font_size", 34)
+	_health_value.add_theme_constant_override("outline_size", 5)
+	_health_value.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
+	_health_value.custom_minimum_size = Vector2(48, 0)
+	_health_value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hrow.add_child(_health_value)
+	var bars := VBoxContainer.new()
+	bars.add_theme_constant_override("separation", 5)
+	bars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hrow.add_child(bars)
 	_health_bar = VitalBar.new()
 	_health_bar.color = UITheme.HEALTH
 	_health_bar.custom_minimum_size = Vector2(BAR_WIDTH, 16)
-	_health_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hrow.add_child(_health_bar)
-	_health_value = UITheme.label("100")
-	_health_value.add_theme_font_override("font", UITheme.font_bold)
-	_health_value.add_theme_font_size_override("font_size", 20)
-	_health_value.custom_minimum_size = Vector2(36, 0)
-	hrow.add_child(_health_value)
-	var srow := HBoxContainer.new()
-	srow.add_theme_constant_override("separation", 8)
-	srow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(srow)
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(24, 0)
-	srow.add_child(spacer)
+	bars.add_child(_health_bar)
 	_stamina_bar = VitalBar.new()
 	_stamina_bar.color = UITheme.STAMINA
 	_stamina_bar.segments = 1
-	_stamina_bar.custom_minimum_size = Vector2(BAR_WIDTH, 7)
+	_stamina_bar.custom_minimum_size = Vector2(BAR_WIDTH - 12, 5)
 	_stamina_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	srow.add_child(_stamina_bar)
-	_stamina_row = srow
+	bars.add_child(_stamina_bar)
+	_stamina_row = _stamina_bar
 
 
+## Plaque en haut à droite : jour, heure, frise du jour, lieu, file de fabrication.
 func _build_clock() -> void:
+	_shade(Control.PRESET_TOP_RIGHT, Vector2(1, 0), Vector2(520, 220), 0.35)
 	var p := PanelContainer.new()
-	var sb := UITheme.flat_box(Color(0.03, 0.035, 0.03, 0.62), Color(0, 0, 0, 0), 0, 2, 12.0)
-	sb.border_width_left = 3
-	sb.border_color = UITheme.ACCENT_DIM
+	var sb := UITheme.tex_box("tooltip", 10.0, 16.0)
+	sb.content_margin_top = 10.0
+	sb.content_margin_bottom = 11.0
 	p.add_theme_stylebox_override("panel", sb)
+	p.self_modulate.a = 0.88
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.custom_minimum_size = Vector2(250, 0)
+	p.custom_minimum_size = Vector2(262, 0)
 	add_child(p)
-	_anchor(p, Control.PRESET_TOP_RIGHT, Vector2(-24, 22), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
+	_anchor(p, Control.PRESET_TOP_RIGHT, Vector2(-26, 24), Control.GROW_DIRECTION_BEGIN, Control.GROW_DIRECTION_END)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
+	box.add_theme_constant_override("separation", 3)
 	p.add_child(box)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
-	_clock_icon = UITheme.icon_rect(UITheme.ui_icon("sun"), 34)
-	row.add_child(_clock_icon)
-	_time_label = UITheme.label("08:00", "HeaderLabel")
-	_time_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(_time_label)
-	_day_label = UITheme.label("JOUR 1", "AccentLabel")
+	_day_label = UITheme.label("JOUR 1", "CapsLabel")
+	_day_label.add_theme_color_override("font_color", UITheme.BRASS)
+	_day_label.add_theme_font_size_override("font_size", 16)
+	_day_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_day_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_day_label)
+	_clock_icon = UITheme.icon_rect(UITheme.ui_icon("sun"), 24)
+	_clock_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_clock_icon)
+	_time_label = UITheme.label("08:00")
+	_time_label.add_theme_font_override("font", UITheme.font_title)
+	_time_label.add_theme_font_size_override("font_size", 32)
+	row.add_child(_time_label)
 	_day_track = DayTrack.new()
 	_day_track.custom_minimum_size = Vector2(0, 14)
 	_day_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_day_track)
-	_zone_label = UITheme.label("", "SmallLabel")
+	_zone_label = UITheme.label("", "CapsLabel")
+	_zone_label.add_theme_font_size_override("font_size", 14)
 	box.add_child(_zone_label)
 	_craft_box = VBoxContainer.new()
 	_craft_box.add_theme_constant_override("separation", 3)
@@ -317,7 +390,11 @@ func _build_hotbar() -> void:
 	_action_box.add_theme_constant_override("separation", 3)
 	_action_box.modulate.a = 0.0
 	holder.add_child(_action_box)
-	_weapon_label = UITheme.label("", "AccentLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	_weapon_label = UITheme.label("", "CapsLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	_weapon_label.add_theme_font_size_override("font_size", 17)
+	_weapon_label.add_theme_color_override("font_color", UITheme.ACCENT_LIGHT)
+	_weapon_label.add_theme_constant_override("outline_size", 5)
+	_weapon_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	_weapon_label.modulate.a = 0.0
 	holder.add_child(_weapon_label)
 	# La ceinture reste centrée : l'espace réservé aux munitions est compensé à gauche.
@@ -345,20 +422,24 @@ func _build_hotbar() -> void:
 	_ammo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mid.add_child(_ammo_box)
 	_ammo_label = UITheme.label("0")
-	_ammo_label.add_theme_font_override("font", UITheme.font_bold)
-	_ammo_label.add_theme_font_size_override("font_size", 40)
+	_ammo_label.add_theme_font_override("font", UITheme.font_title)
+	_ammo_label.add_theme_font_size_override("font_size", 46)
+	_ammo_label.add_theme_constant_override("outline_size", 6)
+	_ammo_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	_ammo_box.add_child(_ammo_label)
-	_ammo_reserve = UITheme.label("", "SmallLabel")
+	_ammo_reserve = UITheme.label("", "CapsLabel")
+	_ammo_reserve.add_theme_font_size_override("font_size", 13)
 	_ammo_box.add_child(_ammo_reserve)
 	_ammo_box.modulate.a = 0.0
 	var xp_row := HBoxContainer.new()
 	xp_row.add_theme_constant_override("separation", 8)
 	xp_row.mouse_filter = Control.MOUSE_FILTER_PASS
 	holder.add_child(xp_row)
-	_level_label = UITheme.label("NIV. 1", "SmallLabel")
+	_level_label = UITheme.label("NIV. 1", "CapsLabel")
+	_level_label.add_theme_font_size_override("font_size", 13)
 	_level_label.add_theme_color_override("font_color", UITheme.XP)
 	xp_row.add_child(_level_label)
-	_xp_bar = UITheme.progress_bar(UITheme.XP, 5.0)
+	_xp_bar = UITheme.progress_bar(UITheme.XP, 4.0)
 	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_xp_bar.max_value = 1.0
@@ -382,11 +463,15 @@ func _build_notes() -> void:
 
 func _build_prompt() -> void:
 	_prompt = PanelContainer.new()
-	var sb := UITheme.flat_box(Color(0.03, 0.035, 0.03, 0.84), Color(0, 0, 0, 0), 0, 2, 10.0)
+	var sb := UITheme.flat_box(Color(0.035, 0.04, 0.04, 0.88), Color(0, 0, 0, 0), 0, 0, 10.0)
 	sb.border_width_left = 3
 	sb.border_color = UITheme.ACCENT
+	sb.content_margin_left = 10.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 7.0
+	sb.content_margin_bottom = 7.0
 	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 6
+	sb.shadow_size = 8
 	_prompt.add_theme_stylebox_override("panel", sb)
 	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt.visible = false
@@ -401,10 +486,13 @@ func _build_prompt() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", -3)
 	row.add_child(col)
-	_prompt_title = UITheme.label("", "SmallLabel")
+	_prompt_title = UITheme.label("", "CapsLabel")
+	_prompt_title.add_theme_font_size_override("font_size", 13)
+	_prompt_title.add_theme_color_override("font_color", UITheme.BRASS)
 	col.add_child(_prompt_title)
 	_prompt_text = UITheme.label("")
 	_prompt_text.add_theme_font_override("font", UITheme.font_semibold)
+	_prompt_text.add_theme_font_size_override("font_size", 21)
 	col.add_child(_prompt_text)
 
 
@@ -430,17 +518,22 @@ func _build_banner() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(row)
 	var left := ColorRect.new()
-	left.color = Color(UITheme.ACCENT, 0.7)
-	left.custom_minimum_size = Vector2(70, 2)
+	left.color = Color(UITheme.BRASS, 0.6)
+	left.custom_minimum_size = Vector2(90, 1)
 	left.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(left)
 	_banner = UITheme.label("", "TitleLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	_banner.add_theme_font_size_override("font_size", 60)
 	_banner.add_theme_constant_override("outline_size", 10)
-	_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.45))
+	_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.4))
 	row.add_child(_banner)
 	var right := left.duplicate() as ColorRect
 	row.add_child(right)
 	_banner_sub = UITheme.label("", "NoteLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	_banner_sub.add_theme_font_size_override("font_size", 22)
+	_banner_sub.add_theme_color_override("font_color", Color("d8cfb8"))
+	_banner_sub.add_theme_constant_override("outline_size", 5)
+	_banner_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
 	box.add_child(_banner_sub)
 	box.modulate.a = 0.0
 	_banner.set_meta("box", box)
@@ -448,16 +541,18 @@ func _build_banner() -> void:
 
 ## Rappel des touches (en haut à gauche, discret).
 func _build_hints() -> void:
+	_shade(Control.PRESET_TOP_LEFT, Vector2(0, 0), Vector2(820, 130), 0.38)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.modulate.a = 0.8
+	row.modulate.a = 0.62
 	add_child(row)
-	_anchor(row, Control.PRESET_TOP_LEFT, Vector2(24, 22), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_END)
+	_anchor(row, Control.PRESET_TOP_LEFT, Vector2(26, 24), Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_END)
 	for pair in [["inventory", "Inventaire"], ["crafting", "Fabrication"], ["build", "Construire"], ["map", "Carte"], ["character", "Personnage"], ["pause", "Pause"]]:
-		row.add_child(UITheme.keycap(Settings.action_label(pair[0]), 13))
-		var l := UITheme.label(pair[1], "SmallLabel")
-		l.add_theme_font_size_override("font_size", 16)
+		row.add_child(UITheme.keycap(Settings.action_label(pair[0]), 12))
+		var l := UITheme.label(pair[1].to_upper(), "CapsLabel")
+		l.add_theme_font_size_override("font_size", 13)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(l)
 		var gap := Control.new()
 		gap.custom_minimum_size = Vector2(6, 0)
@@ -489,7 +584,7 @@ func _process(delta: float) -> void:
 	var target_a := 1.0 if _stamina_seen < 1.5 else 0.0
 	_stamina_row.modulate.a = move_toward(_stamina_row.modulate.a, target_a, delta * 3.0)
 	for key in _rings:
-		var g: RingGauge = _rings[key]
+		var g: NeedGauge = _rings[key]
 		var v: float = st.get(key)
 		g.low = v < 20.0
 		g.update_ratio(v / 100.0)
@@ -677,10 +772,12 @@ func _on_notify(text: String, kind: String = "info", icon: Texture2D = null, mer
 			if kind.begins_with("rarity:"):
 				col = ItemDef.RARITY_COLORS[clampi(int(kind.substr(7)), 0, 3)]
 	var row := PanelContainer.new()
-	var sb := UITheme.flat_box(Color(0.025, 0.03, 0.025, 0.8), col.darkened(0.1), 0, 2, 10.0)
-	sb.border_width_left = 3
-	sb.content_margin_top = 5
-	sb.content_margin_bottom = 5
+	var sb := UITheme.flat_box(Color(0.03, 0.035, 0.035, 0.84), col.darkened(0.1), 0, 0, 12.0)
+	sb.border_width_left = 2
+	sb.content_margin_left = 10
+	sb.content_margin_right = 14
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
 	row.add_theme_stylebox_override("panel", sb)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hb := HBoxContainer.new()
@@ -690,6 +787,8 @@ func _on_notify(text: String, kind: String = "info", icon: Texture2D = null, mer
 		hb.add_child(UITheme.icon_rect(icon, 28))
 	var l := UITheme.label(text)
 	l.add_theme_font_override("font", UITheme.font_semibold)
+	l.add_theme_font_size_override("font_size", 19)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	l.add_theme_color_override("font_color", col.lerp(UITheme.TEXT, 0.25) if kind != "info" else UITheme.TEXT)
 	hb.add_child(l)
 	# Le support garde la place dans la colonne ; la ligne glisse depuis la droite.
@@ -747,14 +846,25 @@ func _on_zone_entered(zone_id: String) -> void:
 	show_banner(str(z.get("name", zone_id)).to_upper(), str(z.get("subtitle", "")))
 
 
-func show_banner(text: String, sub: String = "") -> void:
+func show_banner(text: String, sub: String = "", kind: String = "") -> void:
 	_banner.text = text
 	_banner_sub.text = sub
+	_banner.add_theme_color_override("font_color", Color("e8836f") if kind == "bad" else UITheme.TEXT)
 	var box: Control = _banner.get_meta("box")
 	var tw := box.create_tween()
 	tw.tween_property(box, "modulate:a", 1.0, 0.5)
 	tw.tween_interval(2.6)
 	tw.tween_property(box, "modulate:a", 0.0, 1.0)
+
+
+## Un écran (inventaire, carte...) s'ouvre ou se ferme : le bandeau et l'invite
+## d'interaction s'effacent pour ne pas apparaître au-dessus de lui.
+func set_screen_open(open: bool) -> void:
+	var box: Control = _banner.get_meta("box")
+	box.visible = not open
+	_hints.visible = not open and bool(Settings.get_value("game", "show_tutorial"))
+	if open:
+		_prompt.visible = false
 
 
 func _flash_save() -> void:

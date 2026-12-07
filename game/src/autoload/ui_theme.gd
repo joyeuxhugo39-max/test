@@ -320,6 +320,24 @@ func _build_theme() -> Theme:
 	t.set_color("font_hover_pressed_color", "AccentButton", Color("ffe7c0"))
 	t.set_color("font_disabled_color", "AccentButton", TEXT_DARK)
 
+	# Lignes de liste (recettes, plans, compétences) : sobres, braise quand sélectionnées.
+	t.set_type_variation("ListRow", "Button")
+	var row_n := flat_box(Color(0.05, 0.058, 0.056, 0.78), Color(BORDER, 0.9), 0, 0, 10.0)
+	row_n.border_width_bottom = 1
+	var row_h := row_n.duplicate() as StyleBoxFlat
+	row_h.bg_color = Color(0.095, 0.1, 0.09, 0.92)
+	row_h.border_color = Color(BORDER_LIGHT, 0.9)
+	var row_p := row_n.duplicate() as StyleBoxFlat
+	row_p.bg_color = Color(0.14, 0.105, 0.065, 0.94)
+	row_p.border_color = ACCENT_DIM
+	row_p.set_border_width_all(1)
+	t.set_stylebox("normal", "ListRow", row_n)
+	t.set_stylebox("hover", "ListRow", row_h)
+	t.set_stylebox("pressed", "ListRow", row_p)
+	t.set_stylebox("hover_pressed", "ListRow", row_p)
+	t.set_stylebox("focus", "ListRow", StyleBoxEmpty.new())
+	t.set_stylebox("disabled", "ListRow", row_n)
+
 	# Onglets (boutons à bascule)
 	t.set_type_variation("TabToggle", "Button")
 	for st in [["normal", "tab"], ["hover", "tab_hover"], ["pressed", "tab_active"], ["hover_pressed", "tab_active"]]:
