@@ -63,6 +63,9 @@ func _ready() -> void:
 	model.skin_color = colors[0]
 	model.hair_color = colors[1]
 	model.shirt_color = colors[2]
+	# Un corps différent par joueur ; le haut prend en partie la couleur du joueur.
+	model.body_id = CharacterBodies.pick("remote", peer_id)
+	model.cloth_tint = Vector2(0.5, 0.0)
 	add_child(model)
 	model.footstep.connect(func() -> void:
 		var z: Zone = Game.world.zone if Game.world else null

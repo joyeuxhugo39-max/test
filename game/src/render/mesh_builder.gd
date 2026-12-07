@@ -170,16 +170,15 @@ func limb(from: Vector3, to: Vector3, r_from: float, r_to: float, segments: int,
 		tri(ring_b[i], to, ring_b[j], color.lightened(0.04))
 
 
-## Icosphère déformée (rochers, feuillages, buissons).
-func blob(center: Vector3, radius: Vector3, color: Color, subdiv: int = 1, noise_amp: float = 0.2, flatten_bottom: float = -1.0) -> void:
+## Icosphère unité : [sommets, faces (triplets d'indices)].
+static func _icosphere(subdiv: int) -> Array:
 	var verts: Array[Vector3] = []
-	var faces: Array = []
 	var t := (1.0 + sqrt(5.0)) / 2.0
 	for v in [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
 			Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t),
 			Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)]:
 		verts.append(v.normalized())
-	faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+	var faces: Array = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
 		[3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]
 	for s in subdiv:
 		var cache := {}
@@ -199,6 +198,14 @@ func blob(center: Vector3, radius: Vector3, color: Color, subdiv: int = 1, noise
 			new_faces.append([f[2], m[2], m[1]])
 			new_faces.append([m[0], m[1], m[2]])
 		faces = new_faces
+	return [verts, faces]
+
+
+## Icosphère déformée (sacs, braises, petits volumes mous).
+func blob(center: Vector3, radius: Vector3, color: Color, subdiv: int = 1, noise_amp: float = 0.2, flatten_bottom: float = -1.0) -> void:
+	var ico := _icosphere(subdiv)
+	var verts: Array[Vector3] = ico[0]
+	var faces: Array = ico[1]
 	var displaced: Array[Vector3] = []
 	for v in verts:
 		var n := 1.0 + rng.randf_range(-noise_amp, noise_amp)
@@ -209,6 +216,63 @@ func blob(center: Vector3, radius: Vector3, color: Color, subdiv: int = 1, noise
 	for f in faces:
 		var shade := 0.92 + 0.08 * ((verts[f[0]].y + verts[f[1]].y + verts[f[2]].y) / 3.0)
 		tri(displaced[f[0]], displaced[f[1]], displaced[f[2]], color * Color(shade, shade, shade, 1.0))
+
+
+## Rocher taillé : volume arrondi recoupé par des plans (cassures franches, faces planes),
+## assis sur le sol. `cuts` : nombre de cassures. Les faces tournées vers le ciel prennent
+## `top_layer` / `top_color` (mousse, lichen) si top_layer >= 0.
+func rock(center: Vector3, radius: Vector3, color: Color, cuts: int = 7, bottom: float = -0.35, top_layer: int = -1, top_color: Color = Color.WHITE, subdiv: int = 2) -> void:
+	var ico := _icosphere(subdiv)
+	var verts: Array[Vector3] = ico[0]
+	var faces: Array = ico[1]
+	var planes: Array = []
+	for i in cuts:
+		# Cassures surtout sur les flancs et le dessus (le dessous est enterré).
+		var n := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.2, 1.0), rng.randf_range(-1, 1)).normalized()
+		var extent := Vector3(n.x * radius.x, n.y * radius.y, n.z * radius.z).length()
+		planes.append([n, extent * rng.randf_range(0.6, 0.88)])
+	var pts: Array[Vector3] = []
+	for v in verts:
+		var p := Vector3(v.x * radius.x, v.y * radius.y, v.z * radius.z) * (1.0 + rng.randf_range(-0.06, 0.06))
+		for pl in planes:
+			var n: Vector3 = pl[0]
+			var over := p.dot(n) - float(pl[1])
+			if over > 0.0:
+				p -= n * over
+		p.y = maxf(p.y, bottom * radius.y)
+		pts.append(center + p)
+	var base_layer := layer
+	for f in faces:
+		var a: Vector3 = pts[f[0]]
+		var b: Vector3 = pts[f[1]]
+		var c: Vector3 = pts[f[2]]
+		var n := (b - a).cross(c - a)
+		if n.length_squared() < 1e-12:
+			continue
+		var up := n.normalized().y
+		var col := color.darkened(0.12 * (1.0 - clampf(up, 0.0, 1.0)))
+		# Mousse par plaques : seulement une partie des faces tournées vers le ciel.
+		if top_layer >= 0 and up > 0.8 and rng.randf() < 0.55:
+			layer = top_layer
+			col = top_color
+		tri(a, b, c, col)
+		layer = base_layer
+
+
+## Plan texturé du feuillage (atlas foliage.png) : coins a, b, c, d dans l'ordre, uv
+## rectangle de l'atlas (a = coin haut gauche, b = haut droit, c = bas droit), couleur et
+## normale par coin (feuillage « en boule »). Le shader du feuillage dessine les deux faces.
+func card(a: Vector3, b: Vector3, c: Vector3, d: Vector3, uv: Rect2, cols: Array, normals: Array) -> void:
+	var p := [_xform * a, _xform * b, _xform * c, _xform * d]
+	var uvs := [uv.position, Vector2(uv.end.x, uv.position.y), uv.end, Vector2(uv.position.x, uv.end.y)]
+	var alpha := 1.0 - float(layer) / 16.0
+	for k in [0, 2, 1, 0, 3, 2]:
+		var col: Color = cols[k]
+		col.a = alpha
+		st.set_color(col)
+		st.set_normal((_xform.basis * (normals[k] as Vector3)).normalized())
+		st.set_uv(uvs[k])
+		st.add_vertex(p[k])
 
 
 ## Brins d'herbe / feuilles : triangle vertical double face.

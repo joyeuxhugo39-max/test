@@ -1,0 +1,538 @@
+{
+ "multidao_01": {
+  "sex": "m",
+  "tags": [
+   "civil",
+   "jeune"
+  ],
+  "height": 1.789,
+  "head": {
+   "top": 1.789,
+   "y": 1.537,
+   "cz": -0.001,
+   "hw": 0.114,
+   "hd": 0.125
+  },
+  "torso": {
+   "hips": 0.908,
+   "neck": 1.435,
+   "hw": 0.159,
+   "cz": -0.008,
+   "hd": 0.112
+  },
+  "skin": "eec49c",
+  "lum": {
+   "upper": 0.327,
+   "lower": 0.187,
+   "shoes": 0.159,
+   "hair": 0.128
+  }
+ },
+ "multidao_02": {
+  "sex": "f",
+  "tags": [
+   "civil",
+   "jeune"
+  ],
+  "height": 1.723,
+  "head": {
+   "top": 1.723,
+   "y": 1.482,
+   "cz": 0.025,
+   "hw": 0.106,
+   "hd": 0.143
+  },
+  "torso": {
+   "hips": 0.875,
+   "neck": 1.383,
+   "hw": 0.144,
+   "cz": -0.02,
+   "hd": 0.114
+  },
+  "skin": "8e5c3c",
+  "lum": {
+   "upper": 0.311,
+   "lower": 0.243,
+   "shoes": 0.16,
+   "hair": 0.067
+  }
+ },
+ "multidao_03": {
+  "sex": "m",
+  "tags": [
+   "civil",
+   "age",
+   "chapeau"
+  ],
+  "height": 1.782,
+  "head": {
+   "top": 1.782,
+   "y": 1.491,
+   "cz": 0.007,
+   "hw": 0.201,
+   "hd": 0.201
+  },
+  "torso": {
+   "hips": 0.88,
+   "neck": 1.391,
+   "hw": 0.163,
+   "cz": -0.009,
+   "hd": 0.115
+  },
+  "skin": "b07e5a",
+  "lum": {
+   "upper": 0.579,
+   "lower": 0.213,
+   "shoes": 0.173,
+   "hair": 0.27
+  }
+ },
+ "multidao_04": {
+  "sex": "f",
+  "tags": [
+   "civil",
+   "age",
+   "lunettes"
+  ],
+  "height": 1.698,
+  "head": {
+   "top": 1.698,
+   "y": 1.46,
+   "cz": 0.014,
+   "hw": 0.104,
+   "hd": 0.13
+  },
+  "torso": {
+   "hips": 0.862,
+   "neck": 1.363,
+   "hw": 0.141,
+   "cz": -0.019,
+   "hd": 0.113
+  },
+  "skin": "f5d5b4",
+  "lum": {
+   "upper": 0.237,
+   "lower": 0.149,
+   "shoes": 0.106,
+   "hair": 0.79
+  }
+ },
+ "multidao_05": {
+  "sex": "m",
+  "tags": [
+   "civil",
+   "barbe",
+   "veste"
+  ],
+  "height": 1.836,
+  "head": {
+   "top": 1.836,
+   "y": 1.566,
+   "cz": -0.0,
+   "hw": 0.116,
+   "hd": 0.128
+  },
+  "torso": {
+   "hips": 0.924,
+   "neck": 1.461,
+   "hw": 0.176,
+   "cz": -0.01,
+   "hd": 0.124
+  },
+  "skin": "dda87f",
+  "lum": {
+   "upper": 0.196,
+   "lower": 0.189,
+   "shoes": 0.173,
+   "hair": 0.206
+  }
+ },
+ "multidao_06": {
+  "sex": "m",
+  "tags": [
+   "ouvrier",
+   "chauve",
+   "gilet"
+  ],
+  "height": 1.814,
+  "head": {
+   "top": 1.814,
+   "y": 1.542,
+   "cz": -0.006,
+   "hw": 0.133,
+   "hd": 0.12
+  },
+  "torso": {
+   "hips": 0.91,
+   "neck": 1.439,
+   "hw": 0.16,
+   "cz": -0.008,
+   "hd": 0.112
+  },
+  "skin": "714c33",
+  "lum": {
+   "upper": 0.359,
+   "lower": 0.156,
+   "shoes": 0.173,
+   "hair": 0.205
+  }
+ },
+ "multidao_07": {
+  "sex": "m",
+  "tags": [
+   "civil",
+   "jeune",
+   "short"
+  ],
+  "height": 1.753,
+  "head": {
+   "top": 1.753,
+   "y": 1.498,
+   "cz": 0.008,
+   "hw": 0.125,
+   "hd": 0.131
+  },
+  "torso": {
+   "hips": 0.885,
+   "neck": 1.398,
+   "hw": 0.142,
+   "cz": -0.006,
+   "hd": 0.099
+  },
+  "skin": "f5d5b3",
+  "lum": {
+   "upper": 0.335,
+   "lower": 0.285,
+   "shoes": 0.16,
+   "hair": 0.437
+  }
+ },
+ "multidao_08": {
+  "sex": "m",
+  "tags": [
+   "ouvrier",
+   "combinaison",
+   "gants"
+  ],
+  "height": 1.814,
+  "head": {
+   "top": 1.814,
+   "y": 1.559,
+   "cz": -0.001,
+   "hw": 0.115,
+   "hd": 0.127
+  },
+  "torso": {
+   "hips": 0.92,
+   "neck": 1.455,
+   "hw": 0.179,
+   "cz": -0.011,
+   "hd": 0.126
+  },
+  "skin": "ac734c",
+  "lum": {
+   "upper": 0.137,
+   "lower": 0.122,
+   "shoes": 0.173,
+   "hair": 0.176
+  }
+ },
+ "multidao_09": {
+  "sex": "f",
+  "tags": [
+   "civil",
+   "veste"
+  ],
+  "height": 1.744,
+  "head": {
+   "top": 1.744,
+   "y": 1.489,
+   "cz": 0.009,
+   "hw": 0.144,
+   "hd": 0.149
+  },
+  "torso": {
+   "hips": 0.879,
+   "neck": 1.39,
+   "hw": 0.144,
+   "cz": -0.02,
+   "hd": 0.115
+  },
+  "skin": "714c33",
+  "lum": {
+   "upper": 0.244,
+   "lower": 0.186,
+   "shoes": 0.173,
+   "hair": 0.128
+  }
+ },
+ "multidao_11": {
+  "sex": "m",
+  "tags": [
+   "civil",
+   "age",
+   "short",
+   "casquette"
+  ],
+  "height": 1.783,
+  "head": {
+   "top": 1.783,
+   "y": 1.516,
+   "cz": -0.04,
+   "hw": 0.119,
+   "hd": 0.171
+  },
+  "torso": {
+   "hips": 0.895,
+   "neck": 1.415,
+   "hw": 0.177,
+   "cz": -0.011,
+   "hd": 0.125
+  },
+  "skin": "c69673",
+  "lum": {
+   "upper": 0.445,
+   "lower": 0.299,
+   "shoes": 0.106,
+   "hair": 0.767
+  }
+ },
+ "multidao_12": {
+  "sex": "f",
+  "tags": [
+   "civil",
+   "age",
+   "foulard"
+  ],
+  "height": 1.685,
+  "head": {
+   "top": 1.685,
+   "y": 1.444,
+   "cz": 0.003,
+   "hw": 0.109,
+   "hd": 0.118
+  },
+  "torso": {
+   "hips": 0.853,
+   "neck": 1.348,
+   "hw": 0.148,
+   "cz": -0.021,
+   "hd": 0.118
+  },
+  "skin": "8e5d3c",
+  "lum": {
+   "upper": 0.54,
+   "lower": 0.187,
+   "shoes": 0.159,
+   "hair": 0.115
+  }
+ },
+ "multidao_15": {
+  "sex": "m",
+  "tags": [
+   "civil",
+   "barbe",
+   "casquette"
+  ],
+  "height": 1.833,
+  "head": {
+   "top": 1.833,
+   "y": 1.559,
+   "cz": -0.041,
+   "hw": 0.122,
+   "hd": 0.176
+  },
+  "torso": {
+   "hips": 0.921,
+   "neck": 1.455,
+   "hw": 0.179,
+   "cz": -0.011,
+   "hd": 0.126
+  },
+  "skin": "9a6644",
+  "lum": {
+   "upper": 0.293,
+   "lower": 0.187,
+   "shoes": 0.173,
+   "hair": 0.121
+  }
+ },
+ "multidao_17": {
+  "sex": "m",
+  "tags": [
+   "civil",
+   "costume"
+  ],
+  "height": 1.786,
+  "head": {
+   "top": 1.786,
+   "y": 1.522,
+   "cz": -0.0,
+   "hw": 0.113,
+   "hd": 0.124
+  },
+  "torso": {
+   "hips": 0.899,
+   "neck": 1.421,
+   "hw": 0.166,
+   "cz": -0.009,
+   "hd": 0.117
+  },
+  "skin": "c58e65",
+  "lum": {
+   "upper": 0.161,
+   "lower": 0.145,
+   "shoes": 0.106,
+   "hair": 0.176
+  }
+ },
+ "multidao_18": {
+  "sex": "m",
+  "tags": [
+   "ouvrier",
+   "gilet"
+  ],
+  "height": 1.849,
+  "head": {
+   "top": 1.849,
+   "y": 1.572,
+   "cz": -0.001,
+   "hw": 0.135,
+   "hd": 0.128
+  },
+  "torso": {
+   "hips": 0.928,
+   "neck": 1.467,
+   "hw": 0.163,
+   "cz": -0.008,
+   "hd": 0.114
+  },
+  "skin": "8e5c3c",
+  "lum": {
+   "upper": 0.692,
+   "lower": 0.156,
+   "shoes": 0.173,
+   "hair": 0.067
+  }
+ },
+ "multidao_19": {
+  "sex": "f",
+  "tags": [
+   "civil",
+   "jeune",
+   "short"
+  ],
+  "height": 1.718,
+  "head": {
+   "top": 1.718,
+   "y": 1.477,
+   "cz": 0.014,
+   "hw": 0.105,
+   "hd": 0.131
+  },
+  "torso": {
+   "hips": 0.872,
+   "neck": 1.379,
+   "hw": 0.135,
+   "cz": -0.018,
+   "hd": 0.107
+  },
+  "skin": "f5d5b3",
+  "lum": {
+   "upper": 0.347,
+   "lower": 0.316,
+   "shoes": 0.16,
+   "hair": 0.307
+  }
+ },
+ "multidao_20": {
+  "sex": "m",
+  "tags": [
+   "civil",
+   "veste"
+  ],
+  "height": 1.745,
+  "head": {
+   "top": 1.745,
+   "y": 1.488,
+   "cz": -0.0,
+   "hw": 0.11,
+   "hd": 0.122
+  },
+  "torso": {
+   "hips": 0.879,
+   "neck": 1.389,
+   "hw": 0.137,
+   "cz": -0.006,
+   "hd": 0.096
+  },
+  "skin": "714c33",
+  "lum": {
+   "upper": 0.261,
+   "lower": 0.187,
+   "shoes": 0.159,
+   "hair": 0.067
+  }
+ },
+ "multidao_21": {
+  "sex": "m",
+  "tags": [
+   "civil",
+   "age",
+   "chauve",
+   "lunettes"
+  ],
+  "height": 1.805,
+  "head": {
+   "top": 1.805,
+   "y": 1.558,
+   "cz": -0.006,
+   "hw": 0.115,
+   "hd": 0.122
+  },
+  "torso": {
+   "hips": 0.92,
+   "neck": 1.454,
+   "hw": 0.188,
+   "cz": -0.012,
+   "hd": 0.133
+  },
+  "skin": "eec49c",
+  "lum": {
+   "upper": 0.341,
+   "lower": 0.31,
+   "shoes": 0.106,
+   "hair": 0.507
+  }
+ },
+ "multidao_24": {
+  "sex": "m",
+  "tags": [
+   "civil",
+   "barbe",
+   "grand"
+  ],
+  "height": 1.865,
+  "head": {
+   "top": 1.865,
+   "y": 1.593,
+   "cz": 0.006,
+   "hw": 0.146,
+   "hd": 0.147
+  },
+  "torso": {
+   "hips": 0.94,
+   "neck": 1.486,
+   "hw": 0.165,
+   "cz": -0.009,
+   "hd": 0.116
+  },
+  "skin": "4c2b19",
+  "lum": {
+   "upper": 0.804,
+   "lower": 0.123,
+   "shoes": 0.159,
+   "hair": 0.067
+  }
+ }
+}

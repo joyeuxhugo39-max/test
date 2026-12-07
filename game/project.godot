@@ -78,6 +78,14 @@ environment/defaults/default_clear_color=Color(0.055, 0.06, 0.055, 1)
 
 [shader_globals]
 
+retro_snap={
+"type": "float",
+"value": 0.0
+}
+retro_pixel={
+"type": "float",
+"value": 0.0
+}
 player_position={
 "type": "vec3",
 "value": Vector3(0, 0, 0)

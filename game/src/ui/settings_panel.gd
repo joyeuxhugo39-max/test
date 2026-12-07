@@ -125,7 +125,6 @@ func _build_graphics(v: VBoxContainer) -> void:
 			Settings.set_graphics(key, i)
 			Settings.save_settings()
 			presets.selected = Settings.quality())
-	_slider(v, "Échelle de rendu 3D", "graphics", "render_scale", 0.5, 1.0, 0.05, true, "%d %%", 100.0)
 	_slider(v, "Luminosité", "graphics", "brightness", 0.7, 1.4, 0.05, false, "%d %%", 100.0)
 	var note := UITheme.label("La végétation et la distance d'affichage s'appliquent au prochain chargement de zone.", "SmallLabel")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
