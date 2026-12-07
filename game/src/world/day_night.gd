@@ -33,6 +33,8 @@ var _sky_ambient := false
 ## Teinte supplémentaire propre à la zone (ex. vert toxique).
 var zone_fog_tint := Color(1, 1, 1)
 var zone_fog_density := 0.0
+## Identité visuelle du lieu (teintes, étalonnage, brume au sol) : voir BiomeLook.
+var look := BiomeLook.new()
 ## Heure forcée (tests et menu) ; négatif = heure du jeu.
 var forced_hour := -1.0
 var _rim := -1.0
@@ -80,6 +82,19 @@ func _ready() -> void:
 	add_child(world_env)
 	Settings.changed.connect(apply_quality)
 	apply_quality()
+	set_look(look)
+
+
+## Change l'identité visuelle (zone chargée, menu) et l'applique aussitôt.
+func set_look(l: BiomeLook) -> void:
+	look = l if l else BiomeLook.new()
+	if env == null:
+		return
+	env.adjustment_saturation = look.saturation
+	env.adjustment_contrast = look.contrast
+	env.tonemap_exposure = look.exposure
+	env.fog_height = look.ground_fog_height
+	env.fog_height_density = look.ground_fog
 	update_lighting()
 
 
@@ -166,6 +181,11 @@ func update_lighting() -> void:
 	var amb_col: Color = (a[3] as Color).lerp(b[3], f)
 	var amb_energy := lerpf(a[4], b[4], f)
 	var fog_col: Color = (a[5] as Color).lerp(b[5], f)
+	sun_col *= look.sun_tint
+	sun_energy *= look.sun_energy
+	amb_col *= look.ambient_tint
+	amb_energy *= look.ambient_energy
+	fog_col *= look.fog_tint * zone_fog_tint
 
 	# Le soleil se lève à l'est (+X) et se couche à l'ouest ; la nuit, la lune prend le relais.
 	var day := h >= 5.5 and h <= 20.5
@@ -195,5 +215,5 @@ func update_lighting() -> void:
 		env.ambient_light_color = amb_col.lerp(Color(0.55, 0.62, 0.75), 0.25) * 1.4
 	env.ambient_light_energy = amb_energy
 	env.background_color = fog_col.darkened(0.3)
-	env.fog_light_color = fog_col * zone_fog_tint
-	env.fog_density = 0.0075 + zone_fog_density + (0.004 if not day else 0.0)
+	env.fog_light_color = fog_col
+	env.fog_density = 0.0075 + look.fog_density + zone_fog_density + (0.004 if not day else 0.0)

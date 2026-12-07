@@ -129,15 +129,24 @@ func section(text: String, right: Control = null) -> HBoxContainer:
 	var l := label(text.to_upper(), "SubHeaderLabel")
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(l)
-	var line := Control.new()
+	var dot := ColorRect.new()
+	dot.color = Color(BRASS, 0.8)
+	dot.custom_minimum_size = Vector2(3, 3)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rule := HBoxContainer.new()
+	rule.add_theme_constant_override("separation", 4)
+	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(rule)
+	rule.add_child(dot)
+	var line := ColorRect.new()
+	line.color = Color(BORDER_LIGHT, 0.5)
+	line.custom_minimum_size = Vector2(12, 1)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.custom_minimum_size = Vector2(12, 2)
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	line.draw.connect(func() -> void:
-		var y := line.size.y * 0.5
-		line.draw_line(Vector2(0, y), Vector2(line.size.x, y), Color(BORDER_LIGHT, 0.55), 1.0)
-		line.draw_rect(Rect2(0, y - 1.5, 3, 3), Color(BRASS, 0.8)))
-	row.add_child(line)
+	rule.add_child(line)
 	if right:
 		right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(right)
@@ -498,6 +507,18 @@ func separator() -> Control:
 	c.custom_minimum_size = Vector2(0, 1)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return c
+
+
+## Date de sauvegarde lisible : « 2026-12-06T18:32:10 » devient « 06/12/2026 à 18:32 ».
+static func format_date(iso: String) -> String:
+	var parts := iso.replace(" ", "T").split("T")
+	var d := parts[0].split("-")
+	if d.size() != 3:
+		return iso
+	var out := "%s/%s/%s" % [d[2], d[1], d[0]]
+	if parts.size() > 1 and parts[1].length() >= 5:
+		out += " à " + parts[1].substr(0, 5)
+	return out
 
 
 func color_hex(c: Color) -> String:

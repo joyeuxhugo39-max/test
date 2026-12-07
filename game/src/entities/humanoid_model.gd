@@ -195,6 +195,8 @@ var _acc_vest := ""
 var move_velocity := Vector3.ZERO   ## vitesse dans le repère global
 var sprinting := false
 var sneaking := false
+## Assis (souche, rondin) : décor du menu, scènes de bivouac.
+var sitting := false
 var aiming := false
 var hold_style := "none"
 
@@ -937,6 +939,21 @@ func _compute_pose(delta: float) -> Dictionary:
 		pose["elbow_r"] += Vector3(14.0 + 45.0 * _run_blend + maxf(0.0, sa) * 18.0, 0, 0)
 		if limp > 0.0:
 			pose["spine"] += Vector3(0, 0, sin(_phase) * 8.0 * limp)
+	elif sitting:
+		# Assis, penché vers le feu, les mains tendues vers la chaleur ; respiration lente.
+		var lean_in := sin(_time * 1.1 + _seed) * 1.5
+		pose["hips"] = Vector3(0, -0.44, 0.04)
+		pose["hip_l"] = Vector3(82, 0, -9)
+		pose["hip_r"] = Vector3(76, 0, 7)
+		pose["knee_l"] = Vector3(-92, 0, 0)
+		pose["knee_r"] = Vector3(-80, 0, 0)
+		pose["spine"] += Vector3(-16 + lean_in, 0, 0)
+		pose["head"] += Vector3(-6 + sin(_time * 0.23 + _seed) * 3.0, sin(_time * 0.17 + _seed) * 8.0, 0)
+		pose["shoulder_l"] = Vector3(52 + lean_in, 0, 14)
+		pose["shoulder_r"] = Vector3(48 + lean_in, 0, -14)
+		pose["elbow_l"] = Vector3(58, 0, 0)
+		pose["elbow_r"] = Vector3(62, 0, 0)
+		pose["hand_r"] = Vector3(-25, 0, 0)
 	elif sneaking:
 		pose["hips"] = Vector3(0, -0.2, 0)
 		pose["hip_l"] = Vector3(35, 0, 0)
