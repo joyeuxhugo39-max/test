@@ -204,21 +204,32 @@ anciennes sauvegardes.
   rechargement, mémorisée si demandée avant l'impact. Un coup qui arrive pendant l'invulnérabilité
   d'une esquive et qui aurait touché le joueur là où elle a commencé (`dodge_origin`) est une
   esquive parfaite : `NetSync.expose_enemy` déséquilibre l'attaquant chez l'hôte.
-- `HumanoidModel` et `WolfModel` sont des squelettes articulés générés par code. Ils ont la même
-  interface (`play_action`, `hit_reaction`, `die`…) : l'IA ne fait pas de différence entre un loup et
-  un infecté. Ils sont construits par `SkinnedRig` (`src/render/skinned_rig.gd`) : un `Skeleton3D`
-  et **un seul maillage** indexé. L'objet tenu suit l'os de la main par un `BoneAttachment3D`. Les
-  maillages identiques (même ennemi, mêmes couleurs, mêmes accessoires) sont partagés par un cache.
-  - **Corps lisses** : torse, membres, tête et pattes sont des tubes d'anneaux elliptiques
-    (`MeshBuilder.loft`). Chaque anneau est pondéré sur un ou deux os : taille, épaules, coudes,
-    genoux, cou et queue plient sans fente. Les détails (visage, boucle de ceinture, poches,
-    plaques d'armure) sont de petites pièces rigides.
-  - **Teintes figées** : salissures, marbrures de la peau, plaies et vêtements déchirés des infectés
-    sont calculés à la construction (bruit 3D déterministe) et stockés dans les couleurs de sommet :
-    ils suivent le corps sans glisser.
-  - **Matériaux** : l'alpha des couleurs de sommet porte le type de surface (tissu, peau, cuir, métal,
-    cheveux), lu par `character.gdshader` pour la rugosité et le reflet. Un liseré de lumière
-    (`character_rim`, réglé par `DayNight`) détache les silhouettes la nuit.
+- `HumanoidModel` et `WolfModel` ont la même interface (`play_action`, `hit_reaction`, `die`…) :
+  l'IA ne fait pas de différence entre un loup et un infecté. L'objet tenu suit l'os de la main par
+  un `BoneAttachment3D`.
+  - **Corps des humains** : 18 personnages du pack CC0 « Scitizia : pessoas »
+    (`assets/characters/`, environ 950 sommets et 1 190 triangles chacun, texture peinte de
+    256 x 512 px). `tools/build_characters.py` les prépare une fois pour toutes : bras le long du
+    corps en pose de repos, avant vers -Z, taille du jeu, os renommés comme ceux de l'animation
+    (`hips`, `spine`, `chest`, `neck`, `head`, `clavicle_l`…), position de repos de chaque sommet
+    en second jeu d'UV. Il mesure aussi chaque corps (tête, torse, peau, luminosité des
+    vêtements) dans `data/characters.json` et code dans l'alpha de la texture la zone de chaque
+    pixel (haut, bas, chaussures, peau, cheveux, blanc des yeux, pupille, bouche).
+  - **Choix du corps** : `CharacterBodies` (`src/entities/character_bodies.gd`) répartit les corps
+    par rôle (joueur, coéquipiers, survivants, infectés, pillards, soldats…). Le corps d'un ennemi
+    dépend d'une graine tirée de son type, de son point d'apparition et de sa position : il est le
+    même chez l'hôte et chez les invités.
+  - **Variantes** (`character_tex.gdshader`) : vêtements reteints selon l'équipement porté
+    (en gardant les plis peints), salissures, boue en bas des jambes, sang, peau grise, yeux
+    laiteux et cheveux ternes des infectés, bandana des pillards, flash d'impact, dissolution à
+    la mort.
+  - **Accessoires** (casques, masque à gaz, gilets porte-plaques, sacs) : générés par code et
+    ajustés aux mesures de chaque corps, sur un maillage pondéré à part. Sous un casque, le haut
+    de la tête du corps est masqué (`hat_clip`) pour que les cheveux ne traversent pas.
+  - **Loups** : `WolfModel` reste construit par `SkinnedRig` (`src/render/skinned_rig.gd`) : tubes
+    d'anneaux elliptiques (`MeshBuilder.loft`) pondérés sur un ou deux os, couleurs de sommet lues
+    par `character.gdshader`.
+  - Un liseré de lumière (`character_rim`, réglé par `DayNight`) détache les silhouettes la nuit.
   - **Animation procédurale** : la cadence de marche découle de la longueur du pas, ce qui évite que
     les pieds glissent. Le genou plie pendant que la jambe revient vers l'avant. Le bassin tourne et
     se balance, le buste et la tête compensent. Le corps s'incline à l'accélération et dans les
@@ -266,9 +277,25 @@ anciennes sauvegardes.
 
 ## Rendu (`src/render/`, `assets/shaders/`)
 
+- **Style rétro 32 bits** (`Retro`, `src/render/retro.gd`) : l'image 3D est calculée en basse
+  définition (réglage « Pixellisation » : 400, 300 ou 220 lignes) puis agrandie au plus proche
+  voisin ; `retro.gdshaderinc` cale les sommets sur cette grille (léger tremblement des
+  polygones, comme sur les consoles de l'époque) ; éclairage diffus simple (`light()` de chaque
+  shader), textures filtrées au plus proche ; `screen_fx.gdshader` réduit les couleurs avec un
+  tramage ordonné. `DayNight` relève un peu saturation, exposition et brume pour ce rendu.
 - `MeshBuilder` assemble des primitives low-poly à l'ombrage plat : boîtes, troncs de pyramide,
-  cylindres et cônes, membres, volumes bosselés (rochers, feuillages) et brins d'herbe. Il assemble
-  aussi des tubes lissés à poids d'os multiples (`loft`) pour les personnages. `ModelFactory` en tire tous les modèles (arbres, bâtiments, véhicules, mobilier,
+  cylindres et cônes, membres, rochers taillés (`rock` : volume recoupé par des plans, mousse
+  sur les faces tournées vers le ciel), plans de feuillage texturés (`card`) et brins d'herbe. Il
+  assemble aussi des tubes lissés à poids d'os multiples (`loft`) pour les loups et les
+  accessoires des personnages.
+- **Feuillage** (`foliage.gdshader`, atlas `assets/textures/foliage.png` dessiné par
+  `tools/build_foliage.py`) : rameaux de pin en verticilles, bouquets de feuilles des bouleaux et
+  des buissons, touffes d'herbes hautes et frondes de fougère sont des plans découpés (deux faces,
+  normales « en boule » pour un éclairage doux du volume), teintés par la couleur de sommet,
+  balancés par le vent et ajourés devant le joueur comme les autres objets hauts.
+- Véhicules : berlines à profil taillé (`_car_body` : caisse et habitacle extrudés depuis un
+  profil latéral, vitres, montants, roues, pare-chocs, phares et feux) ; la carcasse brûlée
+  reprend le même modèle. `ModelFactory` en tire tous les modèles (arbres, bâtiments, véhicules, mobilier,
   objets tenus en main) et les met en cache selon le modèle et la variante.
 - Les shaders maison servent au sol, à l'herbe agitée par le vent (elle s'écarte autour du joueur),
   à l'eau, aux personnages (flash à l'impact, dissolution des corps, yeux luisants) et aux effets
@@ -451,14 +478,14 @@ Ryzen 5 3600), dans le navigateur.
   préchauffage place sous le sol, au pied du joueur, un petit objet par shader utilisé dans la scène
   (distinguant les objets instanciés), affiche un exemplaire de chaque effet, puis applique chaque
   combinaison de lumières pendant deux images.
-- **Personnages** : environ 780 sommets et 1 340 triangles par humanoïde. `SkinnedRig` génère quatre
-  niveaux de détail (`ImporterMesh.generate_lods`, avec les os au repos) ; le seuil
-  `mesh_lod_threshold` suit la distance d'affichage (6 px en « Courte », 1 px en « Très longue »).
-  En rendu logiciel, le nombre de triangles compte plus que celui des sommets : les détails du
-  visage et des vêtements sont des plaques de deux triangles, pas des boîtes. Construction d'un
-  personnage : 10 à 13 ms, une fois par apparence (cache) ; `Enemy.prebuild_models()` construit
-  ceux de tous les types d'ennemis au premier chargement de zone, pour qu'une apparition en cours
-  de partie ne fige pas l'image.
+- **Personnages** : environ 950 sommets et 1 190 triangles par humanoïde, plus ses accessoires.
+  Les corps (`.glb`) sont importés avec leurs niveaux de détail ; le seuil `mesh_lod_threshold`
+  suit la distance d'affichage (6 px en « Courte », 1 px en « Très longue »). Un matériau par
+  personnage (couleurs, salissures, flash) ; le maillage des accessoires est partagé par un cache
+  (même corps, mêmes accessoires). `Enemy.prebuild_models()` prépare les ennemis au premier
+  chargement de zone, pour qu'une apparition en cours de partie ne fige pas l'image.
+- **Pixellisation** : l'image 3D en 300 lignes (réglage « Moyenne ») divise par 13 environ le
+  nombre de pixels calculés en 1080p ; c'est le réglage qui allège le plus le rendu.
 - **Lumières éteintes = masquées** (`visible = false`) : une lampe à énergie nulle mais visible
   coûte quand même son ombre et une passe de rendu par objet éclairé. C'était le cas de la lampe
   torche, en permanence.

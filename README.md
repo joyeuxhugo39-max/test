@@ -87,7 +87,7 @@ réglage peut aussi être changé séparément (le préréglage affiche alors «
 | Particules | Nombre de particules des impacts, du sang, de la fumée et des étincelles. |
 | Anticrénelage | Désactivé, MSAA 2x ou 4x. |
 | Qualité des textures | Matériaux photographiques des sols et des objets (herbe, terre, route, bois, écorce, roche, béton, brique, métal, tissu…) : couleurs seules en « Basse », relief et rugosité à partir de « Moyenne », filtrage anisotrope (sol net vu de biais) en « Haute ». |
-| Échelle de rendu | Résolution 3D (50 à 100 %) : le levier le plus efficace sur une petite carte graphique. |
+| Pixellisation | Style rétro 32 bits : l'image 3D est calculée en basse définition (400, 300 ou 220 lignes : « Légère », « Moyenne », « Forte ») puis agrandie sans lissage, sommets calés sur la grille de pixels. Plus la pixellisation est forte, plus le jeu est léger pour la carte graphique. |
 
 - **F3** affiche les performances : images par seconde, temps d'image, temps des scripts, de la
   physique et du rendu, appels de rendu, triangles et mémoire (aussi dans *Paramètres > Graphismes*).
@@ -399,10 +399,16 @@ GitHub Actions relance l'analyse des scripts et le chargement des données à ch
 
 ## Ressources graphiques et sonores
 
-Tout est original et produit par le code du dépôt :
+Ressources libres (CC0, licences dans le dépôt) ou produites par le code du dépôt :
 
-- **Modèles 3D** (personnages, ennemis, décors, bâtiments, mobilier) : générés au lancement par
-  `src/render/model_factory.gd`. Animations procédurales.
+- **Personnages** (survivants, pillards, soldats, infectés) : corps et textures peintes du pack
+  [« Scitizia : pessoas »](https://github.com/kayquer/scitizia-pessoas-64) (CC0 1.0), préparés par
+  `python3 tools/build_characters.py <dossier>` (voir `assets/characters/CREDITS.md`). Animations
+  procédurales du jeu ; casques, masques, gilets et sacs générés par le code.
+- **Décors, bâtiments, véhicules, mobilier** : générés au lancement par
+  `src/render/model_factory.gd`, avec les matériaux photographiques CC0 d'ambientCG
+  (`assets/textures/CREDITS.md`). Feuillage (rameaux de pin, feuilles, herbes, fougères) dessiné
+  par `python3 tools/build_foliage.py`.
 - **Icônes** (74 SVG) : `python3 tools/gen_icons.py`
 - **Sons** (275 fichiers : effets, pas, voix, ambiances, boucles et musique) : synthétisés par
   `python3 tools/gen_sounds.py` (nécessite numpy), sans aucun échantillon enregistré.

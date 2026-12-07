@@ -9,11 +9,13 @@ const GROUND_SHADER := preload("res://assets/shaders/ground.gdshader")
 const GRASS_SHADER := preload("res://assets/shaders/grass.gdshader")
 const WATER_SHADER := preload("res://assets/shaders/water.gdshader")
 const BUILD_GRID_SHADER := preload("res://assets/shaders/build_grid.gdshader")
+const FOLIAGE_SHADER := preload("res://assets/shaders/foliage.gdshader")
 ## Matériaux photographiques CC0 (ambientCG), en couches : voir tools/build_textures.py.
 const PROPS_ALBEDO := preload("res://assets/textures/props_albedo.webp")
 const PROPS_NORMAL := preload("res://assets/textures/props_normal.webp")
 const GROUND_ALBEDO := preload("res://assets/textures/ground_albedo.webp")
 const GROUND_NORMAL := preload("res://assets/textures/ground_normal.webp")
+const FOLIAGE_TEXTURE := preload("res://assets/textures/foliage.png")
 
 static var _cache: Dictionary = {}
 static var _noise: Texture2D = null
@@ -61,6 +63,19 @@ static func prop(cutout: bool = false, sway: float = 0.0, roughness: float = 0.8
 		m.set_shader_parameter("sway", sway)
 		m.set_shader_parameter("roughness_value", roughness)
 		m.set_shader_parameter("metallic_value", metallic)
+		_cache[key] = m
+	return _cache[key]
+
+
+## Feuillage découpé (rameaux de pin, feuilles, herbes hautes, fougères) : voir foliage.gdshader.
+static func foliage(cutout: bool = false, sway: float = 0.0) -> ShaderMaterial:
+	var key := "foliage_%s_%.2f" % [cutout, sway]
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = FOLIAGE_SHADER
+		m.set_shader_parameter("atlas", FOLIAGE_TEXTURE)
+		m.set_shader_parameter("cutout", cutout)
+		m.set_shader_parameter("sway", sway)
 		_cache[key] = m
 	return _cache[key]
 

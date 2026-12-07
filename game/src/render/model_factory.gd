@@ -1,5 +1,7 @@
 class_name ModelFactory
 extends RefCounted
+
+
 ## Fabrique de modèles 3D procéduraux (low-poly), mis en cache par (modèle, variante).
 ##
 ## get_model() renvoie un dictionnaire :
@@ -14,7 +16,7 @@ const BARK_DARK := Color("3a2e24")
 const PINE := [Color("2e4429"), Color("35502f"), Color("3b5532"), Color("2b4026")]
 const PINE_DYING := Color("4f4a2e")
 const BIRCH_BARK := Color("b5ae9b")
-const BIRCH_LEAVES := [Color("6f7234"), Color("5f6a30"), Color("857a3c"), Color("767a3a")]
+const BIRCH_LEAVES := [Color("62702f"), Color("566a2e"), Color("727636"), Color("677434")]
 const DEAD_WOOD := Color("54493d")
 const ROCK := [Color("66645e"), Color("5d5b56"), Color("6f6b62")]
 const MOSS := Color("4b5636")
@@ -25,6 +27,12 @@ const PLANK_DARK := Color("4e3a2a")
 const METAL := Color("5c615f")
 const METAL_DARK := Color("3a3e3d")
 const CLOTH := Color("6a6450")
+
+## Silhouettes de l'atlas du feuillage (assets/textures/foliage.png, tools/build_foliage.py).
+const ATLAS_PINE := Rect2(0.004, 0.004, 0.492, 0.492)
+const ATLAS_LEAVES := Rect2(0.504, 0.004, 0.492, 0.492)
+const ATLAS_GRASS := Rect2(0.004, 0.504, 0.492, 0.492)
+const ATLAS_FERN := Rect2(0.504, 0.504, 0.492, 0.492)
 
 static var _cache: Dictionary = {}
 
@@ -176,42 +184,103 @@ static func _box_shape(result: Dictionary, size: Vector3, offset: Vector3 = Vect
 static func _pine(r: Dictionary, s: int, variant: int) -> void:
 	var trunk := MeshBuilder.new(s)
 	var leaves := MeshBuilder.new(s + 1)
-	leaves.color_jitter = 0.04
+	leaves.color_jitter = 0.0
 	trunk.layer = MeshBuilder.BARK
-	leaves.layer = MeshBuilder.FOLIAGE
 	var rng := trunk.rng
 	var h_scale := rng.randf_range(0.9, 1.15)
-	trunk.cylinder(Vector3.ZERO, 0.24, 0.07, 4.9 * h_scale, 7, BARK, true, Vector3.ZERO, 0.12)
+	var top := 4.7 * h_scale
+	trunk.cylinder(Vector3.ZERO, 0.24, 0.05, top + 0.2, 7, BARK, true, Vector3.ZERO, 0.12)
 	# Racines
 	for i in 3:
 		var a := rng.randf() * TAU
 		trunk.limb(Vector3(0, 0.25, 0), Vector3(cos(a) * 0.55, -0.05, sin(a) * 0.55), 0.1, 0.03, 4, BARK_DARK)
-	# Étages de branches en étoile, de plus en plus petits vers la cime.
-	var tiers := 6 + (variant % 2)
 	var base_col: Color = PINE[variant % PINE.size()]
 	if variant == 3:
 		base_col = base_col.lerp(PINE_DYING, 0.45)
-	var top := 4.7 * h_scale
-	for i in tiers:
-		var t := float(i) / float(tiers - 1)
-		var y := lerpf(1.0, top - 0.9, t)
-		var radius := lerpf(1.95, 0.5, pow(t, 0.85)) * rng.randf_range(0.9, 1.1)
-		var col := base_col.lightened(t * 0.1 + rng.randf_range(-0.03, 0.03))
-		var center := Vector3(rng.randf_range(-0.06, 0.06), y, rng.randf_range(-0.06, 0.06))
-		leaves.star_cone(center, radius, radius * 0.55, lerpf(1.2, 0.85, t) * h_scale, 8 + rng.randi() % 3, col, radius * 0.3, rng.randf() * TAU)
-	leaves.cylinder(Vector3(0, top - 0.25, 0), 0.32, 0.0, 1.1 * h_scale, 6, base_col.lightened(0.12))
+	# Verticilles de rameaux (silhouettes d'aiguilles) : longs et tombants en bas, courts et
+	# relevés vers la cime ; chaque étage tourne de l'angle d'or.
+	var whorls := 9 + (variant % 2) * 2
+	var ang := rng.randf() * TAU
+	for i in whorls:
+		var t := float(i) / float(whorls - 1)
+		var y := lerpf(1.05, top - 0.4, t)
+		var length := lerpf(2.1, 0.5, pow(t, 0.85)) * rng.randf_range(0.88, 1.08)
+		var n := 6 if t < 0.55 else 5
+		for k in n:
+			var a := ang + TAU * float(k) / float(n) + rng.randf_range(-0.25, 0.25)
+			var dir := Vector3(cos(a), 0, sin(a))
+			var roll := rng.randf_range(-0.45, 0.45)
+			var side := Vector3(-dir.z, 0, dir.x) * cos(roll) + Vector3.UP * sin(roll)
+			var slope := lerpf(-0.2, 0.3, t) + rng.randf_range(-0.08, 0.08)
+			var p0 := Vector3(0, y, 0) + dir * 0.05
+			var p1 := p0 + (dir + Vector3(0, slope, 0)) * length * 0.5
+			var p2 := p1 + (dir + Vector3(0, slope - 0.45, 0)) * length * 0.5
+			var col := base_col.lightened(t * 0.08 + rng.randf_range(-0.04, 0.04))
+			_branch(leaves, [p0, p1, p2], side, length * 0.95, ATLAS_PINE, [col.darkened(0.45 - 0.2 * t), col, col.lightened(0.1)])
+		ang += 2.4
+	# Cime : trois rameaux dressés.
+	for k in 3:
+		var a := ang + TAU * float(k) / 3.0
+		var col := base_col.lightened(0.1)
+		_branch(leaves, [Vector3(0, top - 0.6, 0), Vector3(0, top, 0), Vector3(0, top + 0.65, 0)], Vector3(cos(a), 0, sin(a)), 0.75, ATLAS_PINE, [col.darkened(0.3), col, col.lightened(0.08)])
 	_add(r, trunk, Materials.prop(true))
-	_add(r, leaves, Materials.prop(true, 1.0, 0.9))
+	_add(r, leaves, Materials.foliage(true, 1.0))
 	_cyl_shape(r, 0.32, 3.0)
 	r["height"] = top + 0.8
+
+
+## Rameau de feuillage : plan découpé le long de la ligne brisée `pts` (du tronc vers la
+## pointe), de largeur w, orienté par `side`. La texture est répartie sur les segments ;
+## couleurs aux points (base sombre, pointe claire), normales tournées vers l'extérieur.
+static func _branch(b: MeshBuilder, pts: Array, side: Vector3, w: float, uv: Rect2, cols: Array) -> void:
+	var total := 0.0
+	for i in pts.size() - 1:
+		total += ((pts[i + 1] as Vector3) - (pts[i] as Vector3)).length()
+	var u := 0.0
+	var hw := side.normalized() * w * 0.5
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var c: Vector3 = pts[i + 1]
+		var seg := (c - a).length() / maxf(total, 0.001)
+		var r := Rect2(uv.position + Vector2(uv.size.x * u, 0), Vector2(uv.size.x * seg, uv.size.y))
+		var ca: Color = cols[mini(i, cols.size() - 1)]
+		var cc: Color = cols[mini(i + 1, cols.size() - 1)]
+		var na := _outward(a)
+		var nc := _outward(c)
+		b.card(a - hw, c - hw, c + hw, a + hw, r, [ca, cc, cc, ca], [na, nc, nc, na])
+		u += seg
+
+
+## Normale « en boule » d'un arbre : vers l'extérieur du tronc et vers le ciel.
+static func _outward(p: Vector3) -> Vector3:
+	var h := Vector3(p.x, 0, p.z)
+	return (h.normalized() * minf(h.length() / 0.8, 1.0) * 0.75 + Vector3(0, 0.65, 0)).normalized()
+
+
+## Bouquet de feuilles : trois plans croisés au hasard autour de `center`, normales
+## depuis `crown` (centre du houppier).
+static func _leaf_cluster(b: MeshBuilder, center: Vector3, size: float, col: Color, crown: Vector3, uv: Rect2 = ATLAS_LEAVES) -> void:
+	var basis := Basis.from_euler(Vector3(b.rng.randf() * TAU, b.rng.randf() * TAU, b.rng.randf() * TAU))
+	var hs := size * 0.5
+	for k in 3:
+		var ax: Vector3 = basis[k]
+		var ay: Vector3 = basis[(k + 1) % 3]
+		var pts := [center - ax * hs - ay * hs, center + ax * hs - ay * hs, center + ax * hs + ay * hs, center - ax * hs + ay * hs]
+		var normals := []
+		var cols := []
+		for p in pts:
+			var d: Vector3 = (p as Vector3) - crown
+			normals.append((d.normalized() + Vector3(0, 0.35, 0)).normalized())
+			cols.append(col.darkened(clampf(0.25 - d.y * 0.4, 0.0, 0.35)))
+		b.card(pts[0], pts[1], pts[2], pts[3], uv, cols, normals)
 
 
 static func _birch(r: Dictionary, s: int) -> void:
 	var trunk := MeshBuilder.new(s)
 	var leaves := MeshBuilder.new(s + 1)
+	leaves.color_jitter = 0.0
 	# Écorce de bouleau claire : grain fin du crépi plutôt que l'écorce brune.
 	trunk.layer = MeshBuilder.CONCRETE
-	leaves.layer = MeshBuilder.FOLIAGE
 	var rng := trunk.rng
 	var h := rng.randf_range(4.2, 5.2)
 	trunk.cylinder(Vector3.ZERO, 0.17, 0.08, h, 6, BIRCH_BARK, true, Vector3(rng.randf_range(-0.06, 0.06), 0, rng.randf_range(-0.06, 0.06)))
@@ -221,19 +290,20 @@ static func _birch(r: Dictionary, s: int) -> void:
 		trunk.layer = MeshBuilder.PLAIN
 		trunk.box(Vector3(cos(a) * 0.13, y, sin(a) * 0.13), Vector3(0.09, 0.04, 0.09), Color("2a2622"), Vector3(0, a, 0))
 		trunk.layer = MeshBuilder.CONCRETE
-	for i in 3:
+	for i in 4:
 		var a := rng.randf() * TAU
-		trunk.limb(Vector3(0, h * 0.55 + i * 0.4, 0), Vector3(cos(a) * 0.9, h * 0.75 + i * 0.3, sin(a) * 0.9), 0.05, 0.02, 4, BIRCH_BARK.darkened(0.1))
-	# Couronne : grappes de feuillage réparties dans un ellipsoïde, plus denses au centre.
-	var crown := Vector3(0, h * 0.8, 0)
-	for i in 11:
+		trunk.limb(Vector3(0, h * 0.5 + i * 0.35, 0), Vector3(cos(a) * 1.0, h * 0.72 + i * 0.3, sin(a) * 1.0), 0.05, 0.02, 4, BIRCH_BARK.darkened(0.1))
+	# Houppier ovoïde et aéré : bouquets de feuilles étagés, plus larges vers le milieu.
+	var crown := Vector3(0, h * 0.82, 0)
+	for i in 18:
+		var t := rng.randf()
+		var y := lerpf(h * 0.52, h * 1.08, t)
+		var rad := sin(lerpf(0.35, PI - 0.15, t)) * 1.05 * rng.randf_range(0.25, 1.0)
+		var a := rng.randf() * TAU
+		var off := Vector3(cos(a) * rad, y, sin(a) * rad)
 		var c: Color = BIRCH_LEAVES[rng.randi() % BIRCH_LEAVES.size()]
-		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.55, 0.9), rng.randf_range(-1, 1)).normalized()
-		var off := crown + dir * Vector3(1.05, 0.8, 1.05) * rng.randf_range(0.25, 1.0)
-		var size := Vector3(0.62, 0.5, 0.62) * rng.randf_range(0.75, 1.1)
-		leaves.blob(off, size, c.lightened(0.06 if off.y > crown.y else -0.04), 1, 0.25)
-	_add(r, trunk, Materials.prop(true))
-	_add(r, leaves, Materials.prop(true, 1.2, 0.9))
+		_leaf_cluster(leaves, off, rng.randf_range(0.85, 1.15), c, crown)
+	_add(r, leaves, Materials.foliage(true, 1.2))
 	_cyl_shape(r, 0.25, 3.0)
 	r["height"] = h + 1.0
 
@@ -275,24 +345,26 @@ static func _stump(r: Dictionary, s: int) -> void:
 
 static func _rock(r: Dictionary, s: int, ore: bool) -> void:
 	var b := MeshBuilder.new(s)
+	b.color_jitter = 0.03
 	var rng := b.rng
 	var base: Color = ROCK[rng.randi() % ROCK.size()]
 	var size := Vector3(rng.randf_range(0.9, 1.2), rng.randf_range(0.6, 0.85), rng.randf_range(0.8, 1.1))
 	b.layer = MeshBuilder.ROCK
-	b.blob(Vector3(0, size.y * 0.35, 0), size, base, 1, 0.22, -0.4)
-	b.blob(Vector3(size.x * 0.7, 0.18, size.z * 0.3), size * 0.45, base.darkened(0.05), 1, 0.25, -0.3)
-	b.blob(Vector3(-size.x * 0.5, 0.25, -size.z * 0.5), size * 0.5, base.lightened(0.03), 1, 0.25, -0.3)
-	# Mousse sur le dessus
-	b.layer = MeshBuilder.MOSS if not ore else MeshBuilder.ROCK
-	b.blob(Vector3(rng.randf_range(-0.2, 0.2), size.y * 0.9, rng.randf_range(-0.2, 0.2)), Vector3(size.x * 0.55, 0.12, size.z * 0.5), MOSS if not ore else base.darkened(0.1), 1, 0.3)
+	# Bloc taillé (cassures planes) avec mousse sur les faces tournées vers le ciel, et deux
+	# éclats posés contre lui.
+	var top := MeshBuilder.MOSS if not ore else -1
+	b.rock(Vector3(0, size.y * 0.3, 0), size, base, 8, -0.35, top, MOSS)
+	b.rock(Vector3(size.x * 0.75, 0.1, size.z * 0.3), size * 0.42, base.darkened(0.05), 5, -0.3, -1, Color.WHITE, 1)
+	b.rock(Vector3(-size.x * 0.55, 0.12, -size.z * 0.55), size * 0.48, base.lightened(0.03), 5, -0.3, top, MOSS, 1)
 	_add(r, b, Materials.prop())
 	if ore:
 		var o := MeshBuilder.new(s + 7)
+		o.layer = MeshBuilder.ROCK
 		for i in 9:
 			var a := rng.randf() * TAU
 			var y := rng.randf_range(0.15, size.y * 0.75)
-			var rad := size.x * 0.82 * (1.0 - y / (size.y * 1.4))
-			o.blob(Vector3(cos(a) * rad, y, sin(a) * rad * 0.9), Vector3.ONE * rng.randf_range(0.12, 0.22), RUST_LIGHT if i % 3 else Color("8c8f96"), 0, 0.2)
+			var rad := size.x * 0.8 * (1.0 - y / (size.y * 1.4))
+			o.rock(Vector3(cos(a) * rad, y, sin(a) * rad * 0.9), Vector3.ONE * rng.randf_range(0.12, 0.2), RUST_LIGHT if i % 3 else Color("8c8f96"), 3, -1.0, -1, Color.WHITE, 1)
 		_add(r, o, Materials.prop(false, 0.0, 0.45, 0.55))
 	_cyl_shape(r, size.x * 0.95, size.y * 1.2)
 	r["height"] = size.y * 1.3
@@ -302,40 +374,48 @@ static func _rubble(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
 	b.layer = MeshBuilder.ROCK
 	for i in 5:
-		b.blob(Vector3(b.rng.randf_range(-0.5, 0.5), 0.05, b.rng.randf_range(-0.5, 0.5)), Vector3.ONE * b.rng.randf_range(0.12, 0.25), ROCK[i % 3], 0, 0.3, -0.2)
+		var sz := Vector3(1.0, 0.7, 0.9) * b.rng.randf_range(0.14, 0.27)
+		b.rock(Vector3(b.rng.randf_range(-0.5, 0.5), sz.y * 0.3, b.rng.randf_range(-0.5, 0.5)), sz, ROCK[i % 3], 4, -0.3, -1, Color.WHITE, 1)
 	_add(r, b, Materials.prop())
 	r["height"] = 0.3
 
 
 static func _berry_bush(r: Dictionary, s: int, with_berries: bool) -> void:
 	var b := MeshBuilder.new(s)
+	b.color_jitter = 0.0
 	var rng := b.rng
-	var green := Color("2f4028")
-	b.layer = MeshBuilder.FOLIAGE
-	for i in 4:
-		b.blob(Vector3(rng.randf_range(-0.35, 0.35), 0.45 + rng.randf_range(-0.1, 0.15), rng.randf_range(-0.35, 0.35)), Vector3(0.5, 0.42, 0.5) * rng.randf_range(0.8, 1.1), green.lightened(rng.randf_range(0, 0.08)), 1, 0.2, -0.6)
-	_add(r, b, Materials.prop(false, 0.5))
+	var green := Color("34472b")
+	var crown := Vector3(0, 0.4, 0)
+	for i in 8:
+		var p := Vector3(rng.randf_range(-0.38, 0.38), 0.42 + rng.randf_range(-0.12, 0.18), rng.randf_range(-0.38, 0.38))
+		_leaf_cluster(b, p, rng.randf_range(0.7, 0.9), green.lightened(rng.randf_range(0, 0.1)), crown)
+	_add(r, b, Materials.foliage(false, 0.5))
 	if with_berries:
 		var berries := MeshBuilder.new(s + 3)
 		for i in 16:
 			var a := rng.randf() * TAU
 			var y := rng.randf_range(0.3, 0.85)
-			var rad := 0.55 * (1.0 - absf(y - 0.5) * 0.9)
-			berries.box(Vector3(cos(a) * rad, y, sin(a) * rad), Vector3.ONE * 0.075, Color("7d1a28") if i % 4 else Color("3a1d4a"))
+			var rad := 0.5 * (1.0 - absf(y - 0.5) * 0.9)
+			berries.box(Vector3(cos(a) * rad, y, sin(a) * rad), Vector3.ONE * 0.07, Color("7d1a28") if i % 4 else Color("3a1d4a"))
 		_add(r, berries, Materials.prop(false, 0.5, 0.4))
 	r["height"] = 1.0
 
 
 static func _fiber_plant(r: Dictionary, s: int, full: bool) -> void:
 	var b := MeshBuilder.new(s)
+	b.color_jitter = 0.0
 	var rng := b.rng
-	var count := 16 if full else 5
-	for i in count:
-		var a := rng.randf() * TAU
-		var d := rng.randf_range(0.0, 0.3)
-		var h := rng.randf_range(0.5, 1.05) * (1.0 if full else 0.4)
-		b.blade(Vector3(cos(a) * d, 0, sin(a) * d), h, 0.09, rng.randf() * TAU, Vector2(cos(a), sin(a)) * h * 0.25, Color("3f5a2c"), Color("6a7a3f"))
-	_add(r, b, Materials.prop(false, 1.5), false)
+	# Touffe d'herbes hautes : trois plans croisés.
+	var h := rng.randf_range(0.9, 1.1) * (1.0 if full else 0.45)
+	var w := h * 0.95
+	var col := Color("5a6a3a") if full else Color("4e5a34")
+	var a0 := rng.randf() * TAU
+	for k in 3:
+		var a := a0 + PI * float(k) / 3.0
+		var d := Vector3(cos(a), 0, sin(a)) * w * 0.5
+		var nrm := Vector3(-d.z, 0.0, d.x).normalized() * 0.3 + Vector3.UP
+		b.card(Vector3(0, h, 0) - d, Vector3(0, h, 0) + d, d, -d, ATLAS_GRASS, [col.lightened(0.1), col.lightened(0.1), col.darkened(0.25), col.darkened(0.25)], [nrm, nrm, nrm, nrm])
+	_add(r, b, Materials.foliage(false, 1.5), false)
 	r["height"] = 1.0
 
 
@@ -355,7 +435,8 @@ static func _pebbles(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
 	b.layer = MeshBuilder.ROCK
 	for i in 6:
-		b.blob(Vector3(b.rng.randf_range(-0.35, 0.35), 0.02, b.rng.randf_range(-0.35, 0.35)), Vector3(0.12, 0.08, 0.1) * b.rng.randf_range(0.8, 1.6), ROCK[i % 3].lightened(0.05), 0, 0.25, -0.3)
+		var sz := Vector3(0.12, 0.08, 0.1) * b.rng.randf_range(0.8, 1.6)
+		b.rock(Vector3(b.rng.randf_range(-0.35, 0.35), sz.y * 0.2, b.rng.randf_range(-0.35, 0.35)), sz, ROCK[i % 3].lightened(0.05), 3, -0.3, -1, Color.WHITE, 1)
 	_add(r, b, Materials.prop(), false)
 	r["height"] = 0.2
 
@@ -515,27 +596,119 @@ static func _locker(r: Dictionary, s: int) -> void:
 
 static func _car(r: Dictionary, s: int, variant: int) -> void:
 	var b := MeshBuilder.new(s)
-	var rng := b.rng
-	var paints := [Color("4a5560"), Color("6a2e26"), Color("5a5a4a"), Color("3a4a3a")]
-	var paint: Color = paints[variant % paints.size()]
-	paint = paint.lerp(RUST, 0.3)
-	b.layer = MeshBuilder.PAINTED
-	b.box(Vector3(0, 0.62, 0), Vector3(1.8, 0.62, 4.2), paint)
-	b.tapered_box(Vector3(0, 0.93, 0.25), Vector2(1.7, 2.2), Vector2(1.45, 1.6), 0.62, paint.lightened(0.04))
-	b.layer = MeshBuilder.PLAIN
-	# Vitres sombres
-	b.tapered_box(Vector3(0, 0.95, 0.25), Vector2(1.72, 2.1), Vector2(1.47, 1.5), 0.5, Color("16191b"))
-	b.box(Vector3(0, 0.62, -2.11), Vector3(1.6, 0.25, 0.04), METAL_DARK)
-	for p in [Vector3(-0.85, 0.36, -1.3), Vector3(0.85, 0.36, -1.3), Vector3(-0.85, 0.36, 1.35), Vector3(0.85, 0.36, 1.35)]:
-		b.cylinder(p - Vector3(0.12 * signf(p.x), 0, 0), 0.36, 0.36, 0.24, 8, Color("1a1a1a"), true, Vector3(0, 0, PI / 2 * signf(p.x)))
-	b.layer = MeshBuilder.RUST
-	for i in 6:
-		b.box(Vector3(rng.randf_range(-0.85, 0.85), rng.randf_range(0.5, 0.95), rng.randf_range(-2.0, 2.0)), Vector3(0.3, 0.2, 0.4) * rng.randf_range(0.6, 1.3), RUST.lightened(rng.randf_range(0, 0.1)))
+	b.color_jitter = 0.02
+	var paints := [Color("4a5560"), Color("6a2e26"), Color("6a6656"), Color("3a4a3a")]
+	var paint: Color = (paints[variant % paints.size()] as Color).lerp(RUST, 0.18)
+	_car_body(b, paint, Color("1d2529"), false, variant)
 	_add(r, b, Materials.prop(false, 0.0, 0.6, 0.25))
 	_box_shape(r, Vector3(1.8, 1.4, 4.2))
 	r["height"] = 1.6
 
 
+## Berline des années 90 (avant vers -Z) : caisse à profil taillé (capot, malle), habitacle
+## vitré avec montants, roues dépassant des flancs, pare-chocs, phares, feux, rétroviseurs,
+## joints de portières et plaques de rouille. `burnt` : carcasse brûlée sur jantes.
+static func _car_body(b: MeshBuilder, paint: Color, glass: Color, burnt: bool, variant: int) -> void:
+	var rng := b.rng
+	var lift := -0.12 if burnt else 0.0
+	var up := Vector3(0, lift, 0)
+	# Caisse : profil latéral (z, y) extrudé sur la largeur.
+	var body := PackedVector2Array([Vector2(-2.12, 0.36), Vector2(-2.15, 0.62), Vector2(-2.05, 0.76), Vector2(-0.8, 0.9),
+		Vector2(1.55, 0.95), Vector2(2.08, 0.92), Vector2(2.13, 0.7), Vector2(2.1, 0.36)])
+	b.layer = MeshBuilder.RUST if burnt else MeshBuilder.PAINTED
+	_extrude(b, body, 0.86, 0.84, paint, up)
+	# Habitacle : vitres (ou intérieur noirci), puis montants et toit peints par-dessus.
+	b.layer = MeshBuilder.PLAIN
+	var cabin := PackedVector2Array([Vector2(-0.78, 0.9), Vector2(-0.12, 1.4), Vector2(1.0, 1.42), Vector2(1.55, 0.95)])
+	_extrude(b, cabin, 0.82, 0.68, glass, up)
+	b.layer = MeshBuilder.RUST if burnt else MeshBuilder.PAINTED
+	b.box(Vector3(0, 1.43, 0.44) + up, Vector3(1.38, 0.035, 1.12), paint.lightened(0.03))
+	for sx in [-1.0, 1.0]:
+		b.limb(Vector3(0.8 * sx, 0.92, -0.77) + up, Vector3(0.68 * sx, 1.42, -0.12) + up, 0.035, 0.03, 4, paint)
+		b.limb(Vector3(0.79 * sx, 0.95, 0.42) + up, Vector3(0.69 * sx, 1.42, 0.42) + up, 0.04, 0.035, 4, paint)
+		b.limb(Vector3(0.78 * sx, 0.96, 1.42) + up, Vector3(0.68 * sx, 1.42, 0.95) + up, 0.09, 0.07, 4, paint)
+		# Rétroviseur, joints de portières.
+		b.box(Vector3(0.93 * sx, 1.0, -0.66) + up, Vector3(0.12, 0.08, 0.14), paint.darkened(0.15))
+		b.layer = MeshBuilder.PLAIN
+		for z in [-0.78, 0.42, 1.5]:
+			b.box(Vector3(0.862 * sx, 0.66, z) + up, Vector3(0.008, 0.5, 0.02), Color("1a1a1a"))
+		b.box(Vector3(0.862 * sx, 0.82, 0.1) + up, Vector3(0.008, 0.03, 0.12), Color("2a2a2a"))
+		b.layer = MeshBuilder.RUST if burnt else MeshBuilder.PAINTED
+	# Pare-chocs, calandre, phares, feux arrière, plaque.
+	b.layer = MeshBuilder.PLAIN
+	var trim := Color("1e1e1e") if burnt else Color("2c2c2a")
+	b.box(Vector3(0, 0.44, -2.17) + up, Vector3(1.76, 0.17, 0.12), trim)
+	b.box(Vector3(0, 0.44, 2.16) + up, Vector3(1.76, 0.17, 0.12), trim)
+	b.box(Vector3(0, 0.64, -2.15) + up, Vector3(0.62, 0.13, 0.04), Color("141414"))
+	for sx in [-1.0, 1.0]:
+		b.box(Vector3(0.6 * sx, 0.66, -2.13) + up, Vector3(0.36, 0.13, 0.05), Color("2a2622") if burnt else Color("b9b6a4"))
+		b.box(Vector3(0.62 * sx, 0.76, 2.12) + up, Vector3(0.34, 0.12, 0.05), Color("2a1a16") if burnt else Color("7a1c16"))
+	b.box(Vector3(0, 0.62, 2.13) + up, Vector3(0.38, 0.12, 0.03), Color("3a3834") if burnt else Color("c8c4b4"))
+	# Roues : pneu et jante (jantes seules sur la carcasse) ; un pneu à plat.
+	var flat := variant % 4
+	for i in 4:
+		var sx := -1.0 if i % 2 == 0 else 1.0
+		var z := -1.32 if i < 2 else 1.36
+		var rad := 0.33
+		if burnt:
+			rad = 0.2
+		elif i == flat and variant % 2 == 1:
+			rad = 0.27
+		var c := Vector3(0.7 * sx, rad, z)
+		if not burnt:
+			b.cylinder(c, rad, rad, 0.22, 10, Color("181818"), true, Vector3(0, 0, -PI / 2 * sx))
+		b.layer = MeshBuilder.RUST if burnt else MeshBuilder.PLAIN
+		b.cylinder(c + Vector3(0.2 * sx, 0, 0), 0.18 if not burnt else 0.2, 0.17, 0.03, 8, METAL_DARK if burnt else Color("8a8c88"), true, Vector3(0, 0, -PI / 2 * sx))
+		b.layer = MeshBuilder.PLAIN
+	# Rouille : plaques plates sur les flancs et le toit.
+	b.layer = MeshBuilder.RUST
+	for i in (8 if burnt else 4):
+		var sx := -1.0 if rng.randf() < 0.5 else 1.0
+		var z := rng.randf_range(-1.8, 1.8)
+		b.box(Vector3(0.864 * sx, rng.randf_range(0.45, 0.82), z) + up, Vector3(0.008, rng.randf_range(0.1, 0.25), rng.randf_range(0.2, 0.5)), RUST.lightened(rng.randf_range(-0.1, 0.08)))
+	for i in (3 if burnt else 1):
+		b.box(Vector3(rng.randf_range(-0.45, 0.45), 1.45, rng.randf_range(0.1, 0.8)) + up, Vector3(rng.randf_range(0.2, 0.45), 0.008, rng.randf_range(0.2, 0.4)), RUST)
+	b.layer = MeshBuilder.PLAIN
+
+
+## Profil (z, y) convexe, extrudé de part et d'autre de x = 0 : demi-largeur w_bottom au
+## point le plus bas, w_top au plus haut (pans inclinés). Faces orientées vers l'extérieur.
+static func _extrude(b: MeshBuilder, prof: PackedVector2Array, w_bottom: float, w_top: float, col: Color, offset: Vector3 = Vector3.ZERO) -> void:
+	var y0 := INF
+	var y1 := -INF
+	var centroid := Vector2.ZERO
+	for p in prof:
+		y0 = minf(y0, p.y)
+		y1 = maxf(y1, p.y)
+		centroid += p
+	centroid /= float(prof.size())
+	var L: Array[Vector3] = []
+	var R: Array[Vector3] = []
+	for p in prof:
+		var w := lerpf(w_bottom, w_top, (p.y - y0) / maxf(y1 - y0, 0.001))
+		L.append(Vector3(-w, p.y, p.x) + offset)
+		R.append(Vector3(w, p.y, p.x) + offset)
+	var c3 := Vector3(0, centroid.y, centroid.x) + offset
+	var n := prof.size()
+	for i in range(1, n - 1):
+		_tri_out(b, R[0], R[i], R[i + 1], col.darkened(0.03), Vector3.RIGHT)
+		_tri_out(b, L[0], L[i], L[i + 1], col.darkened(0.03), Vector3.LEFT)
+	for i in n:
+		var j := (i + 1) % n
+		var mid := (L[i] + R[j]) * 0.5
+		var out := mid - c3
+		out.x = 0.0
+		var shade := col.lightened(0.04) if out.normalized().y > 0.7 else col.darkened(0.06 if out.y < 0.0 else 0.0)
+		_tri_out(b, L[i], L[j], R[j], shade, out)
+		_tri_out(b, L[i], R[j], R[i], shade, out)
+
+
+## Triangle tourné vers `out` (sens des sommets corrigé au besoin).
+static func _tri_out(b: MeshBuilder, p: Vector3, q: Vector3, w: Vector3, col: Color, out: Vector3) -> void:
+	if (q - p).cross(w - p).dot(out) < 0.0:
+		b.tri(p, w, q, col, false)
+	else:
+		b.tri(p, q, w, col, false)
 static func _bag(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
 	b.layer = MeshBuilder.FABRIC
@@ -553,7 +726,7 @@ static func _campfire(r: Dictionary, s: int) -> void:
 	b.layer = MeshBuilder.ROCK
 	for i in 9:
 		var a := TAU * i / 9.0
-		b.blob(Vector3(cos(a) * 0.55, 0.08, sin(a) * 0.55), Vector3(0.17, 0.12, 0.15), ROCK[i % 3], 0, 0.25, -0.4)
+		b.rock(Vector3(cos(a) * 0.55, 0.04, sin(a) * 0.55), Vector3(0.17, 0.12, 0.15), ROCK[i % 3], 4, -0.3, -1, Color.WHITE, 1)
 	b.layer = MeshBuilder.BARK
 	for i in 4:
 		var a := TAU * i / 4.0 + 0.4
@@ -652,6 +825,8 @@ static func _rain_collector(r: Dictionary, s: int) -> void:
 
 
 const TIER_COLORS := [Color("6b5039"), Color("6e6a62"), Color("5a6064")]
+
+
 ## Matériau de surface par palier de construction : bois, pierre, métal.
 const TIER_LAYERS := [MeshBuilder.WOOD, MeshBuilder.ROCK, MeshBuilder.PAINTED]
 
@@ -1337,7 +1512,7 @@ static func _campfire_cold(r: Dictionary, s: int) -> void:
 	b.layer = MeshBuilder.ROCK
 	for i in 9:
 		var a := TAU * i / 9.0
-		b.blob(Vector3(cos(a) * 0.55, 0.08, sin(a) * 0.55), Vector3(0.17, 0.12, 0.15), ROCK[i % 3].darkened(0.1), 0, 0.25, -0.4)
+		b.rock(Vector3(cos(a) * 0.55, 0.04, sin(a) * 0.55), Vector3(0.17, 0.12, 0.15), ROCK[i % 3].darkened(0.1), 4, -0.3, -1, Color.WHITE, 1)
 	b.layer = MeshBuilder.PLAIN
 	b.blob(Vector3(0, 0.03, 0), Vector3(0.42, 0.05, 0.42), Color("2c2a28"), 1, 0.3)
 	b.layer = MeshBuilder.BARK
@@ -1351,18 +1526,9 @@ static func _campfire_cold(r: Dictionary, s: int) -> void:
 ## Voiture calcinée : carrosserie noircie et rouillée, sans vitres ni pneus.
 static func _car_burnt(r: Dictionary, s: int) -> void:
 	var b := MeshBuilder.new(s)
-	var rng := b.rng
-	var shell := Color("2c2824")
-	b.layer = MeshBuilder.RUST
-	b.box(Vector3(0, 0.5, 0), Vector3(1.8, 0.55, 4.2), shell.lerp(RUST, 0.35))
-	b.tapered_box(Vector3(0, 0.78, 0.25), Vector2(1.7, 2.2), Vector2(1.45, 1.6), 0.6, shell)
-	b.layer = MeshBuilder.PLAIN
-	b.tapered_box(Vector3(0, 0.8, 0.25), Vector2(1.72, 2.0), Vector2(1.47, 1.4), 0.5, Color("0c0b0a"))
-	for p in [Vector3(-0.8, 0.22, -1.3), Vector3(0.8, 0.22, -1.3), Vector3(-0.8, 0.22, 1.35), Vector3(0.8, 0.22, 1.35)]:
-		b.cylinder(p, 0.24, 0.24, 0.12, 7, METAL_DARK, true, Vector3(0, 0, PI / 2))
-	b.layer = MeshBuilder.RUST
-	for i in 8:
-		b.box(Vector3(rng.randf_range(-0.85, 0.85), rng.randf_range(0.35, 0.85), rng.randf_range(-2.0, 2.0)), Vector3(0.4, 0.25, 0.5) * rng.randf_range(0.6, 1.3), RUST.darkened(rng.randf_range(0, 0.3)))
+	b.color_jitter = 0.04
+	var shell := Color("2c2824").lerp(RUST, 0.35)
+	_car_body(b, shell, Color("0d0c0b"), true, 0)
 	_add(r, b, Materials.prop(false, 0.0, 0.8, 0.2))
 	_box_shape(r, Vector3(1.8, 1.2, 4.2))
 	r["height"] = 1.4
@@ -1426,34 +1592,22 @@ static func _heli_wreck(r: Dictionary, s: int) -> void:
 ## Fougère : couronne de frondes arquées et dentelées (sous-bois). Variante = teinte.
 static func _fern(r: Dictionary, s: int, variant: int) -> void:
 	var b := MeshBuilder.new(s)
+	b.color_jitter = 0.0
 	var rng := b.rng
-	b.layer = MeshBuilder.FOLIAGE
-	b.color_jitter = 0.05
 	var base: Color = [Color("3f5a2b"), Color("596030"), Color("4a5a30")][variant % 3]
 	var n := rng.randi_range(6, 8)
+	# Frondes : plans découpés qui montent puis retombent, en rosette.
 	for i in n:
 		var a := TAU * float(i) / float(n) + rng.randf_range(-0.25, 0.25)
 		var dir := Vector3(cos(a), 0.0, sin(a))
-		var side := Vector3(-dir.z, 0.0, dir.x)
-		var length := rng.randf_range(0.65, 1.05)
-		var rise := rng.randf_range(0.4, 0.62)
+		var roll := rng.randf_range(-0.3, 0.3)
+		var side := Vector3(-dir.z, 0.0, dir.x) * cos(roll) + Vector3.UP * sin(roll)
+		var length := rng.randf_range(0.7, 1.1)
+		var rise := rng.randf_range(0.35, 0.55)
 		var col := base.lerp(Color("6e6a36"), rng.randf_range(0.0, 0.3))
-		var prev := Vector3(0, 0.02, 0)
-		var prev_w := 0.015
-		var steps := 6
-		for k in range(1, steps + 1):
-			var t := float(k) / float(steps)
-			var p := dir * length * t + Vector3(0, 0.02 + rise * (2.0 * t - 1.6 * t * t), 0)
-			# Folioles : la largeur alterne pour dessiner les dents de la fronde.
-			var w := (0.035 + 0.16 * sin(t * PI) * (1.0 - 0.45 * t)) * (1.0 if k % 2 == 1 else 0.55)
-			if k == steps:
-				w = 0.0
-			var c := col.lerp(col.lightened(0.12), t)
-			b.quad(prev - side * prev_w, prev + side * prev_w, p + side * w, p - side * w, c)
-			b.quad(p - side * w, p + side * w, prev + side * prev_w, prev - side * prev_w, c.darkened(0.18))
-			prev = p
-			prev_w = w
-	_add(r, b, Materials.prop(false, 0.35), false)
+		var pts := [Vector3(0, 0.02, 0), dir * length * 0.35 + Vector3(0, rise, 0), dir * length * 0.7 + Vector3(0, rise * 0.9, 0), dir * length + Vector3(0, rise * 0.35, 0)]
+		_branch(b, pts, side, length * 0.7, ATLAS_FERN, [col.darkened(0.35), col, col.lightened(0.06), col.lightened(0.12)])
+	_add(r, b, Materials.foliage(false, 0.35), false)
 	r["height"] = 0.6
 
 
@@ -1671,7 +1825,7 @@ static func _gravel_pile(r: Dictionary, s: int) -> void:
 	for i in 6:
 		var a := rng.randf() * TAU
 		var d := rng.randf_range(0.9, 1.7)
-		b.blob(Vector3(cos(a) * d, 0.1, sin(a) * d * 0.8), Vector3.ONE * rng.randf_range(0.15, 0.3), (ROCK[i % 3] as Color), 0, 0.25, -0.3)
+		b.rock(Vector3(cos(a) * d, 0.05, sin(a) * d * 0.8), Vector3.ONE * rng.randf_range(0.15, 0.3), (ROCK[i % 3] as Color), 4, -0.3, -1, Color.WHITE, 1)
 	_add(r, b, Materials.prop())
 	_cyl_shape(r, 1.4, 0.9)
 	r["height"] = 1.0
@@ -1694,7 +1848,7 @@ static func _lantern_post(r: Dictionary, s: int) -> void:
 	b.layer = MeshBuilder.ROCK
 	for i in 4:
 		var a := TAU * float(i) / 4.0 + 0.4
-		b.blob(Vector3(cos(a) * 0.16, 0.06, sin(a) * 0.16), Vector3(0.1, 0.08, 0.09), ROCK[i % 3], 0, 0.2, -0.3)
+		b.rock(Vector3(cos(a) * 0.16, 0.03, sin(a) * 0.16), Vector3(0.1, 0.08, 0.09), ROCK[i % 3], 3, -0.3, -1, Color.WHITE, 1)
 	_add(r, b, Materials.prop())
 	var f := MeshBuilder.new(s + 1)
 	f.color_jitter = 0.0

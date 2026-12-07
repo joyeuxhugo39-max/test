@@ -80,8 +80,18 @@ voyants ambrés. Elle ne crie pas : elle se pose sur le jeu.
 
 ## Monde 3D
 
-Le style low-poly est conservé : on améliore la valeur perçue par la lumière, l'atmosphère, la
-densité de détails au sol et les silhouettes, pas par le nombre de polygones.
+**Style rétro réaliste « 32 bits »** (choisi parmi quatre propositions) : des sujets réalistes
+(vrais visages, vêtements peints, aiguilles de pin, berlines, rochers taillés) rendus comme sur
+les consoles de la fin des années 90 : image 3D en basse définition agrandie sans lissage,
+polygones calés sur la grille de pixels, textures au plus proche voisin, éclairage diffus simple
+et couleurs tramées. On évite les formes arrondies « en pâte » : silhouettes franches, détails
+peints dans les textures plutôt que modelés.
+
+- **Personnages** : corps et visages peints d'un pack CC0 (18 corps), habillés par le jeu
+  (teinte des vêtements selon l'équipement, salissures, sang ; peau grise et yeux laiteux des
+  infectés ; bandana des pillards ; casques, masque, gilets et sacs ajustés à chaque corps).
+- **Végétation** : silhouettes découpées (rameaux de pin, bouquets de feuilles, herbes hautes,
+  fougères) teintées par lieu ; rochers taillés avec plaques de mousse.
 
 - **Éclairage** : un soleil (ou la lune) avec ombres, une ambiance colorée par biome, un
   brouillard exponentiel qui donne la profondeur, un étalonnage (contraste, saturation) par
