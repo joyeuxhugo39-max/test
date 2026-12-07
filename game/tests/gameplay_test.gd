@@ -325,6 +325,8 @@ func _run() -> void:
 	await _wait(0.5)
 	_check("Retour au refuge : base intacte", world.zone.structures_root.get_child_count() == snapshot["structures"], "%d constructions" % world.zone.structures_root.get_child_count())
 
+	await _cheat_code()
+
 	# --- Mode Extrême ----------------------------------------------------------------------------
 	Game.mode = "hardcore"
 	SaveSystem.save_game(SLOT)
@@ -513,6 +515,59 @@ func _place_at(target: Vector3) -> void:
 	r.position = e.position
 	Input.parse_input_event(r)
 	await _wait(0.2)
+
+
+# --- Code HUGO44 --------------------------------------------------------------------------------
+
+## Tape un code comme sur un clavier AZERTY : la touche « 4 » sans Maj donne une apostrophe.
+func _type_code(code: String) -> void:
+	for ch in code:
+		var key := InputEventKey.new()
+		key.pressed = true
+		if ch.is_valid_int():
+			key.physical_keycode = (KEY_0 + int(ch)) as Key
+			key.keycode = KEY_APOSTROPHE
+			key.unicode = "'".unicode_at(0)
+		else:
+			key.physical_keycode = OS.find_keycode_from_string(ch)
+			key.keycode = key.physical_keycode
+			key.unicode = ch.to_lower().unicode_at(0)
+		Input.parse_input_event(key)
+		var up := key.duplicate() as InputEventKey
+		up.pressed = false
+		Input.parse_input_event(up)
+		await get_tree().process_frame
+
+
+func _cheat_code() -> void:
+	var data := Game.player
+	await _type_code("HUGO44")
+	await _wait(0.2)
+	_check("Code HUGO44 : invincibilité activée", player.god_mode, "")
+	var missing: Array = []
+	for id in Database.items:
+		if (Database.items[id] as ItemDef).is_weapon() and data.inventory.count_item(id) == 0:
+			missing.append(id)
+	_check("Code HUGO44 : toutes les armes reçues", missing.is_empty(), "manquantes : %s" % str(missing))
+	var pistol: ItemStack = null
+	for s in data.inventory.slots:
+		if s != null and s.id == "pistol":
+			pistol = s
+	_check("Code HUGO44 : armes chargées et munitions", pistol != null and pistol.ammo == 12 and data.inventory.count_item("ammo_9mm") >= 120, "")
+	var worn := [data.equipped("head"), data.equipped("body"), data.equipped("back")].map(func(s: ItemStack) -> String: return s.id if s else "")
+	_check("Code HUGO44 : meilleure armure portée", worn == ["military_helmet", "military_vest", "military_backpack"], str(worn))
+	player.take_damage(5000.0, player.global_position + Vector3.FORWARD, {"bleed_chance": 1.0})
+	data.stats.health = 1.0
+	data.stats.add_effect("bleeding")
+	await _wait(0.3)
+	_check("Code HUGO44 : intuable", player.state != Player.State.DEAD and data.stats.health == data.stats.max_health, "santé %.0f" % data.stats.health)
+	# Le même code une deuxième fois rend le joueur à nouveau vulnérable.
+	await _type_code("HUGO44")
+	await _wait(0.2)
+	player.take_damage(10.0, player.global_position + Vector3.FORWARD)
+	_check("Code HUGO44 retapé : invincibilité désactivée", not player.god_mode and data.stats.health < data.stats.max_health, "santé %.0f" % data.stats.health)
+	data.stats.remove_effect("bleeding")
+	data.stats.health = data.stats.max_health
 
 
 func _structure_of_kind(kind: String, id: String = "") -> Structure:

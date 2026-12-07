@@ -131,6 +131,12 @@ Maj + clic pour un transfert rapide vers ou depuis un coffre, clic droit pour ut
 et glisser hors du panneau pour jeter. Le panneau de détails suit le survol et compare l'objet à celui
 qui est porté ou tenu en main ; un clic le sélectionne pour l'utiliser, le diviser ou le jeter.
 
+**Code secret** : taper `HUGO44` au clavier pendant la partie (hors discussion) rend le personnage
+invincible, donne toutes les armes du jeu (chargées, avec deux piles de munitions de chaque type) et
+lui fait porter la meilleure armure (casque et gilet militaires, treillis, bottes, sac militaire).
+Le chiffre 4 fonctionne avec ou sans Maj, et sur le pavé numérique. Retaper le code désactive
+l'invincibilité (les objets restent) ; elle ne dure que jusqu'à la fin de la session de jeu.
+
 ### Interface
 
 - **HUD** : santé (avec traîne qui montre la perte récente) et endurance en bas à gauche, faim, soif et
@@ -342,7 +348,7 @@ Le script lance successivement :
 | Analyse des scripts | Tous les scripts se compilent sans erreur. |
 | Chargement des données | Les 8 fichiers JSON se chargent et les références entre eux (objets, tables de butin, ennemis, ressources) sont valides. Chaque son cité par les données ou le code existe. |
 | Parcours menu/sauvegarde (9) | Nouvelle partie, pause, sauvegarde en quittant, « Continuer », position restaurée. |
-| Boucle de jeu (74) | Déplacements, récolte, inventaire, poids, fabrication, construction (grille, aperçu qui glisse, élément qui sort de terre) et amélioration, coffres, jauges et effets, son (surfaces des pas, fonds jour/nuit, événements d'ambiance, feu et étang), sommeil, voyage entre zones, niveaux et compétences, exploration (lieux identiques à graine égale, lieu découvert, carnet qui signale la cache, repère, cache fouillée, herbes rares), largage (chute, repère, caisse conservée au rechargement de la zone), horde qui marche sur le joueur, rareté des objets, sauvegarde et rechargement. |
+| Boucle de jeu (80) | Déplacements, récolte, inventaire, poids, fabrication, construction (grille, aperçu qui glisse, élément qui sort de terre) et amélioration, coffres, jauges et effets, son (surfaces des pas, fonds jour/nuit, événements d'ambiance, feu et étang), sommeil, voyage entre zones, niveaux et compétences, exploration (lieux identiques à graine égale, lieu découvert, carnet qui signale la cache, repère, cache fouillée, herbes rares), largage (chute, repère, caisse conservée au rechargement de la zone), horde qui marche sur le joueur, rareté des objets, code HUGO44 tapé comme sur un clavier AZERTY (invincibilité, armes, armure, désactivation), sauvegarde et rechargement. |
 | Combat et ennemis (22) | Détection, poursuite, attaques, mêlée et tir, meute de loups, explosion, pillard armé, démolition de murs, horde qui attaque à tour de rôle, coup final qui renverse, esquive parfaite, mort, réapparition et sac de mort. |
 
 Les tests pilotent le personnage comme un joueur : ils simulent les touches, déplacent la souris et

@@ -70,6 +70,10 @@ func _ready() -> void:
 	build_controller = BuildController.new()
 	build_controller.name = "BuildController"
 	add_child(build_controller)
+	var cheats := CheatCodes.new()
+	cheats.name = "CheatCodes"
+	cheats.world = self
+	add_child(cheats)
 
 	Events.player_damaged.connect(_on_player_damaged)
 	Events.player_died.connect(_on_player_died)
