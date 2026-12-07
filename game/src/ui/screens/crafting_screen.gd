@@ -178,6 +178,7 @@ func _first_visible_recipe() -> String:
 func _recipe_row(r: Dictionary) -> Dictionary:
 	var id := str(r["id"])
 	var b := Button.new()
+	b.theme_type_variation = "ListRow"
 	b.toggle_mode = true
 	b.custom_minimum_size = Vector2(0, 58)
 	b.focus_mode = Control.FOCUS_NONE

@@ -12,12 +12,13 @@ func _init() -> void:
 	screen_id = "pause"
 	title = "Pause"
 	pauses = true
+	layout = "left"
 
 
 func build() -> void:
 	_menu = VBoxContainer.new()
-	_menu.add_theme_constant_override("separation", 8)
-	_menu.custom_minimum_size = Vector2(480, 0)
+	_menu.add_theme_constant_override("separation", 4)
+	_menu.custom_minimum_size = Vector2(560, 0)
 	body.add_child(_menu)
 	_add("Reprendre", request_close)
 	_add("Sauvegarder", func() -> void:
@@ -44,7 +45,11 @@ func build() -> void:
 			_save_if_possible()
 			Net.leave()
 			get_tree().quit())
-	_status = UITheme.label("", "SmallLabel")
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 18)
+	_menu.add_child(gap)
+	_status = UITheme.label("", "CapsLabel")
+	_status.add_theme_font_size_override("font_size", 15)
 	_menu.add_child(_status)
 	_settings = SettingsPanel.new()
 	_settings.visible = false
@@ -54,6 +59,8 @@ func build() -> void:
 func _add(text: String, cb: Callable) -> void:
 	var b := UITheme.button(text, "MenuButtonLarge")
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.custom_minimum_size = Vector2(460, 0)
 	b.pressed.connect(cb)
 	_menu.add_child(b)
 
@@ -67,7 +74,7 @@ func _save_if_possible() -> void:
 func on_open() -> void:
 	_menu.visible = true
 	_settings.visible = false
-	_status.text = "%s  ·  %s" % [str(Database.get_zone(Game.current_zone).get("name", "")), Game.time_string()]
+	_status.text = "%s  ·  %s  ·  niveau %d" % [str(Database.get_zone(Game.current_zone).get("name", "")), Game.time_string(), Game.player.progression.level]
 	_status.remove_theme_color_override("font_color")
 	set_title("Pause")
 

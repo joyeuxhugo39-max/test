@@ -11,23 +11,35 @@ static func build(stack: ItemStack, width: float = 360.0) -> Control:
 	var def := stack.def()
 	var cat_col := def.category_color()
 	var panel := PanelContainer.new()
-	var sb := UITheme.flat_box(Color(0.045, 0.05, 0.045, 0.97), UITheme.BORDER_LIGHT.darkened(0.2), 1, 2, 14.0)
-	sb.border_width_top = 3
-	sb.border_color = cat_col.darkened(0.15)
-	sb.shadow_color = Color(0, 0, 0, 0.55)
-	sb.shadow_size = 10
+	var sb := UITheme.tex_box("tooltip", 10.0, 16.0)
+	sb.content_margin_top = 12.0
+	sb.content_margin_bottom = 14.0
 	panel.add_theme_stylebox_override("panel", sb)
 	panel.custom_minimum_size = Vector2(width, 0)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 5)
 	panel.add_child(box)
+	# Liseré de catégorie en tête de l'infobulle.
+	var stripe := HBoxContainer.new()
+	stripe.add_theme_constant_override("separation", 0)
+	box.add_child(stripe)
+	var accent := ColorRect.new()
+	accent.color = cat_col
+	accent.custom_minimum_size = Vector2(44, 2)
+	stripe.add_child(accent)
+	var rest := ColorRect.new()
+	rest.color = Color(cat_col, 0.18)
+	rest.custom_minimum_size = Vector2(0, 2)
+	rest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stripe.add_child(rest)
 
 	# En-tête : icône encadrée, nom, catégorie.
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 12)
 	box.add_child(header)
 	var frame := PanelContainer.new()
-	var fsb := UITheme.flat_box(Color(cat_col.darkened(0.75), 0.9), cat_col.darkened(0.35), 1, 2, 4.0)
+	var fsb := UITheme.flat_box(Color(cat_col.darkened(0.78), 0.92), cat_col.darkened(0.35), 1, 0, 4.0)
+	fsb.border_width_bottom = 2
 	frame.add_theme_stylebox_override("panel", fsb)
 	header.add_child(frame)
 	var icon := TextureRect.new()
@@ -47,10 +59,12 @@ static func build(stack: ItemStack, width: float = 360.0) -> Control:
 	var tags := HBoxContainer.new()
 	tags.add_theme_constant_override("separation", 10)
 	titles.add_child(tags)
-	var cat := UITheme.label(def.category_name().to_upper(), "SmallLabel")
+	var cat := UITheme.label(def.category_name().to_upper(), "CapsLabel")
+	cat.add_theme_font_size_override("font_size", 14)
 	cat.add_theme_color_override("font_color", cat_col.lightened(0.15))
 	tags.add_child(cat)
-	var rar := UITheme.label("·  " + def.rarity_name().to_upper(), "SmallLabel")
+	var rar := UITheme.label("·  " + def.rarity_name().to_upper(), "CapsLabel")
+	rar.add_theme_font_size_override("font_size", 14)
 	rar.add_theme_color_override("font_color", def.rarity_color().lightened(0.1))
 	tags.add_child(rar)
 

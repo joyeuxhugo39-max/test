@@ -60,6 +60,12 @@ Il installe Godot 4.7.2, vérifie les scripts et les données, puis exporte la v
 Pour activer la mise en ligne, une seule fois : *Settings > Pages > Build and deployment >
 Source : GitHub Actions*. Le jeu est ensuite à jour à chaque push sur `main`.
 
+Chaque version mise en ligne porte sa date et son identifiant, affichés en bas du menu principal
+(« mise à jour du … »). Le paquet du jeu change de nom à chaque version (`tools/web_release.py`) :
+dès que le navigateur recharge la page, il télécharge la nouvelle version au lieu de reprendre
+l'ancienne dans son cache. GitHub Pages peut garder l'ancienne page jusqu'à dix minutes après une
+mise à jour ; Ctrl+F5 force le rechargement.
+
 ### Fichiers du joueur
 
 Dans le navigateur, les sauvegardes (3 emplacements, plus une copie de secours), le survivant
@@ -76,8 +82,8 @@ réglage peut aussi être changé séparément (le préréglage affiche alors «
 |---|---|
 | Ombres | Désactivées à hautes : portée, finesse et nombre de cascades des ombres du soleil ; ombres des lampes au niveau « Hautes ». |
 | Distance d'affichage | Portée des ombres, et distance à laquelle l'herbe et les petits débris s'effacent quand la caméra est éloignée (appliquée au prochain chargement de zone). Finesse des personnages vus de loin (niveaux de détail). |
-| Densité de la végétation | Quantité d'herbe et de petites plantes (appliquée au prochain chargement de zone). |
-| Effets visuels | Halo lumineux (glow) ; à partir de « Élevés », lumière ambiante venue du ciel (plus claire d'en haut, renvoyée par le sol d'en bas) et reflets des métaux. |
+| Densité de la végétation | Quantité d'herbe, de petites plantes et de fougères (appliquée au prochain chargement de zone). |
+| Effets visuels | Halo lumineux (glow), particules en suspension propres à chaque lieu (pollen, poussière, cendre, spores) et nappes de brume au sol (absentes en « Faibles », au complet à partir de « Élevés ») ; à partir de « Élevés », lumière ambiante venue du ciel (plus claire d'en haut, renvoyée par le sol d'en bas) et reflets des métaux. |
 | Particules | Nombre de particules des impacts, du sang, de la fumée et des étincelles. |
 | Anticrénelage | Désactivé, MSAA 2x ou 4x. |
 | Qualité des textures | Matériaux photographiques des sols et des objets (herbe, terre, route, bois, écorce, roche, béton, brique, métal, tissu…) : couleurs seules en « Basse », relief et rugosité à partir de « Moyenne », filtrage anisotrope (sol net vu de biais) en « Haute ». |

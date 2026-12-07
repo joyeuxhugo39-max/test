@@ -8,6 +8,8 @@ const ROWS := [
 	[["crate", 0], ["military", 0], ["cabinet", 0], ["fridge", 0], ["locker", 0], ["barrel", 0], ["scrap_pile", 0]],
 	[["car", 0], ["car", 1], ["machinery", 0], ["hunter_stand", 0], ["tent", 0], ["sandbags", 0], ["concrete_block", 0]],
 	[["wall", 0], ["wall", 1], ["wall", 2], ["log_wall", 0], ["brick_wall", 1], ["metal_wall", 0], ["fence", 0]],
+	[["fern", 0], ["fern", 1], ["log_fallen", 0], ["watchtower", 0], ["hedgehog", 0], ["barbed_wire", 0], ["tank", 0]],
+	[["toxic_barrel", 0], ["toxic_barrel", 1], ["hazard_sign", 0], ["hazard_sign", 1], ["gravel_pile", 0], ["lantern_post", 0], ["bones", 0]],
 ]
 const SPACING := Vector2(4.2, 0.0)
 

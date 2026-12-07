@@ -26,6 +26,8 @@ var _respawn_enemy_timer := 0.0
 var _fade_tween: Tween
 var _players_cache: Array = []
 var _players_key := Vector2i(-1, -1)
+## Particules d'ambiance de la zone (poussière, cendre, spores...), qui suivent le joueur.
+var _motes: CPUParticles3D
 
 
 func _ready() -> void:
@@ -96,6 +98,8 @@ func _process(delta: float) -> void:
 	mat.set_shader_parameter("toxic", toxic_target)
 	mat.set_shader_parameter("brightness", float(Settings.get_value("graphics", "brightness")))
 	RenderingServer.global_shader_parameter_set("wind_strength", 0.8 + sin(Time.get_ticks_msec() * 0.0003) * 0.4)
+	if _motes and is_instance_valid(_motes):
+		_motes.global_position = player.global_position + Vector3(0, 2.5, 0)
 	_update_enemy_spawns(delta)
 
 
@@ -124,14 +128,41 @@ func load_zone(zone_id: String, at: Variant = null) -> void:
 	player.global_position = Vector3(pos.x, 0.0, pos.z)
 	player._last_pos = player.global_position
 	camera_rig.snap_to_target()
-	day_night.zone_fog_tint = Color(0.82, 1.0, 0.62) if zone.toxic else Color(1, 1, 1)
-	day_night.zone_fog_density = 0.012 if zone.toxic else 0.0
+	_apply_look(zone_id)
 	ambience.setup(zone, player)
 	if not Net.is_guest():
 		_spawn_enemies()
 	Game.player_position = player.global_position
 	Net.sync.on_zone_loaded(self)
 	Events.zone_entered.emit(zone_id)
+
+
+## Identité visuelle de la zone : lumière, brouillard, étalonnage (DayNight), nappes
+## de brume au sol et particules en suspension (selon le réglage « Effets »).
+func _apply_look(zone_id: String) -> void:
+	var look := BiomeLook.for_zone(zone_id)
+	day_night.zone_fog_tint = Color(1, 1, 1)
+	day_night.zone_fog_density = 0.0
+	day_night.set_look(look)
+	_motes = null
+	var effects := Settings.graphics("effects")
+	if effects <= 0:
+		return
+	if look.motes != "":
+		_motes = Atmosphere.motes(look.motes, Vector3(13, 3.5, 13), 50 + 25 * effects, look.motes_color)
+		zone.add_child(_motes)
+		_motes.global_position = player.global_position + Vector3(0, 2.5, 0)
+	var banks := look.fog_banks if effects >= 2 else look.fog_banks / 2
+	if banks > 0:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(zone_id) + Game.world_seed
+		var half := zone.size * 0.5 - 10.0
+		for i in banks:
+			var size := Vector2(rng.randf_range(16.0, 26.0), rng.randf_range(12.0, 20.0))
+			var bank := Atmosphere.fog_bank(size, look.fog_bank_color, rng.randf_range(0.22, 0.34), false)
+			bank.position = Vector3(rng.randf_range(-half, half), rng.randf_range(0.35, 0.8), rng.randf_range(-half, half))
+			bank.rotation.y = rng.randf() * TAU
+			zone.add_child(bank)
 
 
 func is_transitioning() -> bool:

@@ -10,18 +10,24 @@ extends RefCounted
 
 const SPLAT_PER_M := 2
 const BIOMES := {
-	"forest": {"grass_a": "2c3820", "grass_b": "3b4126", "dirt": "4a3b2a", "road": "4a4a46", "gravel": "5a574f",
-		"special": "3a4a1a", "outside": "12160f", "grass": 0.75, "grass_tint": ["3f5a2c", "56602f", "4a5a2a"]},
-	"quarry": {"grass_a": "3a3d2a", "grass_b": "4a4a34", "dirt": "54483a", "road": "4c4c48", "gravel": "56534c",
-		"special": "3a4a1a", "outside": "1a1a17", "grass": 0.25, "grass_tint": ["5a6034", "6a6a3a"]},
-	"town": {"grass_a": "343a26", "grass_b": "42432c", "dirt": "4a4032", "road": "47484a", "gravel": "524f4a",
-		"special": "3a3a2a", "outside": "141512", "grass": 0.45, "grass_tint": ["4f5a30", "62633a"]},
-	"industrial": {"grass_a": "36382a", "grass_b": "424030", "dirt": "4a4236", "road": "4a4b4c", "gravel": "4c4a45",
-		"special": "3c3a24", "outside": "151513", "grass": 0.3, "grass_tint": ["4f5530", "5a5a36"]},
-	"military": {"grass_a": "323a24", "grass_b": "3e4229", "dirt": "4c4232", "road": "4e4f4c", "gravel": "4e4c46",
-		"special": "3a3a2a", "outside": "12140f", "grass": 0.5, "grass_tint": ["4a5a2c", "5a6234"]},
-	"toxic": {"grass_a": "3a3c26", "grass_b": "45452a", "dirt": "3e3a2c", "road": "4a4a46", "gravel": "4a4a42",
-		"special": "4c5030", "outside": "10120c", "grass": 0.3, "grass_tint": ["4e5826", "5a6030"], "special_glow": 0.12},
+	# Sous-bois profond : vert mousse sombre, litière de feuilles brun-rouge.
+	"forest": {"grass_a": "253219", "grass_b": "33401f", "dirt": "3d2d20", "road": "4a4a46", "gravel": "57544c",
+		"special": "3a4a1a", "outside": "0f140c", "grass": 0.75, "grass_tint": ["34502a", "48582a", "3c5226"]},
+	# Poussière minérale : herbe rare et jaunie, terre ocre pâle.
+	"quarry": {"grass_a": "4a4935", "grass_b": "5c5940", "dirt": "6b5c46", "road": "55524c", "gravel": "7a766c",
+		"special": "3a4a1a", "outside": "1c1b17", "grass": 0.2, "grass_tint": ["6a6a40", "7a7448"]},
+	# Friche urbaine : herbe sèche et jaunie entre le béton.
+	"town": {"grass_a": "3f3f2b", "grass_b": "504c35", "dirt": "4a3f31", "road": "45474a", "gravel": "5d5a55",
+		"special": "3a3a2a", "outside": "141512", "grass": 0.45, "grass_tint": ["5f6238", "6e6a40"]},
+	# Sol huileux, herbe morte brunâtre.
+	"industrial": {"grass_a": "3b3828", "grass_b": "4a4330", "dirt": "3d3226", "road": "3e3f41", "gravel": "4a463f",
+		"special": "2e2a22", "outside": "151411", "grass": 0.3, "grass_tint": ["58552f", "635a36"]},
+	# Lande froide gris-vert, comme givrée.
+	"military": {"grass_a": "323b2f", "grass_b": "40483b", "dirt": "48443b", "road": "4e504f", "gravel": "5b5d5b",
+		"special": "3a3a2a", "outside": "111410", "grass": 0.5, "grass_tint": ["4c5a40", "5a6248"]},
+	# Végétation malade jaune-vert, sol contaminé qui luit.
+	"toxic": {"grass_a": "34352b", "grass_b": "403f33", "dirt": "302c1c", "road": "4a4a46", "gravel": "4a4a42",
+		"special": "45462e", "outside": "0f120a", "grass": 0.25, "grass_tint": ["53543a", "5c5a3e"], "special_glow": 0.05},
 }
 
 var zone: Zone
@@ -35,13 +41,18 @@ var _counter := 0
 var _water: Array = []   ## [Vector3 centre, rayon]
 ## Bâtiments posés par la mise en page : centre, demi-dimensions, modèle, porte.
 var _buildings: Array = []
+var _keep_clear_req: Array = []
+var _keep_clear: Array = []   ## [Vector3 centre, rayon]
 var _cross_streets: Array = []
 
 
-static func build(zone_id: String) -> Zone:
+## `keep_clear` : disques laissés vides par l'habillage, [décalage depuis l'arrivée, rayon]
+## (décor du menu principal, composé à la main autour de son feu de camp).
+static func build(zone_id: String, keep_clear: Array = []) -> Zone:
 	var z := Zone.new()
 	z.setup(zone_id)
 	var b := ZoneBuilder.new()
+	b._keep_clear_req = keep_clear
 	b._build(z)
 	return z
 
@@ -62,6 +73,8 @@ func _build(z: Zone) -> void:
 	zone.exit_points.append(exit_pos)
 	_place_exit(exit_pos)
 	zone.occupy(zone.spawn_point, 3.5, false)
+	for c in _keep_clear_req:
+		_keep_clear.append([zone.spawn_point + (c[0] as Vector3), float(c[1])])
 
 	match str(def.get("biome", "forest")):
 		"forest": _layout_forest()
@@ -86,6 +99,7 @@ func _build(z: Zone) -> void:
 	_restore_structures()
 	_restore_drops()
 	_dress_props()
+	_dress_biome()
 	_build_surface()
 
 
@@ -328,6 +342,10 @@ func _pond(center: Vector3, radius: float, toxic: bool = false) -> void:
 	mi.material_override = Materials.water(toxic)
 	mi.position = center + Vector3(0, 0.04, 0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var r := Settings.detail_range()
+	if r > 0.0:
+		mi.visibility_range_end = r + 17.0   # mesurée au centre du carré (demi-diagonale ~17 m)
+		mi.visibility_range_end_margin = 4.0
 	zone.props.add_child(mi)
 	_stamp(Vector2(center.x, center.z), radius + 1.6, 3 if toxic else 0, 1.0)
 	zone.occupy(center, radius, true)
@@ -661,6 +679,7 @@ func _edge_point(r: RandomNumberGenerator, c: Vector3, ex: float, ez: float) -> 
 func _dress_ground() -> void:
 	var b := str(def.get("biome", "forest"))
 	if b != "town" and b != "industrial":
+		_dress_ground_wild(b)
 		return
 	var r := _dress_rng("ground")
 	for bd in _buildings:
@@ -699,6 +718,48 @@ func _dress_ground() -> void:
 			_stamp(Vector2(p.x, p.z), r.randf_range(3.0, 6.0), 2 if i % 2 == 0 else 0, 0.7)
 
 
+## Sol des lieux sauvages : litière et terre nue en forêt, ornières dans la carrière,
+## dalles de béton autour des bâtiments militaires, traînées brûlées depuis l'impact.
+func _dress_ground_wild(b: String) -> void:
+	var r := _dress_rng("ground")
+	match b:
+		"forest":
+			for i in 30:
+				var p := Vector2(r.randf_range(-half + 4, half - 4), r.randf_range(-half + 4, half - 4))
+				_stamp(p, r.randf_range(1.2, 3.4), 0, r.randf_range(0.25, 0.5))
+		"quarry":
+			# Ornières des engins : deux traces parallèles qui serpentent.
+			for k in 3:
+				var a := Vector2(r.randf_range(-half * 0.6, half * 0.6), r.randf_range(-half * 0.6, half * 0.2))
+				var dir := Vector2.from_angle(r.randf() * TAU)
+				for step in 60:
+					dir = dir.rotated(r.randf_range(-0.08, 0.08))
+					a += dir * 0.7
+					if absf(a.x) > half - 6.0 or absf(a.y) > half - 6.0:
+						break
+					var side := dir.orthogonal() * 0.9
+					_stamp(a + side, 0.35, 0, 0.55)
+					_stamp(a - side, 0.35, 0, 0.55)
+			for i in 10:
+				_stamp(Vector2(r.randf_range(-half + 6, half - 6), r.randf_range(-half + 6, half - 6)), r.randf_range(2.0, 4.0), 0, 0.4)
+		"military":
+			for bd in _buildings:
+				var c: Vector3 = bd["center"]
+				_paint_rect(Vector2(c.x, c.z), Vector2(float(bd["hw"]) * 2.0 + 3.0, float(bd["hd"]) * 2.0 + 3.0), 1, 0.7)
+			for i in 12:
+				_stamp(Vector2(r.randf_range(-22, 22), r.randf_range(-26, 15)), r.randf_range(1.0, 2.2), 0, 0.5)
+		"toxic":
+			# Traînées sombres rayonnant du point d'impact.
+			for k in 14:
+				var dir := Vector2.from_angle(TAU * float(k) / 14.0 + r.randf_range(-0.15, 0.15))
+				var length := r.randf_range(14.0, 30.0)
+				var t := 4.0
+				while t < length:
+					var w := lerpf(2.2, 0.5, t / length)
+					_stamp(Vector2(0, -8) + dir * t, w, 0, 0.45 * (1.0 - t / length) + 0.15)
+					t += 0.8
+
+
 func _is_road(p: Vector3) -> bool:
 	var x := int((p.x + half) * SPLAT_PER_M)
 	var y := int((p.z + half) * SPLAT_PER_M)
@@ -711,7 +772,7 @@ func _is_road(p: Vector3) -> bool:
 ## de l'arrivée, des sorties, de la zone de construction, des ennemis prévus, des
 ## constructions et des sacs des parties existantes.
 func _dress_free(p: Vector3, radius: float) -> bool:
-	if not zone.in_bounds(p, radius + 2.0) or zone.is_occupied(p, radius):
+	if not zone.in_bounds(p, radius + 2.0) or zone.is_occupied(p, radius) or _kept_clear(p, radius):
 		return false
 	if p.distance_to(zone.spawn_point) < radius + 6.0:
 		return false
@@ -728,6 +789,13 @@ func _dress_free(p: Vector3, radius: float) -> bool:
 			if n is Node3D and p.distance_to((n as Node3D).position) < radius + 2.5:
 				return false
 	return true
+
+
+func _kept_clear(p: Vector3, radius: float = 0.0) -> bool:
+	for c in _keep_clear:
+		if p.distance_to(c[0]) < float(c[1]) + radius:
+			return true
+	return false
 
 
 ## Objet d'habillage avec collision (case réservée pour les déplacements des ennemis).
@@ -748,7 +816,7 @@ func _dress_solid(model: String, p: Vector3, rot: float, extents: Vector2, varia
 
 ## Petit objet d'habillage sans collision ni ombre, effacé avec les détails.
 func _dress_decor(model: String, p: Vector3, rot: float, variant: int = 0) -> bool:
-	if not zone.in_bounds(p, 1.5) or zone.is_occupied(p, 0.4):
+	if not zone.in_bounds(p, 1.5) or zone.is_occupied(p, 0.4) or _kept_clear(p):
 		return false
 	var n := _prop(model, p, rot, variant, false)
 	for c in n.get_children():
@@ -818,6 +886,248 @@ func _dress_props() -> void:
 		if b == "town" and r.randf() < 0.6:
 			p.x = (4.6 if r.randf() < 0.5 else -4.6) + r.randf_range(-0.4, 0.4)
 		_dress_decor("trash", p, r.randf() * TAU)
+
+
+# --- Habillage propre à chaque lieu ----------------------------------------------
+# Comme ci-dessus : tirages séparés, posé en dernier sur des cases libres. Donne à
+# chaque lieu sa silhouette (miradors, cuves, fûts toxiques...) et une entrée
+# reconnaissable dès l'arrivée.
+
+func _dress_biome() -> void:
+	var r := _dress_rng("biome")
+	match str(def.get("biome", "forest")):
+		"forest": _dress_forest(r)
+		"quarry": _dress_quarry(r)
+		"town": _dress_town(r)
+		"industrial": _dress_industrial(r)
+		"military": _dress_military(r)
+		"toxic": _dress_toxic(r)
+
+
+## Essaie de poser un objet solide autour de `p` (plusieurs décalages tentés).
+func _dress_near(r: RandomNumberGenerator, model: String, p: Vector3, rot: float, extents: Vector2, variant: int = 0, spread: float = 2.5) -> Node3D:
+	for attempt in 6:
+		var q := p if attempt == 0 else p + Vector3(r.randf_range(-spread, spread), 0, r.randf_range(-spread, spread))
+		var n := _dress_solid(model, q, rot, extents, variant)
+		if n:
+			return n
+	return null
+
+
+## Point libre au hasard dans la zone (ou null : Vector3.INF).
+func _dress_spot(r: RandomNumberGenerator, radius: float, margin: float = 6.0) -> Vector3:
+	for attempt in 12:
+		var p := Vector3(r.randf_range(-half + margin, half - margin), 0, r.randf_range(-half + margin, half - margin))
+		if _dress_free(p, radius) and not _is_on_path(p, 0.5):
+			return p
+	return Vector3.INF
+
+
+## Petits végétaux en un seul lot (une seule commande de dessin) : [position, angle, échelle].
+func _dress_batch(model: String, variant: int, items: Array) -> void:
+	if items.is_empty():
+		return
+	var part: Dictionary = (ModelFactory.get_model(model, variant)["parts"] as Array)[0]
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = part["mesh"]
+	mm.instance_count = items.size()
+	for i in items.size():
+		var e: Array = items[i]
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(e[1])).scaled(Vector3.ONE * float(e[2])), e[0]))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = part["material"]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var r := Settings.detail_range()
+	if r > 0.0:
+		mi.visibility_range_end = r + 17.0   # mesurée au centre du carré (demi-diagonale ~17 m)
+		mi.visibility_range_end_margin = 4.0
+	zone.props.add_child(mi)
+
+
+func _dress_forest(r: RandomNumberGenerator) -> void:
+	var refuge := zone.build_area.has_area()
+	# Fougères en touffes dans le sous-bois (trois teintes). Tirage à part : leur nombre suit le
+	# réglage « Végétation » de chaque joueur sans déplacer les objets solides posés ensuite.
+	var fr := _dress_rng("ferns")
+	# Rangées par carré de 24 m (une teinte par carré) : seuls les carrés à l'écran sont dessinés.
+	var groups := {}
+	var clusters := int((zone.size * zone.size / 220.0) * Settings.vegetation_factor())
+	for c in clusters:
+		var center := Vector3(fr.randf_range(-half + 3, half - 3), 0, fr.randf_range(-half + 3, half - 3))
+		for k in fr.randi_range(2, 5):
+			var p := center + Vector3(fr.randf_range(-1.8, 1.8), 0, fr.randf_range(-1.8, 1.8))
+			if not zone.in_bounds(p, 1.0) or zone.is_occupied(p, 0.0) or _is_on_path(p, 0.6):
+				continue
+			if p.distance_to(zone.spawn_point) < 2.5 or _kept_clear(p, 0.6):
+				continue
+			if refuge and zone.build_area.grow(1.0).has_point(Vector2(p.x, p.z)):
+				continue
+			var key := Vector2i(int((p.x + half) / 24.0), int((p.z + half) / 24.0))
+			if not groups.has(key):
+				groups[key] = []
+			(groups[key] as Array).append([p, fr.randf() * TAU, fr.randf_range(0.85, 1.45)])
+	for key: Vector2i in groups:
+		_dress_batch("fern", (key.x * 7 + key.y * 3) % 3, groups[key])
+	# Troncs couchés.
+	for i in (4 if refuge else 8):
+		var p := _dress_spot(r, 2.4)
+		if p != Vector3.INF:
+			_dress_solid("log_fallen", p, r.randf() * TAU, Vector2(2.3, 0.4))
+	if refuge:
+		_dress_refuge(r)
+	else:
+		# Entrée : panneau de bois et tronc en travers du bas-côté.
+		var e := zone.spawn_point + Vector3(0, 0, -2.5)
+		_dress_near(r, "sign", e + Vector3(-6.8, 0, 0), 0.3, Vector2(0.2, 0.2), 0, 1.0)
+		_dress_near(r, "log_fallen", e + Vector3(8.5, 0, -2.0), 0.25, Vector2(2.3, 0.4), 0, 1.5)
+
+
+## Refuge : le seul lieu chaud. Lanternes allumées qui encadrent l'entrée du camp.
+func _dress_refuge(r: RandomNumberGenerator) -> void:
+	var area := zone.build_area
+	var gate_z := area.end.y + 3.6
+	# Centre du chemin à la hauteur de l'entrée (le chemin serpente) : les lanternes l'encadrent.
+	var path_x := 0.0
+	var hits := 0
+	var x := -14.0
+	while x <= 14.0:
+		var px := int((x + half) * SPLAT_PER_M)
+		var pz := int((gate_z + half) * SPLAT_PER_M)
+		if px >= 0 and pz >= 0 and px < res and pz < res and splat.get_pixel(px, pz).r > 0.9:
+			path_x += x
+			hits += 1
+		x += 0.25
+	if hits > 0:
+		path_x /= float(hits)
+	var posts: Array[Vector3] = []
+	for sx in [-1.0, 1.0]:
+		for dx in [2.6, 3.2, 3.8, 4.6]:
+			var p := Vector3(path_x + sx * dx, 0, gate_z)
+			if _dress_solid("lantern_post", p, (PI if sx < 0 else 0.0), Vector2(0.15, 0.15)):
+				posts.append(p)
+				break
+	# Une seule lumière pour les deux lanternes (chaque lumière ajoute une passe de rendu).
+	if not posts.is_empty():
+		var mid := Vector3.ZERO
+		for p in posts:
+			mid += p
+		_lantern_light(mid / float(posts.size()) + Vector3(0, 1.9, 0.3))
+	# Lanternes aux angles opposés du camp, sans lumière (le coût reste celui d'un objet).
+	for c in [Vector3(area.position.x - 3.6, 0, area.position.y - 3.6), Vector3(area.end.x + 3.6, 0, area.position.y - 3.6)]:
+		_dress_near(r, "lantern_post", c, r.randf() * TAU, Vector2(0.15, 0.15), 0, 1.5)
+	_dress_near(r, "sign", Vector3(path_x - 5.0, 0, gate_z + 1.5), 0.4, Vector2(0.2, 0.2), 0, 1.0)
+
+
+func _lantern_light(pos: Vector3) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = Color("ff9a48")
+	light.light_energy = 2.6
+	light.omni_range = 8.5
+	light.omni_attenuation = 1.2
+	light.shadow_enabled = false
+	light.position = pos
+	# Allumée seulement à la tombée du jour (DayNight) : aucun coût en plein jour.
+	light.add_to_group("night_lights")
+	light.visible = false
+	zone.props.add_child(light)
+
+
+func _dress_quarry(r: RandomNumberGenerator) -> void:
+	for i in 7:
+		var p := _dress_spot(r, 1.8)
+		if p != Vector3.INF:
+			_dress_solid("gravel_pile", p, r.randf() * TAU, Vector2(1.5, 1.2))
+	for i in 3:
+		var p := _dress_spot(r, 0.5)
+		if p != Vector3.INF:
+			_dress_solid("hazard_sign", p, r.randf_range(-0.6, 0.6), Vector2(0.15, 0.15))
+	var e := zone.spawn_point + Vector3(0, 0, -2.5)
+	_dress_near(r, "hazard_sign", e + Vector3(-6.6, 0, 0), 0.25, Vector2(0.15, 0.15), 0, 1.0)
+	_dress_near(r, "gravel_pile", e + Vector3(-9.5, 0, -3.0), r.randf() * TAU, Vector2(1.5, 1.2), 0, 2.0)
+	_dress_near(r, "tire_stack", e + Vector3(7.5, 0, -1.5), 0.0, Vector2(0.45, 0.45), 0, 1.0)
+
+
+func _dress_town(r: RandomNumberGenerator) -> void:
+	# Barrage improvisé à l'entrée de la ville, sur les bas-côtés de la rue principale.
+	var e := zone.spawn_point + Vector3(0, 0, -3.0)
+	_dress_near(r, "car_burnt", e + Vector3(-8.5, 0, -1.0), 0.35, Vector2(1.0, 2.2), 0, 1.5)
+	_dress_near(r, "concrete_block", e + Vector3(7.5, 0, -2.0), PI / 2 + 0.2, Vector2(1.0, 0.35), 0, 1.0)
+	_dress_near(r, "hazard_sign", e + Vector3(6.8, 0, 1.0), -0.3, Vector2(0.15, 0.15), 1, 1.0)
+	for i in 3:
+		var p := _dress_spot(r, 2.3)
+		if p != Vector3.INF:
+			_dress_solid("car_burnt", p, r.randf() * TAU, Vector2(1.0, 2.2))
+
+
+func _dress_industrial(r: RandomNumberGenerator) -> void:
+	# Cuves de stockage : la silhouette de la zone, visibles de loin.
+	var tanks := 0
+	for i in 14:
+		if tanks >= 4:
+			break
+		var p := _dress_spot(r, 3.2, 10.0)
+		if p != Vector3.INF and _dress_solid("tank", p, r.randf() * TAU, Vector2(2.4, 2.4), r.randi() % 3):
+			tanks += 1
+	for i in 4:
+		var p := _dress_spot(r, 0.5)
+		if p != Vector3.INF:
+			_dress_solid("hazard_sign", p, r.randf_range(-0.6, 0.6), Vector2(0.15, 0.15), r.randi() % 2)
+	var e := zone.spawn_point + Vector3(0, 0, -2.5)
+	_dress_near(r, "hazard_sign", e + Vector3(-6.8, 0, 0), 0.2, Vector2(0.15, 0.15), 1, 1.0)
+	_dress_near(r, "pallets", e + Vector3(7.6, 0, -1.5), 0.4, Vector2(0.65, 0.45), 1, 1.0)
+	_dress_near(r, "barrel", e + Vector3(7.0, 0, 0.8), 0.0, Vector2(0.35, 0.35), 0, 1.0)
+	_dress_near(r, "barrel", e + Vector3(-8.0, 0, -2.0), 0.0, Vector2(0.35, 0.35), 0, 1.0)
+
+
+func _dress_military(r: RandomNumberGenerator) -> void:
+	# Miradors dans deux angles du périmètre.
+	var corners := [Vector3(-20.5, 0, -24.5), Vector3(20.5, 0, -24.5), Vector3(20.5, 0, 13.5), Vector3(-20.5, 0, 13.5)]
+	var towers := 0
+	for c in corners:
+		if towers >= 2:
+			break
+		if _dress_near(r, "watchtower", c, PI if c.z > 0 else 0.0, Vector2(1.45, 1.45), 0, 1.2):
+			towers += 1
+	# Hérissons et barbelés devant la clôture sud, portail dégagé.
+	for x in [-14.0, -9.5, 9.5, 14.0]:
+		_dress_near(r, "hedgehog", Vector3(x, 0, 21.0 + r.randf_range(-0.8, 0.8)), r.randf() * TAU, Vector2(0.8, 0.8), 0, 1.0)
+	var x := -22.0
+	while x <= 22.0:
+		if absf(x) > 6.0 and r.randf() < 0.75:
+			_dress_solid("barbed_wire", Vector3(x, 0, 18.6), r.randf_range(-0.05, 0.05), Vector2(1.5, 0.4))
+		x += 3.2
+	for sx in [-1.0, 1.0]:
+		_dress_near(r, "hazard_sign", Vector3(sx * 5.0, 0, 18.8), 0.0, Vector2(0.15, 0.15), 1, 0.8)
+
+
+func _dress_toxic(r: RandomNumberGenerator) -> void:
+	# Fûts éventrés près des mares, panneaux d'alerte autour de l'impact, arbres morts, os.
+	for w in _water:
+		var c: Vector3 = w[0]
+		var rad: float = w[1]
+		for k in r.randi_range(1, 2):
+			var a := r.randf() * TAU
+			_dress_near(r, "toxic_barrel", c + Vector3(cos(a), 0, sin(a)) * (rad + 1.2), r.randf() * TAU, Vector2(0.45, 0.45), r.randi() % 2, 1.0)
+	for i in 5:
+		var p := _dress_spot(r, 0.6)
+		if p != Vector3.INF:
+			_dress_solid("toxic_barrel", p, r.randf() * TAU, Vector2(0.45, 0.45), r.randi() % 2)
+	for i in 6:
+		var a := TAU * float(i) / 6.0 + r.randf_range(-0.2, 0.2)
+		_dress_near(r, "hazard_sign", Vector3(cos(a) * 20.0, 0, -8.0 + sin(a) * 20.0), -a + PI / 2, Vector2(0.15, 0.15), 0, 1.5)
+	for i in 10:
+		var p := _dress_spot(r, 0.5)
+		if p != Vector3.INF:
+			_dress_solid("dead_tree", p, r.randf() * TAU, Vector2(0.3, 0.3), r.randi() % 4)
+	for i in 8:
+		var p := Vector3(r.randf_range(-half + 6, half - 6), 0, r.randf_range(-half + 6, half - 6))
+		_dress_decor("bones", p, r.randf() * TAU)
+	var e := zone.spawn_point + Vector3(0, 0, -2.5)
+	_dress_near(r, "hazard_sign", e + Vector3(-6.8, 0, 0), 0.2, Vector2(0.15, 0.15), 1, 1.0)
+	_dress_near(r, "toxic_barrel", e + Vector3(7.5, 0, -1.5), 1.1, Vector2(0.45, 0.45), 0, 1.0)
+	_dress_near(r, "dead_tree", e + Vector3(-9.0, 0, -3.5), 0.7, Vector2(0.3, 0.3), 1, 1.5)
 
 
 ## Petits éléments de décor : effacés au-delà de la distance d'affichage des détails.

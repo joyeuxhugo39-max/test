@@ -30,6 +30,11 @@ func _ready() -> void:
 	var world: Node = load("res://scenes/game.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(world)
 	await get_tree().create_timer(2.5).timeout
+	# Écran noir tant que les shaders se préparent (plus ou moins long selon la machine).
+	var waited := 0.0
+	while waited < 30.0 and float((Game.world.screen_fx.material as ShaderMaterial).get_shader_parameter("fade")) > 0.01:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
 	if args.size() > 4 and args[4] != "-":
 		var xz := args[4].split_floats(",")
 		Game.world.player.global_position = Vector3(xz[0], 0.0, xz[1])

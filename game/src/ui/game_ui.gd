@@ -106,6 +106,7 @@ func open_screen(id: String) -> void:
 		_close_current(false, false)
 	current = screens[id]
 	current.open(switching)
+	hud.set_screen_open(true)
 	# En multijoueur, le monde continue de tourner pendant les menus.
 	if current.pauses and not Net.is_active():
 		get_tree().paused = true
@@ -134,6 +135,7 @@ func _on_screen_closed(s: UIScreen) -> void:
 	if s.pauses:
 		get_tree().paused = false
 	if current == null:
+		hud.set_screen_open(false)
 		var player := _player()
 		if player:
 			player.input_blocked = false

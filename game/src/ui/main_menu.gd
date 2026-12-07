@@ -1,6 +1,6 @@
 extends Node3D
-## Menu principal : décor 3D vivant (lisière de forêt au crépuscule, feu de
-## camp, survivant, silhouettes d'infectés dans la brume) et interface :
+## Menu principal : décor 3D vivant (veillée à la lisière de la forêt à l'heure
+## bleue, feu de camp, survivant, silhouettes d'infectés dans la brume) et interface :
 ## continuer, nouvelle partie (nom, mode, emplacement), charger / supprimer
 ## une sauvegarde, rejoindre la partie d'un ami, paramètres, quitter.
 
@@ -16,6 +16,8 @@ const MODES := {
 	},
 }
 
+const LOGO_SHADER := preload("res://assets/shaders/logo.gdshader")
+
 var _ui: Control
 var _menu: VBoxContainer
 var _side: PanelContainer
@@ -23,7 +25,11 @@ var _side_body: VBoxContainer
 var _side_title: Label
 var _fade: ColorRect
 var _continue_button: Button
-var _title_box: VBoxContainer
+var _continue_info: Label
+var _logo_mat: ShaderMaterial
+var _glow: TextureRect
+var _tagline_box: VBoxContainer
+var _footer: Control
 var _side_tween: Tween
 var _busy := false
 
@@ -51,6 +57,9 @@ var _center := Vector3.ZERO
 var _time := 0.0
 var _ember_t := 0.0
 var _zone: Zone
+## 0 : le feu au tiers droit ; 1 : recadré entre le menu et le panneau ouvert.
+var _frame := 0.0
+var _frame_tween: Tween
 
 
 func _ready() -> void:
@@ -60,35 +69,47 @@ func _ready() -> void:
 	_build_ui()
 	Audio.play_music("music_menu", 2.5)
 	Audio.play_ambience("amb_wind", 2.5)
-	_fade_to(0.0, 1.2)
+	_fade_to(0.0, 1.4)
 	_intro()
 
 
-## Entrée en scène : titre, puis boutons qui glissent l'un après l'autre.
+## Entrée en scène : le logo se révèle comme une braise qui prend, puis la devise,
+## les choix du menu (l'un après l'autre) et le pied de page.
 func _intro() -> void:
-	var items: Array = [_title_box]
+	_logo_mat.set_shader_parameter("reveal", 0.0)
+	_glow.modulate.a = 0.0
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_method(_set_reveal, 0.0, 1.0, 1.4).set_delay(0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_glow, "modulate:a", 1.0, 1.4).set_delay(0.45)
+	var items: Array = [_tagline_box]
 	for b in _menu.get_children():
 		items.append(b)
-	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	items.append(_footer)
 	for i in items.size():
 		var c: Control = items[i]
 		c.modulate.a = 0.0
-		var delay := 0.35 + i * 0.07 + (0.25 if i > 0 else 0.0)
-		tw.tween_property(c, "modulate:a", 1.0, 0.5).set_delay(delay)
-	# Les boutons sont placés par leur conteneur : on anime un décalage de marge.
-	for i in range(1, items.size()):
-		var b: Button = items[i]
+		tw.tween_property(c, "modulate:a", 1.0, 0.45).set_delay(0.85 + i * 0.07)
+	# Les choix sont placés par leur conteneur : on anime un décalage de marge.
+	for i in _menu.get_child_count():
+		var b := _menu.get_child(i) as Button
 		var sb := (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
 		b.add_theme_stylebox_override("normal", sb)
 		var base := sb.content_margin_left
-		sb.content_margin_left = base + 40.0
-		tw.tween_property(sb, "content_margin_left", base, 0.55).set_delay(0.6 + i * 0.07)
+		sb.content_margin_left = base + 36.0
+		tw.tween_property(sb, "content_margin_left", base, 0.5).set_delay(1.0 + i * 0.07)
+		if b == _continue_button:
+			_continue_info.offset_left = base + 36.0
+			tw.tween_property(_continue_info, "offset_left", base, 0.5).set_delay(1.0 + i * 0.07)
+
+
+func _set_reveal(v: float) -> void:
+	_logo_mat.set_shader_parameter("reveal", v)
 
 
 ## Cendres qui dérivent devant le décor.
 func _build_ash() -> CPUParticles2D:
 	var p := CPUParticles2D.new()
-	p.amount = 90
+	p.amount = 70
 	p.lifetime = 9.0
 	p.preprocess = 9.0
 	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
@@ -97,66 +118,44 @@ func _build_ash() -> CPUParticles2D:
 	p.direction = Vector2(0.35, -1.0)
 	p.spread = 25.0
 	p.gravity = Vector2(14, -6)
-	p.initial_velocity_min = 40.0
-	p.initial_velocity_max = 95.0
+	p.initial_velocity_min = 30.0
+	p.initial_velocity_max = 80.0
 	p.angular_velocity_min = -60.0
 	p.angular_velocity_max = 60.0
-	p.scale_amount_min = 2.0
-	p.scale_amount_max = 5.0
+	p.scale_amount_min = 1.5
+	p.scale_amount_max = 4.0
 	var g := Gradient.new()
 	g.set_color(0, Color(1.0, 0.75, 0.45, 0.0))
-	g.add_point(0.15, Color(1.0, 0.72, 0.42, 0.8))
-	g.add_point(0.6, Color(0.85, 0.82, 0.78, 0.5))
-	g.set_color(g.get_point_count() - 1, Color(0.8, 0.8, 0.8, 0.0))
+	g.add_point(0.15, Color(1.0, 0.7, 0.4, 0.75))
+	g.add_point(0.6, Color(0.78, 0.8, 0.82, 0.4))
+	g.set_color(g.get_point_count() - 1, Color(0.75, 0.78, 0.8, 0.0))
 	p.color_ramp = g
 	return p
 
 
 # --- Décor 3D ----------------------------------------------------------------------------
 
+## Veillée à la lisière de la Forêt des Pendus, à l'heure bleue : un feu de camp seul
+## point chaud dans la brume froide, un survivant accroupi, son bivouac, et des
+## silhouettes d'infectés qui rôdent au loin.
 func _build_backdrop() -> void:
 	var dn := DayNight.new()
-	dn.forced_hour = 19.7
+	dn.forced_hour = 20.4
 	add_child(dn)
+	dn.set_look(BiomeLook.menu())
 	# Zone de forêt générée à partir d'une graine fixe : le décor est toujours le même.
 	var saved_states := Game.zone_states
 	var saved_seed := Game.world_seed
 	Game.world_seed = 20261204
 	Game.zone_states = {}
-	_zone = ZoneBuilder.build("forest")
+	# Le camp (feu, survivant, tente, voiture) est composé à la main : l'habillage l'évite.
+	_zone = ZoneBuilder.build("forest", [[Vector3(0, 0, -4), 12.5]])
 	Game.zone_states = saved_states
 	Game.world_seed = saved_seed
 	add_child(_zone)
-	dn.zone_fog_density = 0.01
 	_center = _zone.spawn_point + Vector3(0, 0, -4)
-	# Feu de camp et survivant.
-	var fire := ModelFactory.instantiate("campfire")
-	fire.position = _center
-	add_child(fire)
-	_fire_light = OmniLight3D.new()
-	_fire_light.light_color = Color("ff9a48")
-	_fire_light.omni_range = 9.0
-	_fire_light.light_energy = 2.4
-	_fire_light.shadow_enabled = Settings.graphics("shadows") >= 2
-	_fire_light.position = _center + Vector3(0, 0.8, 0)
-	add_child(_fire_light)
-	var flames := Effects.make_fire(1.1)
-	flames.position = _center + Vector3(0, 0.2, 0)
-	add_child(flames)
-	var survivor := HumanoidModel.new()
-	survivor.shirt_color = Color("5a4a36")
-	survivor.pants_color = Color("3a3a36")
-	survivor.sneaking = true
-	add_child(survivor)
-	survivor.position = _center + Vector3(-1.4, 0, 0.6)
-	survivor.rotation.y = atan2(1.4, -0.6) + PI
-	var tent := ModelFactory.instantiate("tent")
-	tent.position = _center + Vector3(2.6, 0, -1.8)
-	tent.rotation.y = -0.5
-	add_child(tent)
-	var crate := ModelFactory.instantiate("crate")
-	crate.position = _center + Vector3(1.6, 0, 1.0)
-	add_child(crate)
+	_build_camp()
+	_build_mist()
 	# Silhouettes d'infectés qui errent dans la brume.
 	for i in 4:
 		var z := HumanoidModel.new()
@@ -171,17 +170,87 @@ func _build_backdrop() -> void:
 		z.position = _center + Vector3(sin(angle) * radius, 0, -cos(angle) * radius)
 		_walkers.append([z, angle, radius, 0.012 + i * 0.004])
 	_camera = Camera3D.new()
-	_camera.fov = 42
+	_camera.fov = 40
 	_camera.far = 300
 	add_child(_camera)
 	_update_camera(0.0)
 
 
+func _prop(id: String, offset: Vector3, yaw: float = 0.0, s: float = 1.0) -> Node3D:
+	var n := ModelFactory.instantiate(id)
+	n.position = _center + offset
+	n.rotation.y = yaw
+	n.scale = Vector3.ONE * s
+	add_child(n)
+	return n
+
+
+func _build_camp() -> void:
+	_prop("campfire", Vector3.ZERO)
+	_fire_light = OmniLight3D.new()
+	_fire_light.light_color = Color("ff8c3c")
+	_fire_light.omni_range = 11.0
+	_fire_light.omni_attenuation = 1.4
+	_fire_light.light_energy = 2.8
+	_fire_light.shadow_enabled = Settings.graphics("shadows") >= 2
+	_fire_light.position = _center + Vector3(0, 0.7, 0)
+	add_child(_fire_light)
+	var flames := Effects.make_fire(1.1)
+	flames.position = _center + Vector3(0, 0.2, 0)
+	add_child(flames)
+	var smoke := Effects.make_smoke(Color(0.2, 0.21, 0.23), 9.0)
+	smoke.position = _center + Vector3(0, 0.6, 0)
+	add_child(smoke)
+	# Le survivant, assis sur une souche de l'autre côté du feu, se réchauffe les mains.
+	# En face, une seconde souche reste vide.
+	var seat := Vector3(-1.6, 0, -0.75)
+	_prop("stump", seat + Vector3(0, -0.08, 0.05), 0.3, 0.85)
+	var survivor := HumanoidModel.new()
+	survivor.shirt_color = Color("4a4234")
+	survivor.pants_color = Color("34362f")
+	survivor.sitting = true
+	survivor.set_equipment("wool_hat", "leather_jacket", "", "")
+	add_child(survivor)
+	survivor.position = _center + seat
+	survivor.rotation.y = atan2(seat.x, seat.z)
+	_prop("stump", Vector3(1.35, -0.08, -0.6), 1.2, 0.85)
+	# Bivouac : tente, sac posé, bois ramassé, bidon ; une épave calcinée dans la brume.
+	_prop("tent", Vector3(1.4, 0, -3.6), 0.35)
+	_prop("bag", Vector3(-2.25, 0, -0.2), 0.9)
+	_prop("branches", Vector3(0.95, 0, 0.95), 0.6)
+	_prop("barrel", Vector3(-2.9, 0, -2.6), 0.3)
+	_prop("car_burnt", Vector3(-2.4, 0, -11.0), 0.55)
+	# Cendre qui tombe doucement autour du camp.
+	var ash := Atmosphere.motes("ash", Vector3(9, 3, 9), 90, Color(0.78, 0.8, 0.84, 0.55))
+	ash.position = _center + Vector3(0, 2.5, 0)
+	add_child(ash)
+
+
+## Nappes de brume froide derrière le camp et au ras du sol : profondeur et mystère.
+func _build_mist() -> void:
+	var look := BiomeLook.menu()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4021
+	for i in look.fog_banks:
+		var a := -1.1 + i * (2.0 / maxf(look.fog_banks - 1, 1)) + rng.randf_range(-0.12, 0.12)
+		var r := rng.randf_range(9.0, 22.0)
+		var bank := Atmosphere.fog_bank(Vector2(rng.randf_range(12.0, 20.0), rng.randf_range(3.5, 5.5)), look.fog_bank_color, rng.randf_range(0.28, 0.42))
+		bank.position = _center + Vector3(sin(a) * r, -0.4, -cos(a) * r)
+		add_child(bank)
+	for p in [Vector3(-5, 0.25, -6), Vector3(6, 0.3, -9), Vector3(0, 0.2, -16)]:
+		var flat := Atmosphere.fog_bank(Vector2(16, 12), look.fog_bank_color, 0.3, false)
+		flat.position = _center + p
+		add_child(flat)
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	_update_camera(delta)
+	var flick := sin(_time * 11.0) * 0.25 + sin(_time * 23.0) * 0.15 + sin(_time * 3.1) * 0.12
 	if _fire_light:
-		_fire_light.light_energy = 2.2 + sin(_time * 11.0) * 0.25 + sin(_time * 23.0) * 0.15
+		_fire_light.light_energy = 2.6 + flick
+	if _glow:
+		_glow.self_modulate.a = 0.85 + flick * 0.25
 	_ember_t -= delta
 	if _ember_t <= 0.0 and _zone:
 		_ember_t = 0.35
@@ -197,16 +266,49 @@ func _process(delta: float) -> void:
 			z.rotation.y = atan2(-v.x, -v.z)
 
 
+## Caméra basse, à hauteur d'homme, qui respire lentement : le feu tient le tiers droit
+## de l'image, la gauche reste sombre pour le menu.
 func _update_camera(_delta: float) -> void:
 	if _camera == null:
 		return
-	var a := 0.35 + sin(_time * 0.05) * 0.25
-	var pos := _center + Vector3(sin(a) * 9.0, 3.2 + sin(_time * 0.11) * 0.3, cos(a) * 9.0)
+	var a := 0.42 + sin(_time * 0.045) * 0.1
+	var r := 7.4 + sin(_time * 0.07) * 0.35
+	var pos := _center + Vector3(sin(a) * r, 1.75 + sin(_time * 0.11) * 0.12, cos(a) * r)
 	_camera.position = pos
-	_camera.look_at(_center + Vector3(-1.5, 1.2, 0))
+	var aim := Vector3(-1.9, 1.15, 0.2).lerp(Vector3(1.3, 1.05, -0.6), _frame)
+	_camera.look_at(_center + aim.rotated(Vector3.UP, a - 0.42))
+
+
+## Recadrage en douceur quand un panneau s'ouvre ou se ferme.
+func _reframe(to: float) -> void:
+	if _frame_tween:
+		_frame_tween.kill()
+	_frame_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_frame_tween.tween_property(self, "_frame", to, 1.1)
 
 
 # --- Interface ---------------------------------------------------------------------------
+
+func _gradient_rect(colors: Array, from: Vector2, to: Vector2, radial: bool = false) -> TextureRect:
+	var grad := Gradient.new()
+	grad.set_color(0, colors[0])
+	for i in range(1, colors.size() - 1):
+		grad.add_point(float(i) / (colors.size() - 1), colors[i])
+	grad.set_color(grad.get_point_count() - 1, colors[colors.size() - 1])
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill_from = from
+	gt.fill_to = to
+	gt.fill = GradientTexture2D.FILL_RADIAL if radial else GradientTexture2D.FILL_LINEAR
+	gt.width = 256
+	gt.height = 256 if radial else 4
+	var r := TextureRect.new()
+	r.texture = gt
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -216,66 +318,73 @@ func _build_ui() -> void:
 	_ui.theme = UITheme.theme
 	layer.add_child(_ui)
 	_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Assombrissement à gauche pour la lisibilité.
-	var shade := TextureRect.new()
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0, 0, 0, 0.82))
-	grad.set_color(1, Color(0, 0, 0, 0.0))
-	var gt := GradientTexture2D.new()
-	gt.gradient = grad
-	gt.fill_to = Vector2(1, 0)
-	gt.width = 256
-	gt.height = 4
-	shade.texture = gt
-	shade.stretch_mode = TextureRect.STRETCH_SCALE
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Vignette d'objectif, puis assombrissement à gauche pour la lisibilité du menu.
+	var vignette := _gradient_rect([Color(0, 0, 0, 0), Color(0, 0, 0, 0.05), Color(0.0, 0.01, 0.02, 0.6)], Vector2(0.5, 0.5), Vector2(1.08, 1.0), true)
+	_ui.add_child(vignette)
+	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := _gradient_rect([Color(0.01, 0.012, 0.012, 0.9), Color(0.01, 0.012, 0.012, 0.62), Color(0, 0, 0, 0)], Vector2(0, 0), Vector2(1, 0))
 	_ui.add_child(shade)
 	shade.anchor_bottom = 1.0
-	shade.anchor_right = 0.55
-	shade.offset_right = 0
-	shade.offset_bottom = 0
+	shade.anchor_right = 0.6
+	_ui.add_child(_build_ash())
 
 	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 6)
+	left.add_theme_constant_override("separation", 0)
 	_ui.add_child(left)
-	left.anchor_top = 0.0
 	left.anchor_bottom = 1.0
-	left.offset_left = 110
-	left.offset_top = 120
-	left.offset_right = 110 + 520
-	left.offset_bottom = -60
-	_ui.add_child(_build_ash())
-	_ui.move_child(_ui.get_child(_ui.get_child_count() - 1), 1)
-	_title_box = VBoxContainer.new()
-	_title_box.add_theme_constant_override("separation", 6)
-	left.add_child(_title_box)
-	var title := UITheme.label("CENDRES", "TitleLabel")
-	title.add_theme_font_size_override("font_size", 112)
-	title.add_theme_constant_override("outline_size", 14)
-	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.35))
-	_title_box.add_child(title)
-	var rule := HBoxContainer.new()
-	rule.add_theme_constant_override("separation", 12)
-	_title_box.add_child(rule)
-	var line := ColorRect.new()
-	line.color = UITheme.ACCENT
-	line.custom_minimum_size = Vector2(64, 3)
-	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	rule.add_child(line)
-	var tag := UITheme.label("SURVIE  ·  COOPÉRATION  ·  RECONSTRUCTION", "SmallLabel")
-	tag.add_theme_color_override("font_color", UITheme.ACCENT)
-	tag.add_theme_font_override("font", UITheme.font_bold)
-	rule.add_child(tag)
+	left.offset_left = 116
+	left.offset_top = 104
+	left.offset_right = 116 + 620
+	left.offset_bottom = -52
+	left.add_child(_build_logo())
+	_tagline_box = VBoxContainer.new()
+	_tagline_box.add_theme_constant_override("separation", 10)
+	left.add_child(_tagline_box)
+	var chron := HBoxContainer.new()
+	chron.add_theme_constant_override("separation", 14)
+	_tagline_box.add_child(chron)
+	for i in 2:
+		var line := ColorRect.new()
+		line.color = Color(UITheme.BRASS, 0.55)
+		line.custom_minimum_size = Vector2(46 if i == 0 else 120, 1)
+		line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		chron.add_child(line)
+		if i == 0:
+			var ct := UITheme.label("CHRONIQUES DE MORNEVAL", "CapsLabel")
+			ct.add_theme_font_size_override("font_size", 19)
+			ct.add_theme_constant_override("outline_size", 0)
+			ct.add_theme_color_override("font_color", UITheme.BRASS)
+			chron.add_child(ct)
 	var subtitle := UITheme.label("Ce qui reste du monde vous appartient… si vous survivez.", "NoteLabel")
-	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_title_box.add_child(subtitle)
+	subtitle.add_theme_font_size_override("font_size", 22)
+	subtitle.add_theme_color_override("font_color", Color(UITheme.TEXT_DIM, 0.9))
+	_tagline_box.add_child(subtitle)
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 60)
+	gap.custom_minimum_size = Vector2(0, 54)
 	left.add_child(gap)
 	_menu = VBoxContainer.new()
-	_menu.add_theme_constant_override("separation", 8)
+	_menu.add_theme_constant_override("separation", 4)
 	left.add_child(_menu)
 	_continue_button = _menu_button("Continuer", _on_continue)
+	_continue_info = UITheme.label("", "SmallLabel")
+	_continue_info.add_theme_color_override("font_color", Color(UITheme.BRASS, 0.95))
+	_continue_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_continue_button.add_child(_continue_info)
+	_continue_info.anchor_top = 1.0
+	_continue_info.anchor_bottom = 1.0
+	_continue_info.offset_top = -34
+	_continue_info.offset_bottom = -10
+	_continue_info.offset_left = 26
+	_continue_info.offset_right = 600
+	for st in ["hover", "pressed", "hover_pressed"]:
+		var sb := (_continue_button.get_theme_stylebox(st) as StyleBoxFlat).duplicate() as StyleBoxFlat
+		sb.content_margin_bottom += 26.0
+		_continue_button.add_theme_stylebox_override(st, sb)
+	var cn := (_continue_button.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
+	cn.content_margin_bottom += 26.0
+	_continue_button.add_theme_stylebox_override("normal", cn)
+	_continue_button.mouse_entered.connect(func() -> void: _continue_info.offset_left = 34)
+	_continue_button.mouse_exited.connect(func() -> void: _continue_info.offset_left = 26)
 	_menu_button("Nouvelle partie", _show_new_game)
 	_menu_button("Charger une partie", _show_load)
 	_menu_button("Rejoindre une partie", _show_join)
@@ -285,11 +394,75 @@ func _build_ui() -> void:
 	var filler := Control.new()
 	filler.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(filler)
-	var version := UITheme.label("Version 0.1  ·  Godot %s  ·  Fait de code, de bruit et de cendres" % Engine.get_version_info()["string"], "SmallLabel")
-	version.modulate = Color(1, 1, 1, 0.55)
-	left.add_child(version)
+	_footer = _build_footer()
+	_ui.add_child(_footer)
 	_refresh_continue()
+	_build_side()
 
+	_fade = ColorRect.new()
+	_fade.color = Color.BLACK
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_fade)
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	Net.join_result.connect(_on_join_result)
+	# Retour au menu après une session interrompue (hôte parti, connexion perdue).
+	if Net.last_message != "":
+		_show_join()
+		_set_join_status(Net.last_message, "bad")
+		Net.last_message = ""
+
+
+## Logo « CENDRES » : capitales pochoir couleur os, rongées de cendre et chauffées
+## par une lueur de braise qui palpite sous les lettres.
+func _build_logo() -> Control:
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(620, 150)
+	_glow = _gradient_rect([Color(1.0, 0.52, 0.18, 0.5), Color(0.9, 0.36, 0.1, 0.2), Color(0.6, 0.2, 0.05, 0.0)], Vector2(0.5, 0.5), Vector2(1.0, 0.5), true)
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_glow.material = add
+	box.add_child(_glow)
+	_glow.position = Vector2(-110, 44)
+	_glow.size = Vector2(820, 210)
+	var logo := UITheme.label("CENDRES", "TitleLabel")
+	logo.add_theme_font_override("font", UITheme.font_logo)
+	logo.add_theme_font_size_override("font_size", 150)
+	logo.add_theme_constant_override("outline_size", 0)
+	logo.add_theme_constant_override("line_spacing", 0)
+	_logo_mat = ShaderMaterial.new()
+	_logo_mat.shader = LOGO_SHADER
+	logo.material = _logo_mat
+	box.add_child(logo)
+	logo.position = Vector2(-6, -18)
+	logo.resized.connect(func() -> void: _logo_mat.set_shader_parameter("size", logo.size))
+	_logo_mat.set_shader_parameter("size", Vector2(620, 180))
+	return box
+
+
+func _build_footer() -> Control:
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 18)
+	foot.anchor_top = 1.0
+	foot.anchor_bottom = 1.0
+	foot.anchor_right = 1.0
+	foot.offset_left = 116
+	foot.offset_right = -64
+	foot.offset_top = -50
+	foot.offset_bottom = -22
+	var version := UITheme.label("Version 0.1%s  ·  Godot %s" % [_build_label(), Engine.get_version_info()["string"]], "SmallLabel")
+	version.modulate = Color(1, 1, 1, 0.5)
+	foot.add_child(version)
+	var fill := Control.new()
+	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(fill)
+	var coop := UITheme.label("SOLO OU COOPÉRATION JUSQU'À 4 SURVIVANTS", "CapsLabel")
+	coop.add_theme_font_size_override("font_size", 15)
+	coop.add_theme_color_override("font_color", Color(UITheme.TEXT_DIM, 0.75))
+	foot.add_child(coop)
+	return foot
+
+
+func _build_side() -> void:
 	_side = PanelContainer.new()
 	_side.visible = false
 	_ui.add_child(_side)
@@ -306,20 +479,23 @@ func _build_ui() -> void:
 	UITheme.add_corner_frame(_side, UITheme.ACCENT_DIM, 18.0, 3.0)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 22)
+		margin.add_theme_constant_override("margin_" + side, 10)
 	_side.add_child(margin)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 14)
 	margin.add_child(v)
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
 	v.add_child(head)
 	_side_title = UITheme.label("", "ScreenTitleLabel")
 	_side_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_side_title)
 	var esc := UITheme.keycap(Settings.action_label("pause"), 14)
 	esc.modulate.a = 0.75
+	esc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(esc)
 	var close := UITheme.button("Fermer")
+	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	close.pressed.connect(_close_side)
 	head.add_child(close)
 	v.add_child(UITheme.separator())
@@ -332,23 +508,11 @@ func _build_ui() -> void:
 	_side_body.add_theme_constant_override("separation", 12)
 	scroll.add_child(_side_body)
 
-	_fade = ColorRect.new()
-	_fade.color = Color.BLACK
-	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(_fade)
-	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	Net.join_result.connect(_on_join_result)
-	# Retour au menu après une session interrompue (hôte parti, connexion perdue).
-	if Net.last_message != "":
-		_show_join()
-		_set_join_status(Net.last_message, "bad")
-		Net.last_message = ""
-
 
 func _menu_button(text: String, cb: Callable) -> Button:
 	var b := UITheme.button(text, "MenuButtonLarge")
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(420, 0)
+	b.custom_minimum_size = Vector2(460, 0)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.pressed.connect(cb)
 	_menu.add_child(b)
@@ -360,7 +524,7 @@ func _refresh_continue() -> void:
 	_continue_button.visible = slot > 0
 	if slot > 0:
 		var m := SaveSystem.slot_meta(slot)
-		_continue_button.text = "Continuer  —  %s, jour %d" % [str(m.get("name", "Survivant")), int(m.get("day", 1))]
+		_continue_info.text = "%s  ·  %s  ·  %s" % [str(m.get("name", "Survivant")), str(m.get("time", "Jour %d" % int(m.get("day", 1)))).replace(" — ", ", "), str(m.get("zone", ""))]
 
 
 func _open_side(title_text: String) -> void:
@@ -378,6 +542,7 @@ func _open_side(title_text: String) -> void:
 		_side_tween.tween_property(_side, "modulate:a", 1.0, 0.2)
 		_side_tween.tween_property(_side, "offset_right", base, 0.25)
 		_side_tween.tween_property(_side, "offset_left", -860.0, 0.25)
+		_reframe(1.0)
 	_side.visible = true
 	Audio.ui("ui_open")
 
@@ -388,6 +553,7 @@ func _close_side() -> void:
 		Net.leave()
 	if _side.visible:
 		_side.visible = false
+		_reframe(0.0)
 		Audio.ui("ui_close")
 		_refresh_continue()
 
@@ -402,13 +568,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _show_new_game() -> void:
 	_open_side("Nouvelle partie")
-	_side_body.add_child(UITheme.label("NOM DU SURVIVANT", "SubHeaderLabel"))
+	_side_body.add_child(UITheme.section("NOM DU SURVIVANT"))
 	_name_edit = LineEdit.new()
 	_name_edit.text = "Survivant"
 	_name_edit.max_length = 20
 	_name_edit.custom_minimum_size = Vector2(0, 48)
 	_side_body.add_child(_name_edit)
-	_side_body.add_child(UITheme.label("MODE DE JEU", "SubHeaderLabel"))
+	_side_body.add_child(UITheme.section("MODE DE JEU"))
 	var modes := HBoxContainer.new()
 	modes.add_theme_constant_override("separation", 12)
 	_side_body.add_child(modes)
@@ -433,7 +599,7 @@ func _show_new_game() -> void:
 		card.pressed.connect(_select_mode.bind(id))
 		modes.add_child(card)
 		_mode_cards[id] = card
-	_side_body.add_child(UITheme.label("EMPLACEMENT DE SAUVEGARDE", "SubHeaderLabel"))
+	_side_body.add_child(UITheme.section("EMPLACEMENT DE SAUVEGARDE"))
 	_slot_buttons.clear()
 	_new_slot = -1
 	for s in range(1, SaveSystem.SLOT_COUNT + 1):
@@ -498,36 +664,100 @@ func _start_new_game() -> void:
 
 func _show_load() -> void:
 	_open_side("Charger une partie")
-	var any := false
+	var latest := SaveSystem.latest_slot()
 	for s in range(1, SaveSystem.SLOT_COUNT + 1):
-		var row := PanelContainer.new()
-		row.theme_type_variation = "InsetPanel"
-		_side_body.add_child(row)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 14)
-		row.add_child(h)
-		var info := VBoxContainer.new()
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(info)
-		if not SaveSystem.has_save(s):
-			info.add_child(UITheme.label("Emplacement %d" % s, "HeaderLabel"))
-			info.add_child(UITheme.label("Vide", "SmallLabel"))
-			continue
-		any = true
-		var m := SaveSystem.slot_meta(s)
-		info.add_child(UITheme.label("%s  ·  niveau %d" % [str(m.get("name", "Survivant")), int(m.get("level", 1))], "HeaderLabel"))
-		var mode_name: String = MODES.get(str(m.get("mode", "survival")), MODES["survival"])["name"]
-		info.add_child(UITheme.label("%s  ·  %s  ·  mode %s" % [str(m.get("time", "")), str(m.get("zone", "")), mode_name], "SmallLabel"))
-		info.add_child(UITheme.label("Temps de jeu %s  ·  enregistrée le %s" % [_format_time(float(m.get("play_time", 0.0))), str(m.get("saved_at", "")).replace("T", " à ")], "SmallLabel"))
+		_side_body.add_child(_save_card(s, s == latest))
+
+
+## Carte d'une sauvegarde : numéro d'emplacement, survivant, lieu et jour, progression,
+## puis les actions. Un emplacement libre propose d'y commencer une partie.
+func _save_card(s: int, latest: bool) -> Control:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UITheme.tex_box("slot", 10.0, 16.0))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	card.add_child(h)
+	var num := UITheme.label("%02d" % s, "TitleLabel")
+	num.add_theme_font_size_override("font_size", 46)
+	num.add_theme_constant_override("outline_size", 0)
+	num.custom_minimum_size = Vector2(62, 0)
+	num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(num)
+	var bar := ColorRect.new()
+	bar.custom_minimum_size = Vector2(1, 0)
+	bar.color = Color(UITheme.BORDER_LIGHT, 0.6)
+	h.add_child(bar)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info.add_theme_constant_override("separation", 2)
+	h.add_child(info)
+	if not SaveSystem.has_save(s):
+		num.add_theme_color_override("font_color", Color(UITheme.TEXT_DARK, 0.7))
+		info.add_child(UITheme.label("Emplacement libre", "HeaderLabel"))
+		var hint := UITheme.label("Une nouvelle histoire peut commencer ici.", "NoteLabel")
+		hint.add_theme_color_override("font_color", UITheme.TEXT_DARK)
+		info.add_child(hint)
+		var here := UITheme.button("Commencer ici")
+		here.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		here.pressed.connect(func() -> void:
+			_show_new_game()
+			_select_slot(s))
+		h.add_child(here)
+		return card
+	var m := SaveSystem.slot_meta(s)
+	num.add_theme_color_override("font_color", UITheme.ACCENT if latest else UITheme.TEXT_DIM)
+	if m.is_empty():
+		info.add_child(UITheme.label("Sauvegarde illisible", "HeaderLabel"))
+		info.add_child(UITheme.label("Ce fichier est abîmé : il ne peut pas être chargé.", "SmallLabel"))
+	else:
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 10)
+		info.add_child(top)
+		top.add_child(UITheme.label(str(m.get("name", "Survivant")), "HeaderLabel"))
+		var mode_id := str(m.get("mode", "survival"))
+		var badge := _badge(MODES.get(mode_id, MODES["survival"])["name"].to_upper(), UITheme.BAD if mode_id == "hardcore" else UITheme.BRASS)
+		top.add_child(badge)
+		if latest:
+			top.add_child(_badge("DERNIÈRE PARTIE", UITheme.ACCENT))
+		var where := UITheme.label("%s  ·  %s" % [str(m.get("zone", "")), str(m.get("time", "")).replace(" — ", ", ")], "")
+		where.add_theme_color_override("font_color", UITheme.TEXT)
+		info.add_child(where)
+		var saved := UITheme.format_date(str(m.get("saved_at", "")))
+		var stats := UITheme.label("Niveau %d  ·  %s de jeu  ·  enregistrée le %s" % [int(m.get("level", 1)), _format_time(float(m.get("play_time", 0.0))), saved], "SmallLabel")
+		info.add_child(stats)
+	var actions := VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
+	actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(actions)
+	if not m.is_empty():
 		var load_b := UITheme.button("Charger", "AccentButton")
-		load_b.custom_minimum_size = Vector2(130, 0)
+		load_b.custom_minimum_size = Vector2(150, 0)
 		load_b.pressed.connect(_load_slot.bind(s))
-		h.add_child(load_b)
-		var del := UITheme.button("Supprimer")
-		del.pressed.connect(_delete_slot.bind(s, del))
-		h.add_child(del)
-	if not any:
-		_side_body.add_child(UITheme.label("Aucune sauvegarde pour l'instant. Commencez une nouvelle partie !", "NoteLabel"))
+		actions.add_child(load_b)
+	var del := UITheme.button("Supprimer")
+	del.custom_minimum_size = Vector2(150, 0)
+	del.add_theme_font_size_override("font_size", 16)
+	del.pressed.connect(_delete_slot.bind(s, del))
+	actions.add_child(del)
+	return card
+
+
+## Petite étiquette en capitales (mode de jeu, dernière partie).
+func _badge(text: String, col: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := UITheme.flat_box(Color(col, 0.12), Color(col, 0.55), 1, 1, 0.0)
+	sb.content_margin_left = 7
+	sb.content_margin_right = 7
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 1
+	p.add_theme_stylebox_override("panel", sb)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var l := UITheme.label(text, "CapsLabel")
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", col)
+	p.add_child(l)
+	return p
 
 
 func _format_time(seconds: float) -> String:
@@ -574,7 +804,7 @@ func _show_join() -> void:
 	_join_busy = false
 	_open_side("Rejoindre une partie")
 	_join_text("Rejoignez la partie d'un ami avec votre survivant coop. Votre ami ouvre sa partie depuis le menu Pause > Multijoueur (touche %s) et vous envoie un code d'invitation." % Settings.action_label("multiplayer"), "SmallLabel")
-	_side_body.add_child(UITheme.label("VOTRE SURVIVANT COOP", "SubHeaderLabel"))
+	_side_body.add_child(UITheme.section("VOTRE SURVIVANT COOP"))
 	var saved := SaveSystem.load_coop_character()
 	_join_name = LineEdit.new()
 	_join_name.max_length = 16
@@ -584,9 +814,9 @@ func _show_join() -> void:
 	if saved.is_empty():
 		_join_text("Nouveau survivant : il commence avec l'équipement de départ et sera enregistré sur cet appareil.", "SmallLabel")
 	else:
-		_join_text("Niveau %d  ·  enregistré le %s. Il garde son inventaire et sa progression d'une partie à l'autre." % [int(saved.get("level", 1)), str(saved.get("saved_at", "")).replace("T", " à ")], "SmallLabel")
+		_join_text("Niveau %d  ·  enregistré le %s. Il garde son inventaire et sa progression d'une partie à l'autre." % [int(saved.get("level", 1)), UITheme.format_date(str(saved.get("saved_at", "")))], "SmallLabel")
 
-	_side_body.add_child(UITheme.label("PAR CODE D'INVITATION", "SubHeaderLabel"))
+	_side_body.add_child(UITheme.section("PAR CODE D'INVITATION"))
 	if Net.webrtc_available():
 		_join_text("1. Collez le code d'invitation reçu de l'hôte :", "SmallLabel")
 		_join_invite = TextEdit.new()
@@ -615,7 +845,7 @@ func _show_join() -> void:
 		_join_text("Les codes d'invitation fonctionnent dans la version navigateur du jeu (lien sur la page GitHub du projet). Sur PC, rejoignez par adresse IP.", "NoteLabel")
 
 	if Net.enet_available():
-		_side_body.add_child(UITheme.label("PAR ADRESSE IP", "SubHeaderLabel"))
+		_side_body.add_child(UITheme.section("PAR ADRESSE IP"))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		_side_body.add_child(row)
@@ -718,3 +948,12 @@ func _fade_to(alpha: float, duration: float) -> void:
 	var tw := create_tween()
 	tw.tween_property(_fade, "color:a", alpha, duration)
 	await tw.finished
+
+
+## Version en ligne : date et identifiant de la mise à jour, inscrits dans la page
+## par tools/web_release.py (vide ailleurs).
+func _build_label() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var b: Variant = JavaScriptBridge.eval("window.CENDRES_BUILD || ''", true)
+	return "  ·  %s" % str(b) if b is String and str(b) != "" else ""

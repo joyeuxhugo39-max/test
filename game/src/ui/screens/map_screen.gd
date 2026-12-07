@@ -281,9 +281,10 @@ static func _make_background() -> Texture2D:
 	var grain := FastNoiseLite.new()
 	grain.seed = 12
 	grain.frequency = 0.5
-	var paper := Color("b8a47c")
-	var land_dark := Color("8a7a52")
-	var water := Color("6e7e72")
+	# Carte d'état-major usée : papier kaki passé, relief olive, eau gris-bleu.
+	var paper := Color("a89d7c")
+	var land_dark := Color("7b7656")
+	var water := Color("5d7176")
 	for y in h:
 		for x in w:
 			var v := n.get_noise_2d(x, y) * 0.5 + 0.5
@@ -294,6 +295,9 @@ static func _make_background() -> Texture2D:
 			# Courbes de niveau
 			if absf(fmod(v * 12.0, 1.0) - 0.5) < 0.04:
 				c = c.darkened(0.12)
+			# Quadrillage kilométrique.
+			if x % 40 == 0 or y % 40 == 0:
+				c = c.darkened(0.08)
 			var edge := minf(minf(x, w - x), minf(y, h - y)) / 30.0
 			c = c.darkened(0.35 * (1.0 - clampf(edge, 0.0, 1.0)) + g)
 			img.set_pixel(x, y, c)
